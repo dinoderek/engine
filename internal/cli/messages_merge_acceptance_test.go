@@ -59,7 +59,7 @@ func TestTheOperatorApprovesAMergeFromTelegramAndTheDashboard(t *testing.T) {
 		check(t, strings.Contains(textOf(sent), want), "the Telegram question lacks %q: %q", want, textOf(sent))
 	}
 	pick := fmt.Sprintf("q:%d:1", q.ID)
-	check(t, slices.Equal(buttons(sent), []string{fmt.Sprintf("Refresh first=q:%d:0", q.ID), control.ChoiceMergeHead + "=" + pick}), "buttons %q", buttons(sent))
+	check(t, slices.Equal(choiceButtons(t, sent), []string{fmt.Sprintf("Refresh first=q:%d:0", q.ID), control.ChoiceMergeHead + "=" + pick}), "buttons %q", buttons(sent))
 	stop := m.tg.loop(m.s.service, operatorChat, dashboardURL)
 	m.tg.tap("tap-1", operatorChat, m.tg.message(before), pick)
 	eventually(t, "the tap answered", func() bool { return len(m.tg.sent("answerCallbackQuery")) > 0 })

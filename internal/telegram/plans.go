@@ -153,7 +153,7 @@ func (l *Loop) tellPlan(ctx context.Context, f followed, mode string) error {
 func (l *Loop) passPlan(ctx context.Context, f followed, mode string) error {
 	m := f.now
 	if text := f.text(l.Dashboard); mode == control.PlanMessagesPlan && m.Message != 0 && m.Text != text {
-		if err := l.editOrLose(ctx, m.Message, text); err != nil {
+		if err := l.editOrLose(ctx, m.Message, text, noKeys); err != nil {
 			return err
 		}
 		m.Text = text

@@ -18,6 +18,7 @@ must act on it.
 | Plan and task messages, completions | no | as `plan_messages` says |
 | Scheduled reports, the daily decisions | no | silent |
 | The pinned status | silent | silent |
+| A troubleshooting session's message (`assist-sessions.md`) | silent | silent |
 | Server down, recovery escalated (the watcher) | rings | rings |
 | Server answers again | silent | rings |
 | Recovery started the server, or recommends it | no | rings |

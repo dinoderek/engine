@@ -1,6 +1,6 @@
 # Starting a session
 
-> **Owns:** worktrees, session launch, kickoff, refusals, preflight and resume. **Not here:** placement (`hosts-and-sessions.md`), dispatch (`coordinator.md`), launch lines (`launch-lines.md`), adapters (`harnesses.md`), tmux (`tmux.md`), records (`telemetry.md`), kept and troubleshooting sessions (`initiative-sessions.md`).
+> **Owns:** worktrees, session launch, kickoff, refusals, preflight and resume. **Not here:** placement (`hosts-and-sessions.md`), dispatch (`coordinator.md`), launch lines (`launch-lines.md`), adapters (`harnesses.md`), tmux (`tmux.md`), records (`telemetry.md`), kept sessions (`initiative-sessions.md`), troubleshooting (`assist-sessions.md`).
 
 **Repository instructions.** On `engine repo add` or `engine repo edit <id> --version <n>`, use `--instructions <text>` or `--instructions-file <path|->` (8 KiB, 64 KiB after shell quoting). Read with `engine repo show <id>`. Clear with `--instructions ""`. Each task kickoff includes the current text, resumes too. Cards, planners and running sessions stay unchanged.
 

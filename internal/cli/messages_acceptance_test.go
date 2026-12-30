@@ -232,7 +232,7 @@ func TestAQuestionAnswersInOneTap(t *testing.T) {
 		"Hold": "", "Merge now": "success", longest: "",
 		control.ChoiceWait: "success", control.ChoiceMove: "danger", control.ChoiceStop: "danger",
 		control.ChoiceWaitReset: "success", control.ChoiceMoveThem: "danger",
-		control.ChoiceWaitFix: "success", "Stop " + waiting.ID: "danger",
+		control.ChoiceWaitFix: "success", "Stop " + waiting.ID: "danger", "Start remote session": "",
 	}
 	got := map[string]string{}
 	for _, c := range m.sends() {

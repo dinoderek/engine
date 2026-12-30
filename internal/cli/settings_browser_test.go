@@ -73,6 +73,8 @@ func TestReportSettingsFormInBrowser(t *testing.T) {
 	}
 
 	b.viewport(390, 844, true)
+	// Only IDs are in IBM Plex Mono, which loads with the first one shown.
+	b.waitFor("an ID on the page", "[...document.querySelectorAll('.id')].some((n) => n.offsetParent)")
 	for _, theme := range []string{"light", "dark"} {
 		scheme(b, theme)
 		at := "report settings, " + theme

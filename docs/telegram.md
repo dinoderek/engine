@@ -59,6 +59,9 @@ shows the answer; a question settled elsewhere shows “Already answered” when
 tapped, or “Withdrawn” and why if its task was stopped. A question answered through another surface is also edited to show its
 answer.
 
+Alerts and questions also offer **Start remote session**. For that button, or the
+message that follows such a session, load `assist-sessions.md`.
+
 ## Reports
 
 Everything here is silent, and in the server host's time zone.

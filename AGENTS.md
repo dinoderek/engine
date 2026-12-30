@@ -71,12 +71,12 @@
 | dropping, reopening, deleting, restoring, overriding work | `docs/changing-work.md` |
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
 | host config, placement, parking, attempts or session access | `docs/hosts-and-sessions.md` |
-| kept, troubleshooting sessions, `session-*` ops, quiet holds | `docs/initiative-sessions.md`; rounds: `docs/initiative-rounds.md` |
+| kept sessions, `session-*` ops, quiet holds | `docs/initiative-sessions.md`; rounds: `docs/initiative-rounds.md`; troubleshooting: `docs/assist-sessions.md` |
 | a session's worktree, window, launch or preflight | `docs/session-start.md` |
 | unattended decisions or overturns | `docs/unattended.md` |
 | updates, questions, pane answers or the inbox | `docs/operator-inbox.md` |
 | an operator message's parts, limits or rendering | `docs/operator-messages.md` |
-| a harness adapter or its contract | `docs/harnesses.md` |
+| a harness adapter, its contract | `docs/harnesses.md` |
 | the prompt hook, typed-text log or how pane text reaches the server | `docs/pane-input.md` |
 | a harness launch line or tier | `docs/launch-lines.md` |
 | tmux: windows, scopes, typing, working directory | `docs/tmux.md` |

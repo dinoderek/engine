@@ -223,6 +223,8 @@ func (l *Loop) answerReport(ctx context.Context, ask reportAsk, now time.Time) e
 	}
 	if ask.callback != "" {
 		err = errors.Join(err, l.Bot.call(ctx, "answerCallbackQuery", map[string]any{"callback_query_id": ask.callback, "text": said}, nil))
+	} else if ask.kind == askStatus {
+		err = errors.Join(err, l.recallHelpers(ctx))
 	}
 	return err
 }

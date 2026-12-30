@@ -22,3 +22,9 @@
   the fix. The coordinator's own notices are not refused; they fold. Their lead
   is the one sentence the operator acts on; raw errors, output and lists go
   in the detail, a command to run in the next step.
+- **A button counts only where engine put it.** It names a record by its ID, and
+  a tap is checked against the message recorded with it. A message that no
+  longer stands loses its buttons.
+- **What outlives a message has its own.** A session started from an alert is
+  followed, reached and closed in a separate message, which says its state and
+  why it waits or failed (`assist-sessions.md`).
