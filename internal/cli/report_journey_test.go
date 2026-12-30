@@ -17,6 +17,7 @@ import (
 	"github.com/dinoderek/engine/internal/harness/codex"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/queueview"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/session"
 	"github.com/dinoderek/engine/internal/telegram"
@@ -190,9 +191,23 @@ func (j *journey) runJourney(mode string) {
 	j.reports()
 	j.reports()
 	j.messages(mode)
-	cli := strings.TrimSpace(j.mustOperator("queue"))
-	if chat := html.UnescapeString(j.command("/queue")); chat != cli {
-		j.t.Errorf("queue differs between CLI and Telegram\n%s\n%s", cli, chat)
+	j.queues()
+}
+
+// queues checks the CLI and Telegram against one snapshot. The CLI shows the
+// machine's zone and the bot its clock's, which differ off UTC.
+func (j *journey) queues() {
+	j.t.Helper()
+	var q control.FleetQueue
+	if err := json.Unmarshal([]byte(j.mustOperator("queue", "--json")), &q); err != nil {
+		j.t.Fatal(err)
+	}
+	if got, want := j.mustOperator("queue"), queueview.Text(q, time.Local); got != want {
+		j.t.Errorf("engine queue\n%s\nwant\n%s", got, want)
+	}
+	want := strings.TrimSpace(queueview.Text(q, j.clock.now().Location()))
+	if got := html.UnescapeString(j.command("/queue")); got != want {
+		j.t.Errorf("/queue\n%s\nwant\n%s", got, want)
 	}
 }
 
