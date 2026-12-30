@@ -4,7 +4,7 @@
 
 One operator-only read, `FleetQueue` in `internal/control/fleetqueue.go`, says
 what holds each host's slots and what waits for them. A new surface renders
-it; it adds no rule of its own. `internal/queueview` writes the text of both
+it and adds no rule. `internal/queueview` writes the text of both
 the command and Telegram. The read asks no host or GitHub, writes
 nothing and decides nothing.
 
@@ -13,7 +13,7 @@ nothing and decides nothing.
 | Source | Gives | Fresh as of |
 | --- | --- | --- |
 | Records | work, turns, queues, pauses, causes | the read, in one transaction |
-| The last pass (`StatusPass`) | capacity, what each host said to a waiting task, host faults | `pass.read`, or a host's own `read` |
+| The last pass (`StatusPass`) | capacity, local gates, what each host said to a waiting task, host faults | `pass.read`, or a host's own `read` |
 | Merge calls out (`Service.BeginMerge`) | which host is on a merge, and since when | the read; lost with the server |
 
 - **State before numbers.** A host is `fresh`, `stale` (over `PassFresh`),
@@ -39,7 +39,7 @@ out. A harness's count leaves out unreachable hosts.
 - **An unplaced task of a running plan appears once,** as ready or as blocked, whether or
   not it is still in a queue. What is stuck
   (`reports.md`) goes on its row, or its session's; `operator` marks what only
-  the operator ends, and one `alert` spans every row the same action frees.
+  the operator ends, and one `alert` spans every row it frees.
   A plan that waits to run after another is one blocked row. Stopped plans'
   unplaced work is not listed, as nothing is to start it.
 - **Ready** tasks keep placement's order and each host's reason while they are
@@ -61,11 +61,13 @@ so its outcome may be unknown rather than pending. `unsettled` marks an entry
 whose earlier call has no known outcome; a first call out never sets it. A
 final request's refresh ends with its turn, so it shows the turn's deadline.
 
-## Tests
+## Tests and checks
 
-`tests` is `unavailable`, and no session has a `test`, until a trustworthy
-signal of a running test exists. Never fill one from a step, a past gate run
-or a pull request's checks: `checks` are GitHub's, seen by the coordinator.
+A session's `tests` are local gates its runners reported (`test-stages.md`),
+its `checks` GitHub's at one head. Never mix them, nor fill either from a step
+or past gate run. A host's and the fleet's `tests` say who reports any: a
+session showing none may still test. `observed_since` is when engine first saw
+checks run, not their start.
 
 ## The command
 

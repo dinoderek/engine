@@ -75,7 +75,7 @@ func (t Tool) testDiff(registry []lanes.Lane, args []string) int {
 		since = base
 	}
 	fmt.Fprintf(t.Stdout, "dev: the change since %s selects %s\n", since, sel.Describe())
-	return t.runLanes(selected)
+	return t.runLanes(stageFocus, selected)
 }
 
 // selectByDiff works out the selection and the merge base it is judged from;

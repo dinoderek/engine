@@ -19,13 +19,15 @@ type QueueSession struct {
 	// constants, as of the last pass that read the host.
 	Slot string `json:"slot"`
 	// Observed is what its window last showed, and LastSeen when.
-	Observed string        `json:"observed"`
-	LastSeen time.Time     `json:"last_seen,omitzero"`
-	Wait     string        `json:"wait,omitempty"` // an EngineWait's reason, while it stands
-	Loan     *QueueLoan    `json:"loan,omitempty"`
-	Checks   *QueueChecks  `json:"checks,omitempty"`
-	Causes   []QueueCause  `json:"causes,omitempty"`
-	Test     *QueueTesting `json:"test,omitempty"`
+	Observed string       `json:"observed"`
+	LastSeen time.Time    `json:"last_seen,omitzero"`
+	Wait     string       `json:"wait,omitempty"` // an EngineWait's reason, while it stands
+	Loan     *QueueLoan   `json:"loan,omitempty"`
+	Checks   *QueueChecks `json:"checks,omitempty"`
+	Causes   []QueueCause `json:"causes,omitempty"`
+	// Tests are the gates its host reported, running first. None is no sign
+	// that it runs no test.
+	Tests []QueueTesting `json:"tests,omitempty"`
 }
 
 // How a session stands to its host's slots.
@@ -57,23 +59,17 @@ const (
 	checksUnproven = "unconfirmed"
 )
 
-// QueueChecks are the pull request checks a session waits for. State is
-// running while an observation of them is fresh, ended once they are to be
-// checked again, else unconfirmed.
+// QueueChecks are the pull request checks a session waits for, at the Head it
+// waits on. State is running while an observation of them is fresh, ended once
+// they are to be checked again, else unconfirmed.
 type QueueChecks struct {
-	PR      string    `json:"pr"`
-	Head    string    `json:"head"`
-	State   string    `json:"state"`
+	PR    string `json:"pr"`
+	Head  string `json:"head"`
+	State string `json:"state"`
+	// Since is when engine first saw them running at Head, and Checked when it
+	// last did: GitHub may have started them before Since.
+	Since   time.Time `json:"observed_since,omitzero"`
 	Checked time.Time `json:"checked,omitzero"`
-}
-
-// QueueTesting is a test run a trustworthy Source saw in a session. No step or
-// past run is one.
-type QueueTesting struct {
-	Stage    string    `json:"stage"`
-	Source   string    `json:"source"`
-	Started  time.Time `json:"started"`
-	LastSeen time.Time `json:"last_seen"`
 }
 
 func (q *queueRead) sessions() {
@@ -84,12 +80,12 @@ func (q *queueRead) sessions() {
 		}
 		item := q.tx.item(row.Item)
 		s := QueueSession{QueueRef: q.ref(item, at.Host), Attempt: at.ID, Role: row.Role, Harness: at.Harness, State: item.State,
-			Started: at.Started, Slot: q.slot(at), Observed: row.Observed, LastSeen: row.LastSeen, Loan: q.loan(at), Causes: q.take(item.ID)}
+			Started: at.Started, Slot: q.slot(at), Observed: row.Observed, LastSeen: row.LastSeen, Loan: q.loan(at), Causes: q.take(item.ID), Tests: q.tests(at)}
 		if item.Kind == "task" && q.tx.WaitsOnEngine(item) {
 			s.Wait = at.Wait.Reason
 		}
 		if c := at.CI; c.Request != 0 && q.tx.BoundCI(at) {
-			s.Checks = &QueueChecks{PR: c.PR, Head: c.Head, Checked: c.Checked, State: checksUnproven}
+			s.Checks = &QueueChecks{PR: c.PR, Head: c.Head, Since: c.Since, Checked: c.Checked, State: checksUnproven}
 			switch {
 			case c.Ready != 0:
 				s.Checks.State = checksEnded

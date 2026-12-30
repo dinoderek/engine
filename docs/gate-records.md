@@ -96,7 +96,7 @@ A repo reaches one level per lane:
 
 ## engine gate check
 
-Validates `engine.toml` and prints the reports of lanes that ran, recording
+Validates `engine.toml` and prints the reports of lanes run, recording
 nothing. Exits 0, also without configuration, or 1 with problems, unknown
 rules included, on stderr.
 `load_per_cpu_ceiling` and `peak_multiple` are accepted but ignored.
@@ -111,7 +111,7 @@ Engine capture: after gate
 ```
 
 Replace inline recording with the build skill's `capture.sh`. By hand,
-run `sh <skill-dir>/capture.sh ./dev test`. For every gate command it scopes `ENGINE_GATE_CAPTURE` to a fresh
+run `sh <skill-dir>/capture.sh --full ./dev test`; for its live stage load `test-stages.md`. It scopes `ENGINE_GATE_CAPTURE` to a fresh
 non-secret ID (`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`). CI and ordinary invocations
 request nothing.
 
@@ -126,7 +126,7 @@ Before retries, capture checks worktree and session, requires a matching
 summary within two minutes of run end and freezes the record, checking
 report times and input identities. Samples over five seconds late are
 omitted. Missing or changed evidence warns without sending. To change
-how a capture observes, sends or stores single JUnit cases, load `gate-observations.md`.
+how a capture handles single JUnit cases, load `gate-observations.md`.
 
 ## engine gate record
 

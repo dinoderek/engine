@@ -67,7 +67,7 @@ func TestStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	two := 2
-	want := Status{Checkpoints: true,
+	want := Status{Checkpoints: true, TestStages: true,
 		Slots: 2, FreeSlots: 0, HeavySlots: 2, FreeHeavySlots: 0, TmuxStart: 1000, TmuxKnown: true,
 		// Only a session that is not working shows its screen; a signal
 		// leaves no exit code. The newest run picks the probe.
@@ -332,5 +332,38 @@ func TestStatusReportsUnlaunchableHarnesses(t *testing.T) {
 				t.Errorf("unlaunchable %q, want codex %q", got.Unlaunchable, c.want)
 			}
 		})
+	}
+}
+
+// status reports the gates of a live window's own run, and says that it can:
+// a host that leaves test_stages out is one that cannot.
+func TestStatusReportsLiveSessionsGates(t *testing.T) {
+	t.Parallel()
+	h := newHome(t, "mac")
+	tm := &tmuxFake{serverPid: "42", windows: []string{"@1 %1 0 r-1", "@2 %2 1 r-2"}}
+	now := fixedNow()
+	for _, name := range []string{"r-1", "r-2"} {
+		worktree := filepath.Join(h.dir, "wt", name)
+		writeRun(t, h, session.Record{RunID: name + "-a", Name: name, Harness: Claude, Worktree: worktree, Spawned: now})
+		file := filepath.Join(worktree, ".git", session.StageDir, "g.json")
+		text := `{"format":1,"run":"` + name + `-a","id":"g","source":"capture","stage":"gate","started":"` + now.UTC().Format(time.RFC3339) + `","state":"running"}`
+		write(t, file, text, 0o600)
+		if err := os.Chtimes(file, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ReadStatus(Deps{Tmux: tm.tmux(), Home: h.dir, Exec: statusFixtureExec(h.dir, agentsFake("[]", nil)), Now: func() time.Time { return now }})
+	if err != nil || !got.TestStages || len(got.Runs) != 2 {
+		t.Fatalf("status %+v, %v", got, err)
+	}
+	if tests := got.Runs[0].Tests; len(tests) != 1 || tests[0].State != session.StageRunning || tests[0].Stage != "gate" {
+		t.Errorf("the live session's gates: %+v", tests)
+	}
+	if tests := got.Runs[1].Tests; tests != nil {
+		t.Errorf("an ended session's gates: %+v", tests)
+	}
+	var old Status
+	if err := json.Unmarshal([]byte(`{"slots":1,"runs":[{"name":"r-1"}]}`), &old); err != nil || old.TestStages {
+		t.Errorf("an old host's status reads as reporting gates: %+v, %v", old, err)
 	}
 }

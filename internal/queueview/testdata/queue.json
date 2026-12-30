@@ -5,7 +5,7 @@
     "ran": "2026-12-24T19:14:48Z",
     "read": "2026-12-24T19:14:48Z"
   },
-  "tests": "unavailable",
+  "tests": "partial",
   "harnesses": [
     {
       "harness": "demo",
@@ -35,6 +35,7 @@
         "heavy_busy": 1,
         "heavy_free": 0
       },
+      "tests": "unsupported",
       "constraints": [
         "unreachable: ssh: timed out"
       ]
@@ -54,6 +55,7 @@
         "heavy_busy": 0,
         "heavy_free": 0
       },
+      "tests": "reported",
       "constraints": [
         "held for an upgrade"
       ]
@@ -61,6 +63,7 @@
     {
       "name": "new",
       "state": "unread",
+      "tests": "unavailable",
       "constraints": []
     }
   ],
@@ -103,6 +106,7 @@
         "pr": "https://github.com/o/one/pull/N",
         "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "state": "running",
+        "observed_since": "2026-12-24T19:02:40Z",
         "checked": "2026-12-24T19:14:40Z"
       }
     },
@@ -132,12 +136,29 @@
           "next": "engine answer 7"
         }
       ],
-      "test": {
-        "stage": "full",
-        "source": "gate",
-        "started": "2026-12-24T19:10:00Z",
-        "last_seen": "2026-12-24T19:14:57Z"
-      }
+      "tests": [
+        {
+          "state": "running",
+          "stage": "full",
+          "lanes": [
+            "lint",
+            "unit"
+          ],
+          "source": "dev",
+          "started": "2026-12-24T19:01:00Z",
+          "last_seen": "2026-12-24T19:14:57Z",
+          "elapsed_seconds": 837
+        },
+        {
+          "state": "failed",
+          "stage": "gate",
+          "source": "capture",
+          "started": "2026-12-24T19:05:00Z",
+          "ended": "2026-12-24T19:08:00Z",
+          "last_seen": "2026-12-24T19:08:00Z",
+          "elapsed_seconds": 180
+        }
+      ]
     }
   ],
   "turns": [
