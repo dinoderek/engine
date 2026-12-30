@@ -37,7 +37,7 @@ type offers struct {
 	shown     map[int64]control.AssistRequest
 }
 
-// readOffers notes what the pass can offer. The generations are recorded first,
+// readOffers notes what the pass can offer now. The generations are recorded first,
 // as a message is to offer the one it is about.
 func (l *Loop) readOffers(ctx context.Context, now time.Time) error {
 	l.offers = offers{alerts: map[string]control.AssistRequest{}, questions: map[int]control.AssistRequest{},

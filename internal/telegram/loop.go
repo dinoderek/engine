@@ -35,7 +35,8 @@ type Loop struct {
 	mu                   sync.Mutex
 	// hushed is whether the pass now running is in the quiet span.
 	hushed bool
-	// offers are what the pass now running can offer a helper for.
+	// offers are what the pass now running can offer a helper for, each read
+	// after what the pass is to tell, so that nothing it tells is missing.
 	offers offers
 	// asked are the reports the operator asked for, from poll to reportLoop,
 	// and heard what poll last took for one, so a redelivery asks once.
@@ -176,8 +177,7 @@ func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 		return err
 	}
 	l.hushed = settings.QuietAt(now)
-	offered := l.readOffers(ctx, now)
-	return errors.Join(offered, l.deliver(ctx, now), l.stuckAlerts(ctx, now, settings.Routine()),
+	return errors.Join(l.deliver(ctx, now), l.stuckAlerts(ctx, now, settings.Routine()),
 		l.roundAlerts(ctx, now, settings.Routine()), l.planMessages(ctx, settings), l.assistCards(ctx))
 }
 
@@ -195,7 +195,7 @@ func (l *Loop) deliver(ctx context.Context, now time.Time) error {
 	if rows, err = l.stage(rows, p.fresh); err != nil {
 		return err
 	}
-	settleErr := l.settle(ctx, rows, p)
+	settleErr := errors.Join(l.readOffers(ctx, now), l.settle(ctx, rows, p))
 	for _, d := range rows {
 		u, open := p.open[d.Update]
 		if d.Settled || !open {

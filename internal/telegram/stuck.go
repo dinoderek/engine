@@ -87,13 +87,13 @@ func (l *Loop) stuckAlerts(ctx context.Context, now time.Time, routine bool) err
 	if err != nil {
 		return err
 	}
+	failures := []error{l.readOffers(ctx, now)}
 	all, due := readAlarms(stuck, routine, l.Dashboard)
 	if !routine {
 		if err := l.takeOver(ctx, sent, due); err != nil {
-			return err
+			return errors.Join(append(failures, err)...)
 		}
 	}
-	var failures []error
 	told := map[string]bool{}
 	for id, a := range sent {
 		is, stands := all.standing(a, routine)
