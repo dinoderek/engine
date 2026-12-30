@@ -282,7 +282,7 @@ func (s Service) DispatchAt(tx *Tx, item Item, slot LaunchSlot) (Response, error
 		return Response{}, problem(409, "missing plan at placement")
 	}
 	key := fmt.Sprintf("dispatch/%s/%d/%d", item.ID, item.Version, plan.Version)
-	return s.Execute(Actor{Name: "coordinator", Role: "coordinator"}, Request{Op: "claim", ID: item.ID, Version: item.Version, PlanVersion: plan.Version, Body: slot.Host, State: slot.Harness, Rule: slot.Rule, Lender: slot.Lender, Key: key})
+	return s.Execute(Actor{Name: "coordinator", Role: "coordinator"}, Request{Op: "claim", ID: item.ID, Version: item.Version, PlanVersion: plan.Version, Body: slot.Host, State: slot.Harness, Rule: slot.Rule, Lender: slot.Lender, Seen: slot.Seen, Key: key})
 }
 
 // Dispatch reserves an attempt of item on host with harness, which

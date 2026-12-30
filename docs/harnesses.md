@@ -16,7 +16,7 @@ answer drives:
 | optionally, a diagnosis: a one-shot command with no acting tool or customization, on the usual sign-in, its answer and usage, its sign-in check | `engine host diagnose` refuses (`config`) a signed-out harness, else runs the pinned binary in an empty directory, on an allowlisted environment (`keptVars` in `internal/hostops/diagnose.go`) and the adapter's variables, killing its process group at the timeout; the answer is unchecked |
 | hook events in engine's terms, its denial, its unattended policy | runs: `pre-tool-use` is the merge guard, `permission` applies the policy, `state` writes the state file, `prompt` records pane input, `conversation` a kept session's |
 | a transcript's prompts: which are injected, and when a person entered the rest, never late | lets the prompt hook check, date or drop a pane input |
-| whether it holds conversations engine names; the calling one's directory; clearing; compaction; document addresses | then opens kept sessions (`initiative-sessions.md`) |
+| whether it holds conversations engine names; the calling one's directory; clearing; compaction; document addresses | then opens kept and troubleshooting sessions (`initiative-sessions.md`) |
 | optionally, a transcript's subagents | times reviewers in the run summary (`run-archive.md`) |
 | its own hook entries | resolves `engine hook <entry> --harness <name>`; an unknown name or entry exits 1, blocking nothing |
 | `engine setup` steps, preflight failure advice, the user's plugin update | runs them after the host's, on its hosts; `engine upgrade` updates the caller first |

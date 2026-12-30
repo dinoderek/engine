@@ -114,7 +114,7 @@ func OpenSession(d Deps, r OpenSessionRequest) (OpenedSession, error) {
 		return OpenedSession{}, err
 	}
 	defer unlockAll()
-	prev, had, err := readKept(d.Home, r.Name)
+	prev, had, err := previousOpening(d.Home, r)
 	if err != nil {
 		return OpenedSession{}, err
 	}

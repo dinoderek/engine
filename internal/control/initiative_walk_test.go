@@ -30,7 +30,8 @@ var (
 	namelessOps = []string{"decisions", "decisions-seen", "session-view", "summary", "overview", "balance-show", "balance-change", "host-status", "host-log",
 		OpStatus, OpFleetQueue, OpProgress, OpReportSettings, OpReportSettingsChange, OpInitiativeSettings, OpInitiativeSettingsChange, OpInitiatives, "archive-list", "archive-get", "gate-submit", "gate-adoption", "recovery-status",
 		OpDeleted, "attempt-reconcile", "host-pause", "host-resume", "host-move", OpHostQuiet, OpHostQuietEnd, OpHostQuietShow, "pane-input", "upgrade", "outage-report",
-		"recovery-restart", "recovery-move", "recovery-hold", "recovery-pause", "recovery-unpause"}
+		"recovery-restart", "recovery-move", "recovery-hold", "recovery-pause", "recovery-unpause",
+		OpAssistStart, OpAssistClose, OpAssists}
 )
 
 // servedOps are the operations Service.apply answers, read from its source.

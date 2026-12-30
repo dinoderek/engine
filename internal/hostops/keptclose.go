@@ -2,6 +2,12 @@ package hostops
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
 
 	"github.com/dinoderek/engine/internal/session"
 )
@@ -56,7 +62,7 @@ func (k kept) clone(d Deps, sync bool) (session.Clone, error) {
 type CloseSessionRequest struct {
 	Name string `json:"name"`
 	// Request, when set, is the opening to close: a window that a later
-	// request opened stays.
+	// request opened stays, and the opening is refused if it comes only then.
 	Request string `json:"request,omitempty"`
 	// RemoveWorktree removes the session's own worktree too, unless it holds
 	// changes.
@@ -79,11 +85,21 @@ type ClosedSession struct {
 func CloseSession(d Deps, r CloseSessionRequest) (ClosedSession, error) {
 	var out ClosedSession
 	unlock, err := lockKept(d, r.Name)
+	if cannotWrite(err) {
+		if _, ok, unread := readKept(d.Home, r.Name); !ok && unread == nil {
+			return out, nil
+		}
+	}
 	if err != nil {
 		return out, err
 	}
 	defer unlock()
 	k, ok, err := readKept(d.Home, r.Name)
+	if err == nil && !ok && r.Request != "" {
+		if err = endUnopened(d.Home, r); cannotWrite(err) {
+			err = nil
+		}
+	}
 	if err != nil || !ok {
 		return out, err
 	}
@@ -115,6 +131,39 @@ func CloseSession(d Deps, r CloseSessionRequest) (ClosedSession, error) {
 		}
 	}
 	return out, h.Session(k.window()).Release(owned)
+}
+
+// cannotWrite reports whether err says that this host cannot write its records.
+// It can then not open a session that has none either: an opening locks the
+// session and records it before it opens a window.
+func cannotWrite(err error) bool {
+	return slices.ContainsFunc([]error{syscall.ENOSPC, syscall.EDQUOT, syscall.EROFS, syscall.EACCES}, func(why error) bool { return errors.Is(err, why) })
+}
+
+// unopenedFile holds the key of the last opening of the session called name that
+// was closed while this host had no record of the session.
+func unopenedFile(home, name string) string {
+	return filepath.Join(home, filepath.FromSlash(keptDir), name+".unopened")
+}
+
+func endUnopened(home string, r CloseSessionRequest) error {
+	if err := session.WriteFile(unopenedFile(home, r.Name), []byte(r.Request), 0o600); err != nil {
+		return fmt.Errorf("record that request %s has ended: %w", r.Request, err)
+	}
+	return nil
+}
+
+// previousOpening is readKept of r's session. It refuses r if it was closed
+// before it came.
+func previousOpening(home string, r OpenSessionRequest) (kept, bool, error) {
+	ended, err := os.ReadFile(unopenedFile(home, r.Name))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return kept{}, false, fmt.Errorf("read which request for session %s has ended: %w", r.Name, err)
+	}
+	if strings.TrimSpace(string(ended)) == r.Request {
+		return kept{}, false, refuse("request %s has ended: it was closed before it came", r.Request)
+	}
+	return readKept(home, r.Name)
 }
 
 func (out *ClosedSession) removeWorktree(d Deps, k kept) error {

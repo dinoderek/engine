@@ -1,6 +1,6 @@
 # Kept sessions
 
-> **Owns:** the session engine keeps open for an initiative: the server's record and loop, and on its host its window, conversation, worktree and copies, the five `session-*` host ops, approval in the session, and its quiet hold of a host. **Not here:** its rounds and `session restart` (`initiative-rounds.md`), what the session may do on the server (`initiatives.md`), the adapter contract (`harnesses.md`), the operator's typed text and its signing (`pane-input.md`), a task's session (`session-start.md`).
+> **Owns:** the session engine keeps open for an initiative: the server's record and loop, and on its host its window, conversation, worktree and copies, the five `session-*` host ops, approval in the session, and its quiet hold of a host; and the troubleshooting sessions that share those ops. **Not here:** its rounds and `session restart` (`initiative-rounds.md`), what the session may do on the server (`initiatives.md`), the adapter contract (`harnesses.md`), the operator's typed text and its signing (`pane-input.md`), a task's session (`session-start.md`).
 
 A kept session is a window on a conversation engine names, so a later window
 resumes it after a death, a reboot or an upgrade. The operator talks to it:
@@ -113,6 +113,31 @@ task sessions have no right to it.
   and nothing else of them. Other initiatives' are apart, in `kept`: they never
   end, so a holder waits until none of them works.
 
+## Troubleshooting sessions
+
+A helper (`control.Assist`) is an attended session beside one thing that needs
+the operator (`Intervention`: an alert, a question, or a host recovery gave up
+on). The operator's `assist-start` op opens one, `assist-close` ends it, and
+`assists` lists both. The same loop runs it through the same ops, on a separate
+record, and never resumes, types to or replaces it.
+
+- **Isolated:** its own window, worktree and conversation, named `assist-<id>`.
+  It is no attempt, and its credential is one the server does not know: engine
+  commands there are refused, and never fall back to the operator's.
+- **One for each generation,** which tells a problem from its return.
+  When the problem ends, what is not open stops; an open one stays.
+- **Placed** on the affected host if it can take it, else the freest. It never
+  probes a usage limit, and holds a slot until idle for `AssistPark`. Neither it
+  nor a dispatch takes a slot taken since its fleet was read.
+- **An unanswered launch** is asked for again in the same words for `AssistTry`.
+  Its host is given up, or the end recorded, `AssistSettle` later: a late window
+  would be nobody's.
+- **Closed** by the operator, when its window ends, or after `AssistIdleLimit`
+  idle and clean. A worktree with work in it is kept, and the operator told.
+  Off `hosts.toml`, a close checks nothing.
+- **Its kickoff** is clipped, redacted facts marked as data. It fits a tmux
+  command: keep the bounds in `assist_kickoff.go`.
+
 ## No run
 
 It has no `run.json`, so nothing that counts, releases, archives or recovers
@@ -136,8 +161,8 @@ and refuses a field it does not know.
 | `session-close` | closes the window, and removes the worktree when asked |
 
 `session-open` and `session-type` carry a request key: repeating one does
-nothing more, even after its window has ended, and an opening that was closed
-or followed by another is refused. A new opening needs a new key. Resuming
+nothing more, even after its window has ended, and an opening closed, even
+before it came, or followed by another is refused. A new opening needs a new key. Resuming
 keeps the attempt; a new conversation needs a new one.
 
 A window is known by its harness's pane and its tmux server's start time,

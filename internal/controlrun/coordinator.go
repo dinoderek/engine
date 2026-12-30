@@ -357,6 +357,7 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 		if act.Kind == reconcile.Stop && !released {
 			continue
 		}
+		act.Seen = fleet.Now
 		if err := c.apply(tx, act, cfg); err != nil {
 			c.log("%s %s: %v", act.Kind, act.Item, err)
 			released = released && act.Kind != reconcile.Release
@@ -384,29 +385,42 @@ func (c *Coordinator) readFleet(cfg *hosts.Config, local hosts.Host) reconcile.F
 
 // readHosts reads each named host's status, one call per host, all at once.
 func (c *Coordinator) readHosts(cfg *hosts.Config, local hosts.Host, names []string) reconcile.Fleet {
-	f := reconcile.Fleet{Now: c.now(), Local: local.Name, DefaultHarness: cfg.DefaultHarness, HarnessRatio: cfg.HarnessRatio, QuotaThresholds: cfg.QuotaThresholds, Caps: map[string]int{}, Heavy: cfg.HeavyCapabilities, CheckKeyHost: cfg.CheckAPIKeyHost}
+	f := reconcile.Fleet{Now: c.now(), Local: local.Name, DefaultHarness: cfg.DefaultHarness, HarnessRatio: cfg.HarnessRatio, QuotaThresholds: cfg.QuotaThresholds, Heavy: cfg.HeavyCapabilities, CheckKeyHost: cfg.CheckAPIKeyHost}
 	if c.Service.Store != nil {
 		if err := read(c.Service.Store, func(tx *control.Tx) error { f.BeforePoll = tx.NewestUpdate(); return tx.Err() }); err != nil {
 			f.BeforePoll = 0
 		}
 	}
-	for name, h := range cfg.Harnesses {
-		f.Caps[name] = h.MaxSessions
+	f.Caps, f.Hosts = harnessCaps(cfg), loadHosts(cfg, names, c.Client)
+	for i := range f.Hosts {
+		if c.Ready != nil {
+			f.Hosts[i].Ready = c.Ready.For(f.Hosts[i].Name)
+		}
 	}
-	f.Hosts = make([]reconcile.HostLoad, len(names))
+	return f
+}
+
+func harnessCaps(cfg *hosts.Config) map[string]int {
+	caps := map[string]int{}
+	for name, h := range cfg.Harnesses {
+		caps[name] = h.MaxSessions
+	}
+	return caps
+}
+
+// loadHosts reads each named host's status, one call per host, all at once.
+func loadHosts(cfg *hosts.Config, names []string, client func(hosts.Host) remote.Client) []reconcile.HostLoad {
+	loads := make([]reconcile.HostLoad, len(names))
 	var wg sync.WaitGroup
 	for i, name := range names {
 		wg.Go(func() {
 			h := cfg.Hosts[name]
-			st, err := c.Client(h).Status()
-			f.Hosts[i] = reconcile.Load(h.Name, h.Harnesses, h.Capabilities, st, err)
-			if c.Ready != nil {
-				f.Hosts[i].Ready = c.Ready.For(h.Name)
-			}
+			st, err := client(h).Status()
+			loads[i] = reconcile.Load(h.Name, h.Harnesses, h.Capabilities, st, err)
 		})
 	}
 	wg.Wait()
-	return f
+	return loads
 }
 
 func (c *Coordinator) configuration() (*hosts.Config, hosts.Host, error) {

@@ -10,7 +10,7 @@ For dispatch, Git credentials and run credential files, load `coordinator.md`.
 
 **Addresses** go directly to `ssh`.
 
-**Slots.** `(ram_gb - reserve_gb) / gb_per_session`, rounded down, is a host's sessions; `max_sessions` replaces it. The host counts live windows with same-named runs, so never an initiative's session (`initiative-sessions.md`). Idle queue and turn waiters park, freeing ordinary, heavy and harness capacity. Dialogs, background work, limits and uncertain identities stay charged. Reserve wakes before placement, holders then offers then oldest message.
+**Slots.** `(ram_gb - reserve_gb) / gb_per_session`, rounded down, is a host's sessions; `max_sessions` replaces it. The host counts live windows with same-named runs, so never an initiative's session. The server charges a troubleshooting session one until it rests (`initiative-sessions.md`). Idle queue and turn waiters park, freeing ordinary, heavy and harness capacity. Dialogs, background work, limits and uncertain identities stay charged. Reserve wakes before placement, holders then offers then oldest message.
 
 **Loans.** Holders stay charged through sync. Confirmed pending CI can fund one fresh executor on a checkpoint-capable host with matching harness and weight. Reclaim free capacity first. Only observed idle after yield frees the borrower’s slot. Resume in place before competing starts.
 

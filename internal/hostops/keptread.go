@@ -166,6 +166,12 @@ func (out *SessionReport) readLive(d Deps, k kept, w keptWindow) error {
 	}
 	dir := k.runDir(d.Home)
 	out.LastActivity = lastActivity(session.Run{Dir: dir, Record: session.Record{PaneLog: filepath.Join(dir, session.PaneLog)}})
+	if out.State == "" {
+		// The window may hold another conversation than the transcript's.
+		if info, err := os.Stat(filepath.Join(dir, session.PaneLog)); err == nil {
+			out.LastActivity = max(out.LastActivity, info.ModTime().Unix())
+		}
+	}
 	out.Address = st.Address
 	return nil
 }

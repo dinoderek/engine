@@ -79,7 +79,7 @@ func (r *stuckRead) incidents() {
 			continue
 		}
 		if !inc.Escalated.IsZero() {
-			c := stuckCause{since: inc.Escalated, next: "engine recovery status",
+			c := stuckCause{since: inc.Escalated, incident: inc.ID, next: "engine recovery status",
 				text: sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation)))}
 			if inc.refusedStart() {
 				r.gaveUp[id+"/"+StuckBlocked], c.start = inc.Escalated, startGivenUp
@@ -99,7 +99,7 @@ func (r *stuckRead) incidents() {
 		}
 		if i := len(inc.Actions) - 1; i >= 0 && inc.Actions[i].Mode == ModeAdvise && inc.Actions[i].Status == ActionProposed {
 			a := inc.Actions[i]
-			r.addCause(id, StuckRecovery, stuckCause{since: r.proposedSince(inc), next: "engine recovery status",
+			r.addCause(id, StuckRecovery, stuckCause{since: r.proposedSince(inc), incident: inc.ID, next: "engine recovery status",
 				text: sentence(fmt.Sprintf("Recovery recommends %s on %s and does nothing itself (%s, %s): %s", a.Action, a.Target, inc.ID, inc.Cause, Summary(a.Reason)))})
 		}
 	}

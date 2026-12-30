@@ -170,8 +170,8 @@ func (s Service) runningOn(tx *Tx, host string) []HostSession {
 	return out
 }
 
-// keptOn lists the initiatives' sessions on host but own's, apart from the
-// others since they stay open for good: a holder waits until none works, not
+// keptOn lists the initiatives' sessions on host but own's, and the helpers,
+// apart from the others since they stay open for good: a holder waits until none works, not
 // until none is there.
 func (s Service) keptOn(tx *Tx, host, key string) []HostSession {
 	out := []HostSession{}
@@ -186,6 +186,15 @@ func (s Service) keptOn(tx *Tx, host, key string) []HostSession {
 			state = s.Sight(at.ID).State
 		}
 		out = append(out, hostSession(tx, tx.item(k.Key()), at, state))
+	}
+	for _, a := range tx.OpenAssists() {
+		if a.Host == host {
+			state := "working"
+			if !a.Idle.IsZero() {
+				state = "waiting"
+			}
+			out = append(out, HostSession{Name: a.Session(), State: state, Since: a.Asked})
+		}
 	}
 	return out
 }

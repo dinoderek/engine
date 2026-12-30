@@ -155,13 +155,18 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	checkAggregates(t, s, reads)
 }
 
-// noQuietHold checks that a store from before quiet holds has none.
+// noQuietHold checks that a store from before quiet holds has none, nor any
+// helper.
 func noQuietHold(t *testing.T, s Service, ops map[string]bool) {
 	t.Helper()
 	if got := call(t, s, op, Request{Op: OpHostQuietShow, ID: "devbox"}).Host; got.Quiet != nil {
 		t.Errorf("the migrated store holds a host quiet: %+v", got.Quiet)
 	}
 	ops[OpHostQuietShow] = true
+	if got := call(t, s, op, Request{Op: OpAssists}).Assists; len(got.Assists) != 0 {
+		t.Errorf("the migrated store has helpers: %+v", got)
+	}
+	ops[OpAssists] = true
 }
 
 // initiativeReads checks that a store from before initiatives has none, and

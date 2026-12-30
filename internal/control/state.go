@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -250,7 +251,7 @@ func (s Service) reserveAttempt(tx *Tx, a Actor, r Request, item Item) (Response
 		return Response{}, problem(409, "a plan move is pending")
 	}
 	key, pinned := DispatchAuthentication(item, tx.attempt(item.Attempt))
-	if err := s.dispatchTarget(tx, item, r.Body, r.State, key); err != nil {
+	if err := cmp.Or(s.dispatchTarget(tx, item, r.Body, r.State, key), s.assistTook(tx, r)); err != nil {
 		return Response{}, err
 	}
 	if key != "" && pinned != r.State {

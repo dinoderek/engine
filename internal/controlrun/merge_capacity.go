@@ -65,6 +65,8 @@ func parkFleet(tx *control.Tx, fleet *reconcile.Fleet) []sleeper {
 		h := &fleet.Hosts[i]
 		if !counted(*h) {
 			pendingLoans(tx, fleet, h, attempts)
+			h.FreeSlots = max(0, h.FreeSlots-chargeAssists(tx, h, fleet.Now))
+			h.FreeHeavySlots = min(h.FreeSlots, h.FreeHeavySlots)
 			continue
 		}
 		parked = append(parked, parkHost(tx, fleet, h, attempts)...)
@@ -82,6 +84,19 @@ func parkFleet(tx *control.Tx, fleet *reconcile.Fleet) []sleeper {
 		return cmp.Or(rank(a)-rank(b), cmp.Compare(a.message, b.message))
 	})
 	return parked
+}
+
+// chargeAssists counts the helpers that hold a slot of h, whose status shows
+// none, and returns how many do.
+func chargeAssists(tx *control.Tx, h *reconcile.HostLoad, now time.Time) int {
+	n := 0
+	for _, a := range tx.ChargedAssists(now) {
+		if a.Host == h.Name {
+			h.Sessions[a.Harness]++
+			n++
+		}
+	}
+	return n
 }
 
 // parkHost records h's sleepers on fleet, and discounts and returns the
@@ -103,7 +118,7 @@ func parkHost(tx *control.Tx, fleet *reconcile.Fleet, h *reconcile.HostLoad, att
 	var parked []sleeper
 	start := len(fleet.Credits)
 	reserved, weighted := pendingLoans(tx, fleet, h, attempts)
-	live += reserved
+	live += reserved + chargeAssists(tx, h, fleet.Now)
 	heavy += weighted
 	for _, at := range attempts {
 		if at.Host != h.Name || at.State != "running" || at.Loan.Resume > fleet.BeforePoll || at.CI.Request > fleet.BeforePoll {
