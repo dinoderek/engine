@@ -49,9 +49,9 @@ func queueSummary(q control.FleetQueue) string {
 	if q.More["turns"] > 0 {
 		turns = fmt.Sprintf("%d turn entries", count("turns", len(q.Turns)))
 	}
-	return fmt.Sprintf("Queue · %s · %d ready · %d blocked · %s · %d integrations · %d merges",
+	return fmt.Sprintf("Queue · %s · %d ready · %d blocked · %s · %s · %s",
 		q.Pass.State, count("ready", len(q.Ready)), count("blocked", len(q.Blocked)), turns,
-		count("integrations", len(q.Integrations)), count("merges", len(q.Merges)))
+		plural(count("integrations", len(q.Integrations)), "integration"), plural(count("merges", len(q.Merges)), "merge"))
 }
 
 // Each tap reads the current queue. If it shrank, show its last page.

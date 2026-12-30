@@ -153,8 +153,8 @@ func TestAQueueThatCannotBeReadIsNotEmpty(t *testing.T) {
 
 func TestQueueOversizedRowAndSummary(t *testing.T) {
 	t.Parallel()
-	q := control.FleetQueue{Turns: []control.QueueTurn{{Place: 0}, {Place: 1}}, More: map[string]int{"ready": 3}}
-	if got := queueSummary(q); !strings.Contains(got, "3 ready") || !strings.Contains(got, "1 waiting for turns") {
+	q := control.FleetQueue{Turns: []control.QueueTurn{{Place: 0}, {Place: 1}}, Merges: []control.QueueWork{{}}, More: map[string]int{"ready": 3}}
+	if got := queueSummary(q); !strings.Contains(got, "3 ready") || !strings.HasSuffix(got, "1 waiting for turns · 0 integrations · 1 merge") {
 		t.Error(got)
 	}
 	q.More["turns"] = 2
