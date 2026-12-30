@@ -149,8 +149,9 @@ func (l *Sessions) ask(keeper remote.SessionKeeper, o control.AssistOpening) boo
 		return false
 	}
 	if refused := (*hostops.RefusedError)(nil); errors.As(err, &refused) {
-		l.logged(l.Service.AssistRefused(o, refused.Reason, refused.Config()))
-		return refused.Config()
+		gone, err := l.Service.AssistRefused(o, refused.Reason, refused.Config())
+		l.logged(err)
+		return gone && refused.Config() // another host may take it at once
 	}
 	l.logged(l.Service.AssistWaits(h.ID, "cannot open it on "+h.Host+": "+err.Error()))
 	return false
@@ -168,6 +169,10 @@ func assistRequest(url string, o control.AssistOpening) hostops.OpenSessionReque
 // follow reads the window h was asked for, and does what DecideAssist says.
 func (l *Sessions) follow(cfg *hosts.Config, h control.Assist) bool {
 	host, ok := cfg.Hosts[h.Host]
+	if !ok && !h.Closing.IsZero() {
+		l.logged(l.Service.LoseAssist(h.ID))
+		return false
+	}
 	if !ok {
 		l.logged(l.Service.AssistWaits(h.ID, "host "+h.Host+" is not in hosts.toml"))
 		return false

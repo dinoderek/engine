@@ -433,6 +433,9 @@ type Request struct {
 	Session *SessionSource    `json:"session,omitempty"`
 	Round   *RoundRequest     `json:"round,omitempty"`
 	Change  *InitiativeChange `json:"change,omitempty"`
+	// Seen is LaunchSlot's, for a claim made in process: no client sets it, and
+	// a replay under the same key may differ in it.
+	Seen time.Time `json:"-"`
 	// Assist is an assist-start's or an assist-close's (assistField).
 	Assist *AssistRequest `json:"assist,omitempty"`
 }

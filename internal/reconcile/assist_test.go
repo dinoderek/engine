@@ -22,7 +22,8 @@ func TestDecideAssist(t *testing.T) {
 	idle := func(h *control.Assist) { h.Idle = old }
 	resolved := func(h *control.Assist) { h.Resolved = now }
 	closing := func(h *control.Assist) { h.Closing = now }
-	dirty, broken := alive, alive
+	dirty, broken, back := alive, alive, alive
+	back.LastActivity = now.Add(-5 * time.Second).Unix()
 	dirty.Changes, broken.WorktreeError = "uncommitted changes: 1", "git failed"
 	for name, c := range map[string]struct {
 		h       control.Assist
@@ -47,6 +48,7 @@ func TestDecideAssist(t *testing.T) {
 		"forgotten by its host":               {h: open, want: AssistStep{AssistEnd, "does not know it"}},
 		"another session under its name":      {h: open, report: other, want: AssistStep{AssistEnd, "does not know it"}},
 		"abandoned":                           {h: with(open, idle), report: alive, resting: true, want: AssistStep{AssistEnd, "idle for 24 hours"}},
+		"abandoned, with a turn just ended":   {h: with(open, idle), report: back, resting: true, want: AssistStep{Do: AssistSee}},
 		"abandoned until it worked again":     {h: with(open, idle), report: alive, want: AssistStep{Do: AssistSee}},
 		"abandoned with work in it":           {h: with(open, idle), report: dirty, resting: true, want: AssistStep{AssistKeep, "uncommitted changes: 1"}},
 		"abandoned with an unreadable tree":   {h: with(open, idle), report: broken, resting: true, want: AssistStep{AssistKeep, "git failed"}},

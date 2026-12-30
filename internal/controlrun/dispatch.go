@@ -22,7 +22,7 @@ import (
 // launches it where a places it.
 func (c *Coordinator) dispatch(tx *control.Tx, a reconcile.Action, cfg *hosts.Config) error {
 	item, _ := tx.Item(a.Item)
-	out, err := c.Service.DispatchAt(tx, item, control.LaunchSlot{Host: a.Host, Harness: a.Harness, Rule: a.Rule, Lender: a.Lender})
+	out, err := c.Service.DispatchAt(tx, item, control.LaunchSlot{Host: a.Host, Harness: a.Harness, Rule: a.Rule, Lender: a.Lender, Seen: a.Seen})
 	if err != nil {
 		return err
 	}

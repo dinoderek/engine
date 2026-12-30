@@ -357,6 +357,7 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 		if act.Kind == reconcile.Stop && !released {
 			continue
 		}
+		act.Seen = fleet.Now
 		if err := c.apply(tx, act, cfg); err != nil {
 			c.log("%s %s: %v", act.Kind, act.Item, err)
 			released = released && act.Kind != reconcile.Release

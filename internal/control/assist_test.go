@@ -76,6 +76,13 @@ func openedAssist(t *testing.T, s Service) AssistView {
 	return assistOf(t, s, a.ID)
 }
 
+func refuseAssist(t *testing.T, s Service, o AssistOpening, why string, config, want bool) {
+	t.Helper()
+	if gone, err := s.AssistRefused(o, why, config); err != nil || gone != want {
+		t.Errorf("refused: its host was given up %v, %v, want %v", gone, err, want)
+	}
+}
+
 func TestAnInterventionHasOneHelper(t *testing.T) {
 	t.Parallel()
 	s, _ := assistWorld(t)
@@ -174,7 +181,7 @@ func TestAnEndedProblemOpensNothingMore(t *testing.T) {
 		t.Error("its host was to be asked again")
 	}
 	*now = now.Add(time.Minute)
-	ok(t, s.AssistRefused(o, "no", false))
+	refuseAssist(t, s, o, "no", false, true)
 	if got := assistOf(t, s, asked.ID); got.State != AssistClosed {
 		t.Errorf("once refused: %+v", got)
 	}
@@ -195,7 +202,7 @@ func TestAHostIsAskedAgainForTheSame(t *testing.T) {
 		t.Errorf("asked %+v, then %+v", first, again)
 	}
 	// The first may still open it, so its host is not given up yet.
-	ok(t, s.AssistRefused(again, "signed out", true))
+	refuseAssist(t, s, again, "signed out", true, false)
 	if got := assistOf(t, s, a.ID); got.Host != "devbox" || !got.Pending || len(got.Skipped) != 0 || got.Waiting != "signed out" {
 		t.Errorf("refused at once: %+v", got)
 	}
@@ -203,7 +210,7 @@ func TestAHostIsAskedAgainForTheSame(t *testing.T) {
 	if again, err = s.BeginAssist(a.ID, AssistPlace{}); err != nil {
 		t.Fatal(err)
 	}
-	ok(t, s.AssistRefused(again, "signed out", true))
+	refuseAssist(t, s, again, "signed out", true, true)
 	if got := assistOf(t, s, a.ID); got.Host != "" || got.State != AssistWaiting || len(got.Skipped) != 1 || got.Skipped[0].Host != "devbox" {
 		t.Errorf("refused once settled: %+v", got)
 	}
@@ -219,8 +226,17 @@ func TestAHeldHostIsNotAsked(t *testing.T) {
 		"paused":  func(tx *Tx) { tx.PutHost("devbox", HostRecord{Paused: true}) },
 		"quiet":   func(tx *Tx) { tx.PutHost("devbox", HostRecord{Quiet: &QuietHold{Until: stuckAt.Add(2 * time.Hour)}}) },
 		"upgrade": func(tx *Tx) { tx.PutHost("devbox", HostRecord{Upgrade: &UpgradeHold{}}) },
-		"just taken": func(tx *Tx) {
+		"just taken, not up yet": func(tx *Tx) {
 			dispatchingT3(func(at *Attempt) { at.Started = onDevbox.Seen.Add(time.Second) })(tx)
+		},
+		"just taken": func(tx *Tx) {
+			changeAttempt(tx, "a4", func(at *Attempt) { at.Started = onDevbox.Seen.Add(time.Second) })
+		},
+		"just woken": func(tx *Tx) {
+			changeAttempt(tx, "a4", func(at *Attempt) { at.Woke = onDevbox.Seen.Add(time.Second) })
+		},
+		"its harness just taken elsewhere": func(tx *Tx) {
+			changeAttempt(tx, "a4", func(at *Attempt) { at.Started, at.Host = onDevbox.Seen.Add(time.Second), "mac" })
 		},
 	} {
 		s, _ := assistWorld(t)

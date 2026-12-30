@@ -167,7 +167,9 @@ const (
 // Action is one thing a pass does. Only the fields of its Kind are set.
 type Action struct {
 	Lender string
-	Kind   Kind
+	// Seen is when the fleet of a Dispatch was read.
+	Seen time.Time
+	Kind Kind
 	// Item is the plan or task acted on; for Stop, the root.
 	Item string
 	// Attempt is the attempt an EndAttempt, Resume, Release or Merge acts

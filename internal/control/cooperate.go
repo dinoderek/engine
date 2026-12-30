@@ -206,7 +206,11 @@ func returnRecall(tx *Tx, repo Item, f Finalisation, now time.Time) Item {
 }
 
 // LaunchSlot carries the scheduler's choice into the claim transaction.
-type LaunchSlot struct{ Host, Harness, Rule, Lender string }
+type LaunchSlot struct {
+	Host, Harness, Rule, Lender string
+	// Seen is when the fleet it was picked from was read.
+	Seen time.Time
+}
 
 func (t *Tx) lend(at *Attempt, from string, now time.Time) error {
 	owner, ok := t.Attempt(from)

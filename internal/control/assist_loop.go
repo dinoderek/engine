@@ -53,6 +53,30 @@ func (s Service) changeAssist(id string, change func(*Tx, *Assist)) error {
 	})
 }
 
+// assistTook refuses claim r while a helper took a slot of its host, or of its
+// harness, after the fleet it was placed on was read: the next pass counts it.
+// A lent slot is not a free one, so no helper takes it.
+func (s Service) assistTook(tx *Tx, r Request) error {
+	if r.Seen.IsZero() || r.Lender != "" {
+		return nil
+	}
+	for _, h := range tx.ChargedAssists(s.now()) {
+		if h.Placed.After(r.Seen) && (h.Host == r.Body || h.Harness == r.State) {
+			return problem(409, "the troubleshooting session %s took a slot meanwhile", h.Session())
+		}
+	}
+	return nil
+}
+
+// workTook reports whether a session of work took a slot of p's host, or of its
+// harness, after p's fleet was read: it began, or was woken, whatever it is
+// doing by now.
+func workTook(tx *Tx, p AssistPlace) bool {
+	return slices.ContainsFunc(tx.ActiveAttempts(), func(at Attempt) bool {
+		return (at.Host == p.Host || at.Harness == p.Harness) && (at.Started.After(p.Seen) || at.Woke.After(p.Seen))
+	})
+}
+
 // BeginAssist records that the host of p, or the one that was asked before, is
 // asked for h's window: before it is, so that a restart asks for the same
 // again. It refuses, and records nothing, once h is not to open any more, its
@@ -69,10 +93,11 @@ func (s Service) BeginAssist(id string, p AssistPlace) (AssistOpening, error) {
 		}
 		if h.Host == "" {
 			h.Host, h.Harness, h.Conversation, h.Kickoff = p.Host, p.Harness, p.Conversation, p.Kickoff
+			h.Placed = s.now()
 			h.Openings++
 			h.Request = fmt.Sprintf("assist/%s/%d", h.ID, h.Openings)
-			if slices.ContainsFunc(tx.DispatchingAttempts(), func(at Attempt) bool { return at.Host == p.Host && at.Started.After(p.Seen) }) {
-				held = problem(409, "a session is starting on host %s", p.Host)
+			if workTook(tx, p) {
+				held = problem(409, "a session took a slot of host %s or its harness meanwhile", p.Host)
 				return tx.Err()
 			}
 		}
@@ -96,24 +121,25 @@ func (s Service) BeginAssist(id string, p AssistPlace) (AssistOpening, error) {
 
 // AssistRefused records that o's host refused to open it, for why. The host is
 // given up, for good when config says that its own setup is the reason, unless
-// an earlier request may still open the window there.
-func (s Service) AssistRefused(o AssistOpening, why string, config bool) error {
-	return s.changeAssist(o.Assist.ID, func(_ *Tx, h *Assist) {
+// an earlier request may still open the window there: gone says whether it was.
+func (s Service) AssistRefused(o AssistOpening, why string, config bool) (gone bool, err error) {
+	err = s.changeAssist(o.Assist.ID, func(_ *Tx, h *Assist) {
 		h.Waiting = Summary(why)
 		if !o.Asked.IsZero() && s.now().Sub(o.Asked) < AssistSettle {
 			h.Asked = o.Asked
 			return
 		}
-		if h.Avoid = h.Host; config {
+		if gone, h.Avoid = true, h.Host; config {
 			h.skip(h.Host, why)
 		}
-		h.Host, h.Harness, h.Conversation, h.Kickoff, h.Pending, h.Asked = "", "", "", "", false, time.Time{}
+		h.Host, h.Harness, h.Conversation, h.Kickoff, h.Pending, h.Asked, h.Placed = "", "", "", "", false, time.Time{}, time.Time{}
 		if !h.Closing.IsZero() {
 			h.Closed = s.now()
 		} else if !h.Resolved.IsZero() {
 			h.Closing, h.Closed, h.Why = s.now(), s.now(), assistOver
 		}
 	})
+	return gone, err
 }
 
 func (h *Assist) skip(host, why string) {
@@ -189,6 +215,17 @@ func (s Service) AssistClosed(id, left string) error {
 		h.Closed, h.Pending, h.Waiting, h.Left = s.now(), false, "", left
 		if left != "" {
 			s.tellAssist(tx, *h, fmt.Sprintf("The troubleshooting session %s closed and left work on host %s.", h.Session(), h.Host), left)
+		}
+	})
+}
+
+// LoseAssist ends the helper whose end was decided and whose host can not be
+// asked, as it is not configured any more.
+func (s Service) LoseAssist(id string) error {
+	return s.changeAssist(id, func(_ *Tx, h *Assist) {
+		if !h.Closing.IsZero() {
+			h.Why += "; host " + h.Host + " left hosts.toml, so its window and worktree there were not checked"
+			h.Closed, h.Pending, h.Waiting = s.now(), false, ""
 		}
 	})
 }

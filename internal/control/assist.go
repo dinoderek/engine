@@ -62,13 +62,15 @@ type Assist struct {
 	Requested time.Time `json:"requested"`
 	// Host and Harness are where its window is, or may be: they are set before
 	// the host is asked, with all that the request says, so that it is asked
-	// for the same again. Pending is set until the host answered.
+	// for the same again. Placed is when they were set, Asked when it was last
+	// asked, and Pending is set until it answered.
 	Host         string    `json:"host,omitempty"`
 	Harness      string    `json:"harness,omitempty"`
 	Conversation string    `json:"conversation,omitempty"`
 	Kickoff      string    `json:"kickoff,omitempty"`
 	Request      string    `json:"request,omitempty"`
 	Openings     int       `json:"openings,omitempty"`
+	Placed       time.Time `json:"placed,omitzero"`
 	Asked        time.Time `json:"asked,omitzero"`
 	Pending      bool      `json:"pending,omitempty"`
 	// Skipped are the hosts that can not take it, for good.

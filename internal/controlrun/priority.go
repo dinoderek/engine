@@ -130,6 +130,7 @@ func (c *Coordinator) laterTurn(ctx context.Context, t turn, cfg *hosts.Config, 
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			a.Seen = fleet.Now
 			if err := c.apply(tx, a, cfg); err != nil {
 				c.log("%s %s: %v", a.Kind, a.Item, err)
 			}

@@ -127,12 +127,14 @@ record, and never resumes, types to or replaces it.
 - **One for each generation,** which tells a problem from its return.
   When the problem ends, what is not open stops; an open one stays.
 - **Placed** on the affected host if it can take it, else the freest. It never
-  probes a usage limit, and holds a slot until idle for `AssistPark`.
+  probes a usage limit, and holds a slot until idle for `AssistPark`. Neither it
+  nor a dispatch takes a slot taken since its fleet was read.
 - **An unanswered launch** is asked for again in the same words. Its host is given
   up, or the end recorded, only after `AssistSettle`, since a late window would be
   nobody's.
 - **Closed** by the operator, when its window ends, or after `AssistIdleLimit`
   idle and clean. A worktree with work in it is kept, and the operator told.
+  Off `hosts.toml`, a close checks nothing.
 - **Its kickoff** is clipped, redacted facts marked as data. It fits a tmux
   command: keep the bounds in `assist_kickoff.go`.
 

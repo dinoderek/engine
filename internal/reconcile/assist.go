@@ -31,8 +31,9 @@ type AssistStep struct{ Do, Why string }
 
 // DecideAssist says what to do at now for h, whose host answered report, or
 // did not, as unread says; resting is whether its live window does nothing.
-// engine opens a helper once and never resumes it: a
-// window that ended ends the helper.
+//
+// engine opens a helper once and never resumes it: a window that ended ends
+// the helper.
 func DecideAssist(h control.Assist, report hostops.SessionReport, unread string, resting bool, now time.Time) AssistStep {
 	known := report.Known && report.Attempt == h.Session()
 	alive := known && report.Alive
@@ -53,13 +54,19 @@ func DecideAssist(h control.Assist, report hostops.SessionReport, unread string,
 		return AssistStep{AssistEnd, "its host does not know it any more"}
 	case !alive:
 		return AssistStep{AssistEnd, "its window ended"}
-	case !h.Idle.IsZero() && resting && now.Sub(h.Idle) >= control.AssistIdleLimit:
+	case resting && abandoned(h, report, now):
 		if holds := cmp.Or(report.Changes, report.WorktreeError); holds != "" {
 			return AssistStep{AssistKeep, holds}
 		}
 		return AssistStep{AssistEnd, fmt.Sprintf("it was idle for %d hours", int(control.AssistIdleLimit.Hours()))}
 	}
 	return AssistStep{Do: AssistSee}
+}
+
+// abandoned reports whether h was idle for its limit. report may show a turn
+// that began and ended since h was last seen, so it counts too.
+func abandoned(h control.Assist, report hostops.SessionReport, now time.Time) bool {
+	return !h.Idle.IsZero() && now.Sub(h.Idle) >= control.AssistIdleLimit && now.Sub(time.Unix(report.LastActivity, 0)) >= control.AssistIdleLimit
 }
 
 // AssistPlacement is where a helper opens; or why it waits; or, with Failed,
@@ -71,10 +78,12 @@ type AssistPlacement struct {
 }
 
 // PlaceAssist picks h's host: the one its problem is about when that can take
-// it, else the one with the most free slots, and last the one that just refused
-// it. It takes no slot from work that
-// runs, and starts no probe of an account at its usage limit. harnessOf is
-// what a host would run it on, or "" for nothing that can.
+// it, else the one with the most free slots, and last the one that just
+// refused it. harnessOf is what a host would run it on, or "" for nothing that
+// can.
+//
+// It takes no slot from work that runs, and starts no probe of an account at
+// its usage limit.
 func (f Fleet) PlaceAssist(h control.Assist, harnessOf func(host string) string) AssistPlacement {
 	hosts := slices.Clone(f.Hosts)
 	slices.SortStableFunc(hosts, func(a, b HostLoad) int {
