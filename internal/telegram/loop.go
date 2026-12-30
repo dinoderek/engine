@@ -35,6 +35,8 @@ type Loop struct {
 	mu                   sync.Mutex
 	// hushed is whether the pass now running is in the quiet span.
 	hushed bool
+	// offers are what the pass now running can offer a helper for.
+	offers offers
 	// asked are the reports the operator asked for, from poll to reportLoop,
 	// and heard what poll last took for one, so a redelivery asks once.
 	asked chan reportAsk
@@ -161,8 +163,8 @@ func alerted(tx *control.Tx, now time.Time) map[int]bool {
 }
 
 // Pass delivers the questions, the alerts on stuck items and on rounds, and,
-// with every message on, those on plans, all silent in the quiet span. It never holds the store across a
-// network call.
+// with every message on, those on plans, all silent in the quiet span, and
+// keeps those on helpers. It never holds the store across a network call.
 func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -174,8 +176,9 @@ func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 		return err
 	}
 	l.hushed = settings.QuietAt(now)
-	return errors.Join(l.deliver(ctx, now), l.stuckAlerts(ctx, now, settings.Routine()),
-		l.roundAlerts(ctx, now, settings.Routine()), l.planMessages(ctx, settings))
+	offered := l.readOffers(ctx, now)
+	return errors.Join(offered, l.deliver(ctx, now), l.stuckAlerts(ctx, now, settings.Routine()),
+		l.roundAlerts(ctx, now, settings.Routine()), l.planMessages(ctx, settings), l.assistCards(ctx))
 }
 
 // deliver stages new entries durably before sending, retries pending sends,
@@ -194,13 +197,16 @@ func (l *Loop) deliver(ctx context.Context, now time.Time) error {
 	}
 	settleErr := l.settle(ctx, rows, p)
 	for _, d := range rows {
-		if d.Settled || d.Message != 0 {
+		u, open := p.open[d.Update]
+		if d.Settled || !open {
 			continue
 		}
-		if u, ok := p.open[d.Update]; ok {
-			if err = l.ask(ctx, u, d, p.alerted[u.ID]); err != nil {
-				return errors.Join(settleErr, err)
-			}
+		if d.Message != 0 {
+			settleErr = errors.Join(settleErr, l.reoffer(ctx, u, d.Message))
+			continue
+		}
+		if err = l.ask(ctx, u, d, p.alerted[u.ID]); err != nil {
+			return errors.Join(settleErr, err)
 		}
 	}
 	return settleErr
@@ -242,6 +248,7 @@ func (l *Loop) settle(ctx context.Context, rows []control.TelegramDelivery, p po
 			continue
 		}
 		if u.RequiresReply && d.Message != 0 {
+			failures = append(failures, l.offer(ctx, d.Message, noOffer))
 			if err := l.settleQuestion(ctx, u, d); err != nil {
 				failures = append(failures, err)
 				continue
@@ -328,6 +335,9 @@ func (l *Loop) tap(ctx context.Context, c Callback) error {
 	if c.Message == nil || c.Message.Chat.ID != l.Chat {
 		return nil
 	}
+	if handled, err := l.assistTap(ctx, c); handled {
+		return err
+	}
 	id, index, ok := parseCallback(c.Data)
 	if !ok || c.ID == "" {
 		return nil
@@ -360,7 +370,7 @@ func (l *Loop) tap(ctx context.Context, c Callback) error {
 	if !q.RequiresReply || index >= len(q.Choices) {
 		return nil
 	}
-	_, err = l.Service.Execute(operator, control.Request{Op: "resolve", ReplyTo: id, Body: q.Choices[index], Key: fmt.Sprintf("telegram:%x", sha256.Sum256([]byte(c.ID)))})
+	_, err = l.Service.Execute(operator, control.Request{Op: "resolve", ReplyTo: id, Body: q.Choices[index], Key: tapKey(c)})
 	status := "Answered: " + q.Choices[index]
 	if err != nil {
 		var p *control.Problem
@@ -383,11 +393,20 @@ func (l *Loop) tap(ctx context.Context, c Callback) error {
 	}
 	if err = l.edit(ctx, delivery.Message, answered(delivery.Text, status)); err == nil {
 		delivery.Settled = true
-		err = l.Service.Store.SaveTelegram([]control.TelegramDelivery{*delivery}, 0)
+		err = errors.Join(l.dropOffer(ctx, delivery.Message), l.Service.Store.SaveTelegram([]control.TelegramDelivery{*delivery}, 0))
 	}
 	l.log(err)
-	l.log(l.Bot.call(ctx, "answerCallbackQuery", map[string]any{"callback_query_id": c.ID, "text": status}, nil))
+	l.acknowledge(ctx, c, status)
 	return nil
+}
+
+// tapKey is the request key of what c asks for: the same however often
+// Telegram delivers the tap.
+func tapKey(c Callback) string { return fmt.Sprintf("telegram:%x", sha256.Sum256([]byte(c.ID))) }
+
+// acknowledge ends the wait that c's button shows, with text beside it.
+func (l *Loop) acknowledge(ctx context.Context, c Callback, text string) {
+	l.log(l.Bot.call(ctx, "answerCallbackQuery", map[string]any{"callback_query_id": c.ID, "text": text}, nil))
 }
 
 // stage records a pending delivery for each fresh question.
@@ -408,12 +427,13 @@ func (l *Loop) stage(rows []control.TelegramDelivery, fresh []control.Update) ([
 // it is about has rung already.
 func (l *Loop) ask(ctx context.Context, u control.Update, d control.TelegramDelivery, silent bool) error {
 	text, keys := question(u, l.Dashboard)
-	message, err := l.send(ctx, text, keys, silent)
+	start := l.offers.question(u)
+	message, err := l.send(ctx, text, withStart(keys, start), silent)
 	if err != nil {
 		return err
 	}
 	d.Message, d.Text = message, text
-	return l.Service.Store.SaveTelegram([]control.TelegramDelivery{d}, 0)
+	return errors.Join(l.Service.Store.SaveTelegram([]control.TelegramDelivery{d}, 0), l.offer(ctx, message, start))
 }
 
 // now keeps commands, schedules and the service reads on the same clock.

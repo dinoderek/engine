@@ -120,7 +120,7 @@ func (l *Loop) endRoundAlert(ctx context.Context, a control.RoundAlert, r contro
 	case a.Kind == control.RoundIsLate && !r.Ready.IsZero():
 		status = "The round is ready"
 	}
-	if err := l.editOrLose(ctx, a.Message, answered(a.Text, status)); err != nil {
+	if err := l.editOrLose(ctx, a.Message, answered(a.Text, status), noKeys); err != nil {
 		return err
 	}
 	return l.Service.Store.Write(ctx, func(tx *control.Tx) error {

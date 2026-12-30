@@ -109,9 +109,10 @@ func (l *Loop) stuckAlerts(ctx context.Context, now time.Time, routine bool) err
 		if !d.owed || routine && told[d.id] || known && (a.Cleared.IsZero() || !a.Settled || now.Sub(a.Cleared) < realert) {
 			continue
 		}
-		message, err := l.send(ctx, d.text, noKeys, d.silent)
+		start := l.offers.alerts[d.id]
+		message, err := l.send(ctx, d.text, withStart(noKeys, start), d.silent)
 		if err == nil {
-			err = l.saveAlert(ctx, control.StuckAlert{ID: d.id, Message: message, Text: d.text, Covers: d.covers})
+			err = l.saveAlert(ctx, control.StuckAlert{ID: d.id, Message: message, Text: d.text, Covers: d.covers}, start)
 		}
 		if err != nil {
 			return errors.Join(append(failures, err)...)
@@ -163,24 +164,30 @@ func (l *Loop) takeOver(ctx context.Context, sent map[string]control.StuckAlert,
 	return nil
 }
 
-// reword edits a's message to read as is does, without a sound, until an edit
-// succeeds or Telegram refuses it for good.
+// reword edits a's message to read as is does, and to offer the help there is
+// for it, without a sound, until an edit succeeds or Telegram refuses it for good.
 func (l *Loop) reword(ctx context.Context, a control.StuckAlert, is alarm) error {
-	if a.Text == is.text && slices.Equal(a.Covers, is.covers) {
+	start := l.offers.alerts[is.id]
+	same := a.Text == is.text && l.offers.shown[a.Message] == start
+	if same && slices.Equal(a.Covers, is.covers) {
 		return nil
 	}
-	if a.Text != is.text {
-		if err := l.editOrLose(ctx, a.Message, is.text); err != nil {
+	if !same {
+		if err := l.editOrLose(ctx, a.Message, is.text, withStart(noKeys, start)); err != nil {
 			return err
 		}
 	}
 	a.Text, a.Covers = is.text, is.covers
-	return l.saveAlert(ctx, a)
+	return l.saveAlert(ctx, a, start)
 }
 
-// editOrLose is edit, taking a message Telegram will never edit as edited.
-func (l *Loop) editOrLose(ctx context.Context, message int64, text string) error {
-	err := l.edit(ctx, message, text)
+// editOrLose is editKeys, taking a message Telegram will never edit as edited.
+func (l *Loop) editOrLose(ctx context.Context, message int64, text string, keys keyboard) error {
+	return l.lost(l.editKeys(ctx, message, text, keys))
+}
+
+// lost is err, an edit's, or nil once Telegram refused the edit for good.
+func (l *Loop) lost(err error) error {
 	var refused *apiError
 	if err != nil && (!errors.As(err, &refused) || refused.Code != 400) {
 		return err
@@ -204,20 +211,22 @@ func (l *Loop) clearAlert(ctx context.Context, a control.StuckAlert, stands bool
 		return a, nil
 	case a.Cleared.IsZero():
 		a.Cleared = now
-		if err := l.saveAlert(ctx, a); err != nil {
+		if err := l.saveAlert(ctx, a, noOffer); err != nil {
 			return a, err
 		}
 	}
-	if err := l.editOrLose(ctx, a.Message, answered(a.Text, "No longer stuck")); err != nil {
+	if err := l.editOrLose(ctx, a.Message, answered(a.Text, "No longer stuck"), noKeys); err != nil {
 		return a, err
 	}
 	a.Settled = true
-	return a, l.saveAlert(ctx, a)
+	return a, l.saveAlert(ctx, a, noOffer)
 }
 
-func (l *Loop) saveAlert(ctx context.Context, a control.StuckAlert) error {
+// saveAlert records a, and that its message offers help with start.
+func (l *Loop) saveAlert(ctx context.Context, a control.StuckAlert, start control.AssistRequest) error {
 	return l.Service.Store.Write(ctx, func(tx *control.Tx) error {
 		tx.SaveStuckAlert(a)
+		saveOffer(tx, a.Message, start)
 		return nil
 	})
 }
