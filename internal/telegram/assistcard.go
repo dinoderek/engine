@@ -66,6 +66,24 @@ func (l *Loop) assistCards(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
+// recallHelpers sends again each open helper's message that the operator
+// deleted, which only an edit finds out.
+func (l *Loop) recallHelpers(ctx context.Context) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	helpers, cards, err := l.readHelpers(ctx)
+	if err != nil {
+		return err
+	}
+	var failures []error
+	for _, h := range helpers {
+		if c, known := cards[h.ID]; known && !h.over() {
+			failures = append(failures, l.tellHelper(ctx, c, h, true))
+		}
+	}
+	return errors.Join(failures...)
+}
+
 // tellNow has the helper called id, which the operator just asked for or closed,
 // told of in its message now. Its record comes first, so that a pass goes on
 // with what Telegram does not take now.
@@ -99,6 +117,9 @@ func (l *Loop) saveCard(ctx context.Context, c control.AssistCard) error {
 // for it, as that shows whether the message is still there. When Telegram
 // refuses the button's address, the address goes in the text.
 func (l *Loop) tellHelper(ctx context.Context, c control.AssistCard, h helper, anew bool) error {
+	if c.Chat != l.Chat {
+		c.Chat, c.Message = l.Chat, 0 // another chat was paired since
+	}
 	text, keys := helperMessage(h, c.Plain)
 	if c.Message != 0 && c.Text == text && c.Links == links(keys) && !anew {
 		return nil
@@ -171,8 +192,7 @@ func helperMessage(h helper, plain bool) (string, keyboard) {
 	case control.AssistClosing:
 		p.Lead = "Closing it."
 	case control.AssistFailed:
-		icon, p.Lead = iconAttention, "Failed: "+h.Why+"."
-		p.Next = "Tap Start remote session again while the problem stands"
+		icon, p.Lead = iconAttention, "Failed: "+h.Why+".\n\nWhile the problem stands, "+startText+" on its message tries again."
 	default:
 		icon, p.Lead = iconDone, "The session ended: "+h.Why+"."
 		if h.Left != "" {
@@ -185,21 +205,26 @@ func helperMessage(h helper, plain bool) (string, keyboard) {
 	return whole(append([]section{hd.section(icon)}, parts(p, "")...), control.Update{Item: h.Item}, ""), keys
 }
 
-// openParts say how to reach a, which is open: by its app link, or while there
-// is none by the name it has in the harness's apps and by its window.
+// openParts say how a, which is open, stands, and always how to reach it: by its
+// app link, or while there is none by the name it has in the harness's apps and
+// by its window.
 func openParts(a control.Assist, plain bool) control.Parts {
-	link, over := appLink(a.Address), ""
-	if !a.Resolved.IsZero() {
-		over = " The problem it was opened for has ended: close it when you are done."
-	}
+	link := appLink(a.Address)
+	p := control.Parts{Lead: "Connected on " + a.Host + ".", Detail: a.Waiting}
 	switch {
 	case a.Waiting != "":
-		return control.Parts{Lead: fmt.Sprintf("Open on %s, which engine cannot read now.", a.Host) + over, Detail: a.Waiting}
-	case link != "" && plain:
-		return control.Parts{Lead: "Connected on " + a.Host + ": " + link + over}
-	case link != "":
-		return control.Parts{Lead: "Connected on " + a.Host + "." + over}
+		p.Lead = "Open on " + a.Host + ", which engine cannot read now."
+	case link == "":
+		p.Lead = "Open on " + a.Host + ", with no app link yet."
 	}
-	return control.Parts{Lead: fmt.Sprintf("Open on %s, with no app link yet. Its name in the harness's apps is `%s`; in a terminal on %s, use the command below.", a.Host, a.Session(), a.Host) + over,
-		Next: "tmux attach -t '=engine:" + a.Window + "'"}
+	if !a.Resolved.IsZero() {
+		p.Lead += " The problem it was opened for has ended: close it when you are done."
+	}
+	if link == "" {
+		p.Lead += fmt.Sprintf("\n\nIts name in the harness's apps is `%s`. In a terminal on %s, use the command below.", a.Session(), a.Host)
+		p.Next = "tmux attach -t '=engine:" + a.Window + "'"
+	} else if plain {
+		p.Lead += "\n\nSession: " + link
+	}
+	return p
 }

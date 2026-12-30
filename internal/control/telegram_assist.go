@@ -15,8 +15,9 @@ type StartButton struct {
 type AssistCard struct {
 	// ID is the helper's.
 	ID string `json:"id"`
-	// Message is zero until it is sent. Text and Links are what it shows, the
+	// Chat is where Message is, which is zero until it is sent. Text and Links are what it shows, the
 	// addresses of its buttons a line each.
+	Chat    int64  `json:"chat,omitempty"`
 	Message int64  `json:"message,omitempty"`
 	Text    string `json:"text,omitempty"`
 	Links   string `json:"links,omitempty"`

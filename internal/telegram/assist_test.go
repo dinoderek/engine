@@ -276,7 +276,7 @@ func TestAHelperThatNoHostCanOpenSaysWhy(t *testing.T) {
 	r.tap(theAlert, startText)
 	r.ok(r.l.Service.FailAssist(r.helpers()[0].ID, "no host can open it: box has no harness whose sessions can be opened from its apps"))
 	r.pass()
-	r.reads("failed", 12, "", "Failed: no host can open it: box has no harness", "Tap Start remote session again")
+	r.reads("failed", 12, "", "Failed: no host can open it: box has no harness", "Start remote session on its message tries again")
 	if said := r.tap(theAlert, startText); !strings.HasPrefix(said, "Starting") {
 		t.Errorf("said %q", said)
 	}
@@ -362,6 +362,40 @@ func TestADeletedMessageOfAHelperComesBack(t *testing.T) {
 	}
 }
 
+// With its problem over no button asks for a helper again, so the status command
+// brings a deleted message back; and a chat paired since gets its own.
+func TestStatusAndAnotherChatBringAHelpersMessageBack(t *testing.T) {
+	t.Parallel()
+	r := newAssistRig(t, control.NotifyActions)
+	r.tap(theAlert, startText)
+	r.opens(r.helpers()[0].ID, appA)
+	r.holds()
+	r.pass()
+	asks := func() {
+		t.Helper()
+		r.ok(r.l.answerReport(t.Context(), reportAsk{kind: askStatus}, instant))
+	}
+	asks()
+	r.f.calledWith(t, "with its message in place", 3, 3)
+	r.f.mu.Lock()
+	r.f.gone = map[float64]bool{12: true}
+	r.f.mu.Unlock()
+	asks()
+	r.reads("asked for the status", 15, "Open session, Close session", "Connected on box.")
+
+	r.l.Chat = 77
+	r.pass()
+	r.reads("in the new chat", 16, "Open session, Close session", "Connected on box.")
+	r.pass()
+	r.f.calledWith(t, "once", 6, 4)
+	c := tapOf(16, r.key(16, "Close session"), "there")
+	c.Message.Chat.ID = 77
+	r.send(c)
+	if got := r.helpers()[0]; got.State != control.AssistClosing {
+		t.Errorf("the helper is %s", got.State)
+	}
+}
+
 // Telegram may refuse a button to an address: it is then in the text, beside
 // the button that closes the helper.
 func TestAnAddressTelegramRefusesIsInTheText(t *testing.T) {
@@ -371,7 +405,10 @@ func TestAnAddressTelegramRefusesIsInTheText(t *testing.T) {
 	r.tap(theAlert, startText)
 	r.opens(r.helpers()[0].ID, appA)
 	r.pass()
-	r.reads("refused", 12, "Close session", "Connected on box: "+appA)
+	r.reads("refused", 12, "Close session", "Connected on box.", appA)
+	r.ok(r.l.Service.AssistWaits(r.helpers()[0].ID, "cannot read box: timeout"))
+	r.pass()
+	r.reads("refused, on a host that is not read", 12, "Close session", "cannot read now", appA)
 }
 
 // Only an address that an adapter could have given is offered, and an unread
@@ -387,7 +424,11 @@ func TestAHelpersMessageOffersNoDoubtfulLink(t *testing.T) {
 			t.Errorf("%q: %s %+v", address, text, keys)
 		}
 	}
-	open.Address, open.Waiting = appA, "cannot read box: timeout"
+	open.Waiting = "cannot read box: timeout"
+	if text, _ := helperMessage(helper{Assist: open}, false); !strings.Contains(text, "cannot read now") || !strings.Contains(text, "assist-h5") || !strings.Contains(text, "=engine:@7") {
+		t.Errorf("unread and with no link: %s", text)
+	}
+	open.Address = appA
 	text, keys := helperMessage(helper{Assist: open}, false)
 	if strings.Contains(text, "Connected") || !strings.Contains(text, "cannot read now") || !strings.HasPrefix(links(keys), appA) {
 		t.Errorf("unread: %s %+v", text, keys)

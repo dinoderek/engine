@@ -45,8 +45,8 @@ could open a session.
   it to the helper's state, until it says that the helper ended. A change of
   what a helper can be in needs its words in `helperMessage`.
 - **A tap is repeated safely:** its request key comes from the callback's ID.
-  Another tap while the helper is open finds the same one, and sends its
-  message again if the operator deleted it.
+  Another tap while the helper is open finds the same one. It sends the
+  helper's message again if the operator deleted it, and so does `/status`.
 - **The link is the adapter's,** and only HTTPS. Without one the message gives
   the session's name in the harness's apps and the command for its window.
 - **A tap asks for the helper only.** It answers no question and changes no

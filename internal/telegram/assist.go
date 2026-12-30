@@ -163,7 +163,7 @@ func (l *Loop) assistTap(ctx context.Context, c Callback) (handled bool, err err
 			cards[card.ID] = card
 		}
 		if closes {
-			current = cards[helper].Message == c.Message.ID
+			current = cards[helper].Message == c.Message.ID && cards[helper].Chat == l.Chat
 			return nil
 		}
 		b, ok := tx.StartButton(c.Message.ID)
