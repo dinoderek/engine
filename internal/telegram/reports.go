@@ -37,8 +37,8 @@ var botCommands = []map[string]string{
 
 // reportAsk is one report the operator asked for, by a command or a button.
 type reportAsk struct {
-	// length is the progress period and page the requested queue page.
-	// With neither, note is the answer.
+	// kind is the report, whose length is the progress period and page the
+	// queue page. With no kind, note is the answer.
 	kind, note string
 	length     time.Duration
 	page       int
