@@ -209,27 +209,26 @@ Setup checks it is enabled and restarts; `engine upgrade` restarts it.
 
 ## Watching a run
 
-- `engine summary [--json]` shows questions and stuck work, active sessions by
-  plan, then pending plans and waits.
+- `engine summary [--json]` shows questions, stuck work, active sessions by
+  plan, pending plans and waits.
+- `engine queue` shows what holds and awaits each host's slots.
 - `engine ps` lists tasks and waiting plans. `engine attach` opens a window.
 - `engine inbox --operator`: open questions. Reply with
   `engine reply <sequence> <text>`. Settle with `engine resolve` to restore
   task state. `engine tell <task> <text>` wakes a waiting task (on a plan,
   each waiting task).
-- `engine updates <plan|task>`, from your read cursor
-  (`--after <sequence>`).
+- `engine updates <plan|task>`, from your read cursor or `--after <sequence>`.
 - `engine task stop <task>` ends a session, holding the task in `todo`
   with its worktree and branch (`control-server.md`).
-- **A server that does not answer:** the Mac's watcher, from
-  `engine setup`, says so on Telegram (load `telegram.md`). From any
-  host, `engine server status` shows its unit, API, database, disk and last 50
-  log lines, and `engine server restart` restarts it; both take
-  `--json`. The database check is unknown without `sqlite3` on the server.
+- **A silent server:** the Mac's watcher, from `engine setup`, says so on
+  Telegram (`telegram.md`). `engine server status` shows its unit, API,
+  database, disk and last 50 log lines from any host; `engine server restart`
+  restarts it (both `--json`). The database check is unknown without `sqlite3` on the server.
 
 A task with many `review` rulings had a weak card (`execution-protocol.md`,
 "Rulings and hard stops"): raise it at the next Prepare.
 
 **Engine bugs.** When the coordinator misses a stall, a merge or a wrong state,
-file an issue on `dinoderek/engine` with the task's `engine updates`, what
-`engine ps` showed and when, and what you did instead. Work around it only
-through `engine` commands; never restart a server that answers to clear it.
+file an issue on `dinoderek/engine` with the task's `engine updates`, dated
+`engine ps` and what you did instead. Work around it only through `engine`
+commands; never restart a server that answers to clear it.

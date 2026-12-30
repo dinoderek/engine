@@ -38,6 +38,8 @@ type opsHost struct {
 	// agents is each Claude session's status by window name, busy when
 	// unset.
 	agents map[string]string
+	// signedOut has Claude Code say that nobody is signed in.
+	signedOut bool
 	// units, when set, sends systemctl and journalctl to the user's real
 	// systemd manager, naming each engine unit by the real unit it maps to:
 	// run IDs repeat across test runs, so a real scope takes a unique name.
@@ -164,7 +166,9 @@ func (h *opsHost) exec(name string, args ...string) (string, error) {
 	case h.realTmux != nil && (name == "lsof" || name == "readlink" || name == "cat"):
 		return session.Exec(name, args...)
 	case name == filepath.Join(h.home, "bin", "claude") && line == "auth status":
-		return `{"loggedIn":true}`, nil
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return fmt.Sprintf(`{"loggedIn":%t}`, !h.signedOut), nil
 	case name == filepath.Join(h.home, "bin", "claude") && line == "agents --json":
 		return h.agentList(), nil
 	case (name == "systemctl" || name == "journalctl") && h.units != nil:
@@ -188,6 +192,9 @@ func (h *opsHost) exec(name string, args ...string) (string, error) {
 	return "", errors.New("not in this fleet")
 }
 
+// opsAgentPID is the process every fake session says it is.
+const opsAgentPID = 100
+
 // agentList is `claude agents --json`: a session in every live session
 // window, in its directory.
 func (h *opsHost) agentList() string {
@@ -204,7 +211,12 @@ func (h *opsHost) agentList() string {
 		if status == "" {
 			status = claude.AgentBusy
 		}
-		agents = append(agents, claude.Agent{PID: 100, CWD: w.dir, Name: w.name, SessionID: "s-" + w.name, Status: status})
+		// A session launched on a conversation of its own says so.
+		id := "s-" + w.name
+		if _, rest, named := strings.Cut(w.command, " --session-id "); named {
+			id = strings.Trim(strings.Fields(rest)[0], "'")
+		}
+		agents = append(agents, claude.Agent{PID: opsAgentPID, CWD: w.dir, Name: w.name, SessionID: id, Status: status})
 	}
 	data, _ := json.Marshal(agents)
 	return string(data)

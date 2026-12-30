@@ -9,7 +9,7 @@
 | Unit | a table-driven test of a pure function | parsing, matching, comparison or rendering |
 | Fake boundary | a fake `repo.Runner`, `session.RunFunc` or `dev.Tool` field returns canned output | how the code reacts to what git, go, Homebrew or the network say, especially their failures |
 | Real process | real `git`, `go`, `sqlite3`, `tmux`, `node` or a Chromium browser in `t.TempDir()` or on a private socket (`tmux -L <unique name>`, killed afterwards) | actual storage transactions (including the in-process SQLite driver), worktrees, formatting or session operations |
-| Command line | `cli.Run` or `dev.Tool.Main` with buffers | exit codes, usage text and verb dispatch |
+| Command line | `cli.Run` or `dev.Tool.Main` with buffers, or `internal/cli`'s fake fleet (`opsFleet`) | exit codes, usage text, verb dispatch or a journey across hosts and Telegram |
 
 Pick the lowest layer that can prove the claim; use a real process only when
 a fake would assume the behaviour under test.
