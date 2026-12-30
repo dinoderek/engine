@@ -32,7 +32,8 @@ An alert, and a question that needs an answer, has a **Start remote session**
 button while its problem stands and has a repository to work in. A question
 about a host offers help with the refused starts it covers, else with the host's
 incident. The watcher's messages have no button: with the server down nothing
-could open a session.
+could open a session. Nor has the message of a problem that only waits on
+another: the button is on the cause's.
 
 - **A start button counts on one message, for one generation.** `telegram_starts`
   records both. A tap elsewhere, or with other data, is told that the button is
