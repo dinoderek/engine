@@ -91,7 +91,7 @@ func (p *paneServer) run(_ string, args ...string) (string, error) {
 		w.log = strings.Trim(strings.TrimPrefix(strings.ReplaceAll(args[3], "##", "#"), "cat >> "), "'")
 	case "send-keys":
 		p.keys(args)
-	case "kill-window":
+	case "kill-window", "kill-pane":
 		p.kill(args[2])
 	}
 	return "", nil
@@ -124,12 +124,14 @@ func (p *paneServer) list(format string) string {
 	var b strings.Builder
 	for _, w := range p.windows {
 		dead := map[bool]string{true: "1", false: "0"}[w.dead]
+		code := ""
+		if w.dead {
+			code = fmt.Sprint(w.code)
+		}
 		switch {
+		case strings.HasPrefix(format, "#{pane_id}|"):
+			fmt.Fprintf(&b, "%s|%s|%s|%s|%s\n", w.pane, w.id, dead, code, w.name)
 		case strings.Contains(format, "pane_dead_status"):
-			code := ""
-			if w.dead {
-				code = fmt.Sprint(w.code)
-			}
 			fmt.Fprintf(&b, "%s %s %s\n", w.id, dead, code)
 		case strings.HasPrefix(format, "server="):
 			fmt.Fprintf(&b, "server=%d engine:%s %s pid=1 tty=/dev/ttys1 cwd=%s\n", p.pid, w.id, w.pane, w.dir)
