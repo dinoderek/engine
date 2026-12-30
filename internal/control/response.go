@@ -57,9 +57,11 @@ type Response struct {
 	// Timeline is the timeline read's task timeline.
 	Timeline *Timeline `json:"timeline,omitempty"`
 	// TaskFloor is the timeline-floor read's repository summary.
-	TaskFloor *TaskFloor      `json:"task_floor,omitempty"`
-	Status    *StatusReport   `json:"status,omitempty"`
-	Progress  *ProgressReport `json:"progress,omitempty"`
+	TaskFloor *TaskFloor    `json:"task_floor,omitempty"`
+	Status    *StatusReport `json:"status,omitempty"`
+	// FleetQueue is the fleet-queue read's snapshot.
+	FleetQueue *FleetQueue     `json:"fleet_queue,omitempty"`
+	Progress   *ProgressReport `json:"progress,omitempty"`
 	// Archive is an archive-list's index rows, and Blob an archive-get's
 	// chunk of one file.
 	Archive []ArchiveFile `json:"archive,omitempty"`

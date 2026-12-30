@@ -74,4 +74,4 @@ The operator credential is an owner-only regular file. Each dispatch creates a c
 
 ## Host status
 
-Operator-only `host-status` reads the last pass's in-memory snapshot: reachability, slots, windows with attempts, quota (windows by reported length) and readiness per `hosts.toml` host. `host-log` reads a host's notes, newest first. The server persists each host's last tmux start time (`session-signals.md`, "Host-wide loss").
+Operator-only `host-status` reads the last pass's in-memory snapshot: reachability, slots, windows with attempts, quota (windows by reported length) and readiness per `hosts.toml` host. `fleet-queue`: `queue-report.md`. `host-log` reads a host's notes, newest first. The server persists each host's last tmux start time (`session-signals.md`, "Host-wide loss").

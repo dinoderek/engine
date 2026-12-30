@@ -59,9 +59,11 @@ type Coordinator struct {
 	gap        bool
 	keepOutage bool
 	// waiting are the ready tasks this pass has not started, in start order,
-	// and seen the hosts as its latest turn read them.
-	waiting []reconcile.Waiting
-	seen    *reconcile.Fleet
+	// seen the hosts as its latest turn read them, and capacity how that turn
+	// charged them.
+	waiting  []reconcile.Waiting
+	seen     *reconcile.Fleet
+	capacity control.PassCapacity
 	// raised are what this pass's host calls found to leave an item stuck,
 	// by plan, until the plan's own pass records them (decideAndApply).
 	raised map[string][]control.Cause
@@ -332,7 +334,7 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 		return err
 	}
 	v.Allowed = c.allowed
-	c.sawWaits(v, false)
+	c.sawWaits(tx, v, false)
 	handled := c.observeRecovery(tx, v)
 	acts := reconcile.Suppress(reconcile.Decide(v), handled)
 	if err := c.keepObservations(v); err != nil {

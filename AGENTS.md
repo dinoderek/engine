@@ -22,7 +22,7 @@
    The `unit` lane runs the tests once, without the race detector, and
    fails below **80%** statement coverage.
 
-   Existing violations live in the shrink-only baselines
+   Violations live in the shrink-only baselines
    (`scripts/*-baseline.tsv`, all empty); a `//nolint` counts as one.
 4. **Hard stops.** Stop and ask the operator for:
    - the protocol's hard-stop classes (`plugins/engine/skills/build/references/hard-stops.md`);
@@ -81,8 +81,8 @@
 | a harness launch line or tier | `docs/launch-lines.md` |
 | tmux: windows, scopes, typing, working directory | `docs/tmux.md` |
 | a host's PATH prefix, the readiness probe or its notes | `docs/readiness.md` |
-| what sessions record, and where | `docs/telemetry.md` |
-| report records or views: steps, results, stuck, the Now and Progress pages, report settings | `docs/reports.md` |
+| what sessions record | `docs/telemetry.md` |
+| report records or views: steps, results, stuck, the Now and Progress pages, report settings | `docs/reports.md`; `engine queue`: `docs/queue-report.md` |
 | (or sets up) GitHub access, notifications, harness sign-in or a host | `docs/operator-setup.md` |
 | what a target repo must provide, this file's shape or the doc rules | `docs/project-context.md` |
 | a Go, tool or Action version (or handles a Dependabot PR) | `docs/versions.md` |

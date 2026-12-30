@@ -46,6 +46,7 @@ func listReads(repo, plan string) map[string]Request {
 		"gate-adoption":        {Op: "gate-adoption"},
 		OpProgress:             {Op: OpProgress},
 		OpStatus:               {Op: OpStatus},
+		OpFleetQueue:           {Op: OpFleetQueue},
 	}
 }
 

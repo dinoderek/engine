@@ -143,6 +143,7 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	noQuietHold(t, s, ops)
 	emptyProgressRead(t, s, ops)
 	checkStatusRead(t, s, ops)
+	checkFleetQueueRead(t, s, ops)
 	defaultReportSettings(t, s, ops)
 	changeReads(t, s, ops)
 	initiativeReads(t, s, ops)

@@ -1,0 +1,162 @@
+package controlrun
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/session"
+)
+
+func readFleetQueue(t *testing.T, c *Coordinator) *control.FleetQueue {
+	t.Helper()
+	c.Service.StatusPass = c.Board.StatusPass
+	out, err := c.Service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: control.OpFleetQueue})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.FleetQueue
+}
+
+// slotsAre fails unless the queue's one host has these slots and they add up.
+func slotsAre(t *testing.T, q *control.FleetQueue, want control.HostCapacity) {
+	t.Helper()
+	if len(q.Hosts) != 1 || q.Hosts[0].Capacity == nil {
+		t.Fatalf("hosts %+v", q.Hosts)
+	}
+	c := *q.Hosts[0].Capacity
+	if c != want {
+		t.Fatalf("capacity %+v, want %+v", c, want)
+	}
+	if c.Running+c.Reserved+c.Lent+c.Free != c.Slots {
+		t.Fatalf("slots counted twice, or not at all: %+v", c)
+	}
+}
+
+func queued(t *testing.T, q *control.FleetQueue, id string) control.QueueSession {
+	t.Helper()
+	for _, s := range q.Sessions {
+		if s.ID == id {
+			return s
+		}
+	}
+	t.Fatalf("%s has no session in %+v", id, q.Sessions)
+	return control.QueueSession{}
+}
+
+// A slot lent, recalled and returned is counted once at every step, and both
+// sessions say where it is.
+func TestTheFleetQueueFollowsALentSlot(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	r.pass(time.Minute)
+	q := readFleetQueue(t, r.c)
+	if got := *q.Hosts[0].Capacity; got.Lent != 1 || got.Running+got.Reserved+got.Lent+got.Free < got.Slots {
+		t.Fatalf("while lent: %+v", got)
+	}
+	owner, borrower := queued(t, q, r.acc.ID), queued(t, q, r.borrower.ID)
+	if owner.Slot != control.SlotParked || owner.Loan == nil || owner.Loan.State != control.LoanLent || owner.Loan.With != r.borrower.ID || owner.Checks == nil {
+		t.Fatalf("the lender %+v", owner)
+	}
+	if borrower.Slot != control.SlotBorrowed || borrower.Loan == nil || borrower.Loan.State != control.LoanBorrowing || borrower.Loan.With != r.acc.ID {
+		t.Fatalf("the borrower %+v", borrower)
+	}
+	r.ci.pending = false
+	r.pass(time.Minute)
+	r.pass(time.Minute)
+	q = readFleetQueue(t, r.c)
+	if l := queued(t, q, r.acc.ID).Loan; l == nil || l.State != control.LoanRecalling {
+		t.Fatalf("a recalled loan %+v", l)
+	}
+	if turn := q.Turns[0]; turn.ID != r.acc.ID || turn.State != control.TurnPaused || turn.Remaining == nil || turn.Paused.IsZero() {
+		t.Fatalf("the turn of a recalled lender %+v", turn)
+	}
+	left := *q.Turns[0].Remaining
+	r.now = r.now.Add(time.Minute)
+	if again := readFleetQueue(t, r.c).Turns[0]; *again.Remaining != left {
+		t.Fatalf("a paused clock ran from %d to %d", left, *again.Remaining)
+	}
+}
+
+// Reads ask no host and start nothing, a host that stops answering keeps its
+// last capacity with its time, and a restarted server says it knows nothing.
+func TestTheFleetQueueOnlyReadsWhatPassesSaw(t *testing.T) {
+	t.Parallel()
+	c, h, _, plan, task := setup(t)
+	c.Board = &HostBoard{}
+	now := fixtureTime()
+	c.Service.Now = func() time.Time { return now }
+	if q := readFleetQueue(t, c); q.Pass.State != control.QueueUnread || len(q.Ready)+len(q.Blocked) == 0 {
+		t.Fatalf("before a pass: %+v", q)
+	}
+	h.status.Slots, h.status.FreeSlots = 1, 0
+	h.status.Windows = []hostops.Window{{Name: "other", ID: "@9", Alive: true, State: session.StateWorking}}
+	h.status.Runs = []hostops.Run{{Name: "other", Record: session.Record{Name: "other", RunID: "other", Harness: "claude"}}}
+	pass(t, c)
+	pass(t, c)
+	q := readFleetQueue(t, c)
+	slotsAre(t, q, control.HostCapacity{Slots: 1, Running: 1})
+	if len(q.Ready) != 1 || q.Ready[0].ID != task.ID || !q.Ready[0].Assessed || len(q.Ready[0].Hosts) != 1 || !q.Ready[0].Hosts[0].Compatible || !strings.Contains(q.Ready[0].Hosts[0].Reason, "no free slot") {
+		t.Fatalf("ready %+v", q.Ready)
+	}
+	if len(q.Harnesses) == 0 || q.Harnesses[0].Running+q.Harnesses[len(q.Harnesses)-1].Running == 0 {
+		t.Fatalf("harnesses %+v", q.Harnesses)
+	}
+	launched, seen := len(h.launches), q.Hosts[0].Read
+	h.status.FreeSlots = 1
+	for range 3 {
+		readFleetQueue(t, c)
+	}
+	if len(h.launches) != launched || !readFleetQueue(t, c).Pass.Read.Equal(q.Pass.Read) {
+		t.Fatal("a read started work or read a host")
+	}
+	h.outage = true
+	now = now.Add(time.Minute)
+	pass(t, c)
+	q = readFleetQueue(t, c)
+	if got := q.Hosts[0]; got.State != control.QueueUnreachable || got.Capacity == nil || !got.Read.Equal(seen) || got.Capacity.Running != 1 {
+		t.Fatalf("unreachable: %+v", got)
+	}
+	execute(t, c.Service, control.Request{Op: "stop", ID: plan.ID})
+	pass(t, c)
+	if q = readFleetQueue(t, c); q.Pass.State != control.QueueIdle || len(q.Hosts) != 1 {
+		t.Fatalf("idle: %+v", q.Pass)
+	}
+	c.Board = &HostBoard{}
+	if q = readFleetQueue(t, c); q.Pass.State != control.QueueUnread || len(q.Hosts) != 1 || q.Hosts[0].Capacity != nil || q.Pass.Ran.IsZero() {
+		t.Fatalf("after a restart: %+v, hosts %+v", q.Pass, q.Hosts)
+	}
+}
+
+// A slot reserved for a session being woken is neither free nor running.
+func TestTheFleetQueueCountsAReservedWake(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	r.ci.pending = false
+	r.pass(time.Minute)
+	r.checkpoint("yield")
+	r.idle(r.borrower)
+	wake := r.c.Wake
+	r.c.Wake = func(reconcile.Session, string) error { return errors.New("the pane is gone") }
+	r.pass(time.Minute)
+	q := readFleetQueue(t, r.c)
+	c := *q.Hosts[0].Capacity
+	if queued(t, q, r.acc.ID).Slot != control.SlotReserved || c.Reserved != 1 || c.Lent != 0 {
+		t.Fatalf("capacity %+v, session %+v", c, queued(t, q, r.acc.ID))
+	}
+	if l := queued(t, q, r.borrower.ID); l.Slot != control.SlotParked || l.Loan == nil || l.Loan.State != control.LoanYielded || l.Loan.With != r.acc.ID {
+		t.Fatalf("the borrower that yielded %+v", l)
+	}
+	r.c.Wake = wake
+	r.pass(time.Minute)
+	q = readFleetQueue(t, r.c)
+	if c = *q.Hosts[0].Capacity; queued(t, q, r.acc.ID).Slot != control.SlotHeld || c.Running+c.Reserved != 1 {
+		t.Fatalf("woken: capacity %+v, session %+v", c, queued(t, q, r.acc.ID))
+	}
+}

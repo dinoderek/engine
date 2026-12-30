@@ -35,8 +35,10 @@ type Fleet struct {
 	// QuotaThresholds is the percent of each usage window, by window name,
 	// at which a harness is near full and goes after those with room.
 	QuotaThresholds map[string]int
-	// Caps is each harness's max_sessions, across all hosts.
+	// Caps is each harness's max_sessions, across all hosts, less what Held
+	// keeps back of it for sessions about to be woken.
 	Caps map[string]int
+	Held map[string]int
 	// Heavy are the capabilities that make a task heavy.
 	Heavy []string
 	// Hosts are sorted by name.

@@ -1,6 +1,6 @@
 # Reports
 
-> **Owns:** the stuck state: its reasons and limits; the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept; the status and progress reports and their settings. **Not here:** a task's timeline (`task-timeline.md`), the dashboard's look (`dashboard-style.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`).
+> **Owns:** the stuck state: its reasons and limits; the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept; the status and progress reports and their settings. **Not here:** a task's timeline (`task-timeline.md`), the dashboard's look (`dashboard-style.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`), the live queue (`queue-report.md`).
 
 Nothing waits on a report record, and none changes what a pass decides. The
 server returns them as data, never as formatted text.
@@ -132,8 +132,7 @@ is no timestamp. Now shows the newest page of each host’s log.
 
 `engine report settings` shows them and `engine report settings <setting>
 <value>` changes one. They are the operator's alone to read or
-change, and hold from the next Telegram scan. The dashboard's Now page has a
-form for them.
+change, and hold from the next Telegram scan. Now has a form.
 
 | Setting | Values | Default |
 | --- | --- | --- |

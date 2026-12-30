@@ -125,7 +125,7 @@ func (c *Coordinator) laterTurn(ctx context.Context, t turn, cfg *hosts.Config, 
 		}
 		c.Board.Record(tx, fleet, c.Ready)
 		v.Allowed = t.allowed
-		c.sawWaits(v, true)
+		c.sawWaits(tx, v, true)
 		for _, a := range reconcile.Starts(v) {
 			if ctx.Err() != nil {
 				return ctx.Err()

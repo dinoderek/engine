@@ -1,24 +1,68 @@
 package controlrun
 
 import (
+	"maps"
+	"slices"
+
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/reconcile"
 )
 
 // sawWaits keeps why the turn's ready tasks do not start: on the board, for
 // each task, and for the pass's record of the slots they leave free.
-func (c *Coordinator) sawWaits(v reconcile.View, later bool) {
+func (c *Coordinator) sawWaits(tx *control.Tx, v reconcile.View, later bool) {
 	waiting, fleet := reconcile.Waits(v)
 	c.Board.RecordWaits(v, waiting, later)
 	c.waiting = append(c.waiting, waiting...)
-	c.seen = &fleet
+	c.seen, c.capacity = &fleet, capacityOf(tx, v.Fleet, fleet)
+}
+
+// capacityOf is how a turn charged the fleet: before is what it read, and
+// after the same once the tasks it places are started, whose slots count as
+// reserved. A lent slot is its borrower's from the dispatch on.
+func capacityOf(tx *control.Tx, before, after reconcile.Fleet) control.PassCapacity {
+	out := control.PassCapacity{Hosts: map[string]control.HostCapacity{}, Waking: map[string]bool{}}
+	parked, waking, lent := map[string]int{}, map[string]int{}, map[string]int{}
+	for _, at := range tx.ActiveAttempts() {
+		deferred, sleeps := after.Parked[at.ID]
+		switch {
+		case sleeps && deferred:
+			parked[at.Host]++
+		case sleeps:
+			waking[at.Host]++
+			out.Waking[at.ID] = true
+		case at.Loan.From != "":
+			lent[at.Host]++
+		}
+	}
+	for i, h := range after.Hosts {
+		if h.Unreachable != "" {
+			continue
+		}
+		live := 0
+		for _, n := range before.Hosts[i].Sessions {
+			live += n
+		}
+		free := max(0, h.FreeSlots)
+		row := control.HostCapacity{Slots: h.Status.Slots, Free: free, Parked: parked[h.Name],
+			HeavySlots: h.Status.HeavySlots, HeavyBusy: h.Heavy, HeavyFree: min(free, max(0, h.FreeHeavySlots))}
+		row.Lent = min(lent[h.Name], max(0, live-waking[h.Name]))
+		row.Running = max(0, live-waking[h.Name]-row.Lent)
+		row.Reserved = max(waking[h.Name], row.Slots-free-row.Running-row.Lent)
+		out.Hosts[h.Name] = row
+	}
+	running := after.Running()
+	for _, name := range slices.Sorted(maps.Keys(after.Caps)) {
+		out.Harnesses = append(out.Harnesses, control.HarnessUse{Harness: name, Running: running[name], Cap: after.Caps[name] + after.Held[name], Held: after.Held[name]})
+	}
+	return out
 }
 
 // sawSlots records how the pass found every host's slots. A failure is
 // logged: a report's history never holds up a pass.
 func (c *Coordinator) sawSlots(uses []control.SlotUse) {
 	if c.Board != nil {
-		c.Board.publish(uses, c.seen, c.waiting)
+		c.Board.publish(uses, c.seen, c.waiting, c.capacity)
 	}
 	if err := c.Service.SawSlots(uses); err != nil {
 		c.log("slot use: %v", err)
@@ -26,16 +70,22 @@ func (c *Coordinator) sawSlots(uses []control.SlotUse) {
 }
 
 // publish freezes the order across all dispatch turns with the capacity
-// remaining after placement. Readers never see a partially assembled pass.
-func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, waits []reconcile.Waiting) {
+// remaining after placement. Readers never see a partially assembled pass. A
+// host the pass could not read keeps what its last successful read showed.
+func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, waits []reconcile.Waiting, capacity control.PassCapacity) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if uses == nil {
-		b.pass.Waits = nil
+		b.pass.Waits, b.pass.Idle = nil, true
 		return
 	}
-	p := control.StatusPass{Fleet: b.last, Uses: uses, Launch: map[string]control.StatusLaunch{}}
+	p := control.StatusPass{Fleet: b.last, Uses: uses, Launch: map[string]control.StatusLaunch{}, Capacity: capacity, Seen: map[string]control.HostSeen{}}
 	for _, h := range fleet.Hosts {
+		if row, ok := capacity.Hosts[h.Name]; ok {
+			p.Seen[h.Name] = control.HostSeen{At: b.last.At, Capacity: row}
+		} else if old, ok := b.pass.Seen[h.Name]; ok {
+			p.Seen[h.Name] = old
+		}
 		failed := map[string]string{}
 		for _, name := range h.Harnesses {
 			if why := h.Unlaunchable(name); why != "" {
@@ -47,7 +97,7 @@ func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, wait
 		}
 	}
 	for _, w := range waits {
-		p.Waits = append(p.Waits, control.StatusWait{Usable: fleet.UsableSlots(w.Want), ID: w.Want.ID, Version: w.Version, Reason: w.Reason})
+		p.Waits = append(p.Waits, control.StatusWait{Usable: fleet.UsableSlots(w.Want), ID: w.Want.ID, Version: w.Version, Reason: w.Reason, Hosts: fleet.HostReasons(w.Want)})
 	}
 	b.pass = p
 }

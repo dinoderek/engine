@@ -72,9 +72,11 @@ func blockLoans(f *reconcile.Fleet, parked []sleeper, running map[string]int) {
 	}
 	// Only placement sees the reduced cap. Session counts remain actual.
 	actual := f.Running()
+	f.Held = map[string]int{}
 	for name, n := range running {
 		if extra := n - actual[name]; extra > 0 {
 			f.Caps[name] -= extra
+			f.Held[name] = extra
 		}
 	}
 }
