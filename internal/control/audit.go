@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -151,6 +152,16 @@ func itemsNamed(tx *Tx, r Request) []namedItem {
 	return out
 }
 
+// refersTo is the ID that ref, an ID or an item's right name, stands for, also
+// where the request was refused before its names were resolved.
+func refersTo(tx *Tx, ref string) string {
+	id := WorkID(ref)
+	if item, ok := tx.Item(id); ok && (strings.EqualFold(id, ref) || strings.EqualFold(WorkName(tx.item(item.Repo), item), ref)) {
+		return id
+	}
+	return ref
+}
+
 // names records whose request it is and what it names, before it changes
 // anything: a transfer's source is where the item is now.
 func (t *trail) names(tx *Tx, r Request) {
@@ -163,7 +174,8 @@ func (t *trail) names(tx *Tx, r Request) {
 	named = named[:len(named)-t.line.More]
 	ids := make([]string, len(named))
 	for i, n := range named {
-		ids[i] = n.id
+		named[i].id = refersTo(tx, n.id)
+		ids[i] = named[i].id
 	}
 	items := tx.ItemsByID(ids)
 	groups := tx.placed(values(items))

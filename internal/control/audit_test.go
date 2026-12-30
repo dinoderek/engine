@@ -90,6 +90,9 @@ func TestALineSaysWhoseWorkASessionTouched(t *testing.T) {
 			{Request{Op: "get", ID: w.farTask.ID}, far, accessRefused, 403},
 			{Request{Op: "delete", ID: w.single.ID, Version: 1}, single, accessRefused, 403},
 			{Request{Op: "overturn", ID: w.strange.ID}, strange, accessRefused, 403},
+			// Refused before its name is resolved.
+			{Request{Op: "reopen", ID: itemOf(t, w.s, w.strange.ID).Name}, strange, accessRefused, 403},
+			{Request{Op: "cancel", ID: strings.ToUpper(w.strange.ID)}, strange, accessRefused, 403},
 		} {
 			if role == KindInitiative && c.target == near {
 				continue // its own
