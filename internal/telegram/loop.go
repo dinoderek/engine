@@ -35,8 +35,8 @@ type Loop struct {
 	mu                   sync.Mutex
 	// hushed is whether the pass now running is in the quiet span.
 	hushed bool
-	// offers are what the pass now running can offer a helper for, each read
-	// after what the pass is to tell, so that nothing it tells is missing.
+	// offers are what the pass now running can offer a helper for, as of the
+	// read that found what it is to tell.
 	offers offers
 	// asked are the reports the operator asked for, from poll to reportLoop,
 	// and heard what poll last took for one, so a redelivery asks once.
@@ -114,13 +114,13 @@ type post struct {
 // read is the open questions, those rows does not hold yet, and the updates
 // of the rows still unsettled, all from one read: a later pass misses nothing
 // the cursor has passed.
-func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery, now time.Time) (post, error) {
+func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery, now time.Time) (p post, unsaved, err error) {
 	cursor := 0
 	for _, d := range rows {
 		cursor = max(cursor, d.Update)
 	}
-	p := post{open: map[int]control.Update{}, about: map[int]control.Update{}}
-	err := l.Service.Store.Read(ctx, func(tx *control.Tx) error {
+	unsaved, err = l.look(ctx, now, func(tx *control.Tx) error {
+		p = post{open: map[int]control.Update{}, about: map[int]control.Update{}}
 		for u := range tx.OpenQuestions(0, "") {
 			p.open[u.ID], p.about[u.ID] = u, u
 			if u.ID > cursor {
@@ -138,7 +138,7 @@ func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery, now ti
 		tx.NameUpdates(slices.Collect(maps.Values(p.about)))
 		return nil
 	})
-	return p, err
+	return p, unsaved, err
 }
 
 // alerted are the questions about an item whose stuck alert stands, or about
@@ -188,14 +188,14 @@ func (l *Loop) deliver(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	p, err := l.read(ctx, rows, now)
+	p, unsaved, err := l.read(ctx, rows, now)
 	if err != nil {
 		return err
 	}
 	if rows, err = l.stage(rows, p.fresh); err != nil {
 		return err
 	}
-	settleErr := errors.Join(l.readOffers(ctx, now), l.settle(ctx, rows, p))
+	settleErr := errors.Join(unsaved, l.settle(ctx, rows, p))
 	for _, d := range rows {
 		u, open := p.open[d.Update]
 		if d.Settled || !open {

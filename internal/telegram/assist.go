@@ -37,34 +37,55 @@ type offers struct {
 	shown     map[int64]control.AssistRequest
 }
 
-// readOffers notes what the pass can offer now. The generations are recorded first,
-// as a message is to offer the one it is about.
-func (l *Loop) readOffers(ctx context.Context, now time.Time) error {
-	l.offers = offers{alerts: map[string]control.AssistRequest{}, questions: map[int]control.AssistRequest{},
-		hosts: map[string]control.AssistRequest{}, shown: map[int64]control.AssistRequest{}}
-	saw := l.Service.SawInterventions()
-	err := l.Service.Store.Read(ctx, func(tx *control.Tx) error {
-		for _, b := range tx.StartButtons() {
-			l.offers.shown[b.Message] = control.AssistRequest{Intervention: b.Intervention, Generation: b.Generation}
-		}
-		stands := map[string]control.AssistRequest{}
-		for _, iv := range tx.Interventions(now) {
-			repo, _ := tx.Item(iv.Repo)
-			if iv.Generation == "" || repo.Slug == "" || repo.Remote == "" {
-				continue // the server would refuse it
+// look has read, what a part of the pass is to tell, and notes what can be
+// offered for it, all from one read of the store: what begins or ends beside
+// it is in both or in neither. The generations are recorded first, as a message
+// is to offer the one it is about, and again for a problem that began since.
+// read may run more than once. unsaved is a failure to record them, which
+// leaves a message without its button and stops nothing else.
+func (l *Loop) look(ctx context.Context, now time.Time, read func(*control.Tx) error) (unsaved, err error) {
+	for range 3 {
+		unsaved = l.Service.SawInterventions()
+		began := false
+		err = l.Service.Store.Read(ctx, func(tx *control.Tx) error {
+			if err := read(tx); err != nil {
+				return err
 			}
-			stands[iv.ID] = control.AssistRequest{Intervention: iv.ID, Generation: iv.Generation}
-			if iv.Item == "" {
-				l.offers.hosts[iv.Host] = stands[iv.ID]
-			}
+			l.offers, began = readOffers(tx, now)
+			return tx.Err()
+		})
+		if unsaved != nil || err != nil || !began {
+			break
 		}
-		l.offers.find(control.StuckItems(tx, now), stands)
-		return tx.Err()
-	})
-	if err != nil {
-		l.offers = offers{} // unknown: what messages offer stays as it is
 	}
-	return errors.Join(saw, err)
+	return unsaved, err
+}
+
+// readOffers is what tx can offer, and whether a problem that could be offered
+// has no generation yet.
+func readOffers(tx *control.Tx, now time.Time) (o offers, began bool) {
+	o = offers{alerts: map[string]control.AssistRequest{}, questions: map[int]control.AssistRequest{},
+		hosts: map[string]control.AssistRequest{}, shown: map[int64]control.AssistRequest{}}
+	for _, b := range tx.StartButtons() {
+		o.shown[b.Message] = control.AssistRequest{Intervention: b.Intervention, Generation: b.Generation}
+	}
+	stands := map[string]control.AssistRequest{}
+	for _, iv := range tx.Interventions(now) {
+		repo, _ := tx.Item(iv.Repo)
+		if repo.Slug == "" || repo.Remote == "" {
+			continue // the server would refuse it
+		}
+		if iv.Generation == "" {
+			began = true
+			continue
+		}
+		stands[iv.ID] = control.AssistRequest{Intervention: iv.ID, Generation: iv.Generation}
+		if iv.Item == "" {
+			o.hosts[iv.Host] = stands[iv.ID]
+		}
+	}
+	o.find(control.StuckItems(tx, now), stands)
+	return o, began
 }
 
 // find has o offer what stands for each alert and question that tells it.

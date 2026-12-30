@@ -362,27 +362,6 @@ func TestADeletedMessageOfAHelperComesBack(t *testing.T) {
 	}
 }
 
-// What gets stuck while a pass sends a question rings in that pass with its
-// button, as an alert's sound comes only once.
-func TestAnAlertRingsWithItsButton(t *testing.T) {
-	t.Parallel()
-	r := newAssistRig(t, control.NotifyActions)
-	r.holds()
-	r.pass()
-	ask(t, r.l, command(t, r.l.Service, control.Request{Op: "get", ID: r.task}).Item.Plan)
-	r.f.mu.Lock()
-	r.f.onCall = func(method string, body map[string]any) {
-		if text, _ := body["text"].(string); method == "sendMessage" && strings.Contains(text, "❓") {
-			r.holds(control.Cause{Item: r.task, Reason: control.StuckRecovery, Key: "r", Since: instant, Text: "Recovery gave up.", Next: "engine recovery status"})
-		}
-	}
-	r.f.mu.Unlock()
-	r.pass()
-	r.reads("the question", 12, "yes, no, "+startText)
-	r.reads("what got stuck meanwhile", 13, startText, "Stuck")
-	r.f.calledWith(t, "in one pass", 3, 1)
-}
-
 // With its problem over no button asks for a helper again, so the status command
 // brings a deleted message back; and a chat paired since gets its own.
 func TestStatusAndAnotherChatBringAHelpersMessageBack(t *testing.T) {

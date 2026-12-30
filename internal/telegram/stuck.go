@@ -77,8 +77,9 @@ func (all alarms) standing(a control.StuckAlert, routine bool) (alarm, bool) {
 func (l *Loop) stuckAlerts(ctx context.Context, now time.Time, routine bool) error {
 	var stuck []control.Stuck
 	sent := map[string]control.StuckAlert{}
-	err := l.Service.Store.Read(ctx, func(tx *control.Tx) error {
+	unsaved, err := l.look(ctx, now, func(tx *control.Tx) error {
 		stuck = control.StuckItems(tx, now)
+		clear(sent)
 		for _, a := range tx.StuckAlerts() {
 			sent[a.ID] = a
 		}
@@ -87,7 +88,7 @@ func (l *Loop) stuckAlerts(ctx context.Context, now time.Time, routine bool) err
 	if err != nil {
 		return err
 	}
-	failures := []error{l.readOffers(ctx, now)}
+	failures := []error{unsaved}
 	all, due := readAlarms(stuck, routine, l.Dashboard)
 	if !routine {
 		if err := l.takeOver(ctx, sent, due); err != nil {
