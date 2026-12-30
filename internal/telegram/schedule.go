@@ -145,7 +145,7 @@ func (l *Loop) scheduledStatus(ctx context.Context, was control.ReportState, now
 	if err != nil {
 		return was, err
 	}
-	if l.awaitsHosts(r, now) {
+	if l.awaitsHosts(r.StatusReport, now) {
 		return was, nil
 	}
 	next := was

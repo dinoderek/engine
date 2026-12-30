@@ -63,7 +63,7 @@ answer.
 
 Everything here is silent, and in the server host's time zone.
 
-**Commands.** `/status`, `/progress` (the last 24 hours) and `/progress 12h`
+**Commands.** `/status`, `/queue`, `/progress` (the last 24 hours) and `/progress 12h`
 (or `90m`, `7d`; at most 31 days) answer with the reports of `reports.md`; any
 other command gets the list. Buttons refresh the message, switch its period
 and open the dashboard. Refresh keeps the length of time, ending now. Under a
@@ -71,6 +71,13 @@ report that holds decisions the buttons send a new message, so none is lost.
 Commands and taps count from the configured chat alone; anything else gets no
 reply. Other text is ignored, and never answers a question. The server
 registers the commands with the bot when it starts.
+
+**Queue.** The Queue button on status opens the live `engine queue` view
+(`queue-report.md`). On pinned status it sends a separate message. Each tap
+reads again, keeping the page or showing the last if the queue shrank. Pages
+keep each item with its blockers and next steps, repeating host and repository
+on continuations. An oversized row points to the CLI. Status returns to now,
+Progress opens the last 24 hours. Queue answers only on request.
 
 Reports are built apart from scans and polling, so a slow one delays no alert
 or answer. A long one drops, in order, steps or results, sessions or tasks,

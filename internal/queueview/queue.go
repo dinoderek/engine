@@ -1,4 +1,4 @@
-package controlcmd
+package queueview
 
 import (
 	"cmp"
@@ -14,14 +14,31 @@ import (
 // queuePage writes one snapshot as text, by host and then by repository.
 type queuePage struct {
 	strings.Builder
-	q    control.FleetQueue
-	zone *time.Location
+	blocks  []Block
+	context string
+	q       control.FleetQueue
+	zone    *time.Location
 }
 
-func queueText(q control.FleetQueue, zone *time.Location) string {
+// Block keeps a row with its reasons and next actions. Context identifies
+// the enclosing group when the row starts a new page.
+type Block struct {
+	Context, Text string
+}
+
+func Text(q control.FleetQueue, zone *time.Location) string {
+	var out strings.Builder
+	for _, b := range Blocks(q, zone) {
+		out.WriteString(b.Text)
+	}
+	return out.String()
+}
+
+func Blocks(q control.FleetQueue, zone *time.Location) []Block {
 	p := &queuePage{q: q, zone: zone}
 	p.line("Queue · %s · %s", q.At.In(zone).Format("15:04:05"), p.pass())
 	if len(q.Harnesses) > 0 {
+		p.start("")
 		var caps []string
 		for _, h := range q.Harnesses {
 			text := fmt.Sprintf("%s %d/%d", h.Harness, h.Running, h.Cap)
@@ -33,21 +50,33 @@ func queueText(q control.FleetQueue, zone *time.Location) string {
 		p.line("Session caps, on the hosts read: %s", strings.Join(caps, " · "))
 	}
 	if q.Tests == control.QueueUnavailable {
+		p.start("")
 		p.line("Tests: unavailable, as nothing reports running tests reliably")
 	}
 	for _, h := range q.Hosts {
 		p.host(h)
 	}
 	if p.hasRows("") {
+		p.start("")
 		p.line("\nNO HOST")
-		p.work("")
+		p.work("", "NO HOST")
 	}
 	p.ready()
 	p.blocked()
 	for _, list := range slices.Sorted(maps.Keys(q.More)) {
+		p.start("")
 		p.line("and %d more in %s", q.More[list], list)
 	}
-	return p.String()
+	p.start("")
+	return p.blocks
+}
+
+func (p *queuePage) start(context string) {
+	if p.Len() > 0 {
+		p.blocks = append(p.blocks, Block{Context: p.context, Text: p.String()})
+		p.Reset()
+	}
+	p.context = context
 }
 
 func (p *queuePage) line(format string, args ...any) { fmt.Fprintf(p, format+"\n", args...) }
@@ -80,6 +109,7 @@ func (p *queuePage) host(h control.QueueHost) {
 	if h.State != control.QueueFresh {
 		parts = append(parts, h.State)
 	}
+	name := strings.Join(parts, " · ")
 	if c := h.Capacity; c == nil {
 		parts = append(parts, "slots unknown")
 	} else {
@@ -88,11 +118,13 @@ func (p *queuePage) host(h control.QueueHost) {
 		}
 		parts = append(parts, capacityText(*c)...)
 	}
+	p.start("")
 	p.line("\n%s", strings.Join(parts, " · "))
 	for _, why := range h.Constraints {
+		p.start(name)
 		p.line("  ! %s", oneLine(why))
 	}
-	p.work(h.Name)
+	p.work(h.Name, name)
 }
 
 // capacityText leaves out the parts of a host's capacity that are zero, but
@@ -144,26 +176,34 @@ func (p *queuePage) repos(host string) []string {
 	return slices.Sorted(maps.Keys(found))
 }
 
-func (p *queuePage) work(host string) {
+// work writes a host's rows. name is what a page that starts among them calls
+// the host.
+func (p *queuePage) work(host, name string) {
 	for _, s := range p.q.Sessions {
 		if s.Host == host {
+			p.start(name)
 			p.session(s)
 		}
 	}
 	for _, repo := range p.repos(host) {
+		p.start(name)
 		p.line("  %s", repo)
+		group := name + " · " + repo
 		for _, t := range p.q.Turns {
 			if t.Host == host && t.Repo == repo {
+				p.start(group)
 				p.line("    Turn       %s", p.turn(t))
 			}
 		}
 		for _, w := range p.q.Merges {
 			if w.Host == host && w.Repo == repo {
+				p.start(group)
 				p.line("    Merge      %s", p.queued(w, "merge"))
 			}
 		}
 		for _, w := range p.q.Integrations {
 			if w.Host == host && w.Repo == repo {
+				p.start(group)
 				p.line("    Integrate  %s", p.queued(w, "integration"))
 			}
 		}
@@ -258,11 +298,13 @@ func (p *queuePage) queued(w control.QueueWork, what string) string {
 }
 
 func (p *queuePage) ready() {
+	p.start("")
 	p.line("\nREADY")
 	if len(p.q.Ready) == 0 {
 		p.line("None")
 	}
 	for i, r := range p.q.Ready {
+		p.start("READY")
 		p.line("%d. %s  %s", i+1, called(r.QueueRef), r.Title)
 		if len(r.Hosts) == 0 {
 			p.line("   %s", oneLine(r.Why))
@@ -279,11 +321,13 @@ func (p *queuePage) ready() {
 }
 
 func (p *queuePage) blocked() {
+	p.start("")
 	p.line("\nBLOCKED")
 	if len(p.q.Blocked) == 0 {
 		p.line("None")
 	}
 	for _, b := range p.q.Blocked {
+		p.start("BLOCKED")
 		p.line("%s  %s", called(b.QueueRef), b.Title)
 		p.causes("   ", b.Causes)
 	}
@@ -303,4 +347,23 @@ func (p *queuePage) causes(indent string, causes []control.QueueCause) {
 		}
 		p.line("%s%s", indent, text)
 	}
+}
+
+func oneLine(s string) string {
+	first, _, _ := strings.Cut(s, "\n")
+	return strings.TrimSpace(first)
+}
+
+func lasted(d time.Duration) string {
+	d = d.Round(time.Minute)
+	h, m := int(d/time.Hour), int(d%time.Hour/time.Minute)
+	switch {
+	case d < time.Minute:
+		return "under 1 min"
+	case h == 0:
+		return fmt.Sprintf("%d min", m)
+	case m == 0:
+		return fmt.Sprintf("%d h", h)
+	}
+	return fmt.Sprintf("%d h %d min", h, m)
 }

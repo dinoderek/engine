@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/queueview"
 )
 
 const queueUsage = "usage: engine queue [--host <name>] [--json] [--watch]\n" +
@@ -125,6 +126,6 @@ func printQueue(w io.Writer, q *control.FleetQueue, asJSON, compact bool) error 
 	case asJSON:
 		return writeJSON(w, q)
 	}
-	_, err := io.WriteString(w, queueText(*q, time.Local))
+	_, err := io.WriteString(w, queueview.Text(*q, time.Local))
 	return err
 }

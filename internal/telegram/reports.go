@@ -15,6 +15,7 @@ import (
 
 const (
 	askStatus   = "status"
+	askQueue    = "queue"
 	askProgress = "progress"
 )
 
@@ -23,22 +24,24 @@ const (
 const longest = 31 * 24 * time.Hour
 
 const (
-	commandList  = "Commands: /status, /progress, /progress 12h"
+	commandList  = "Commands: /status, /queue, /progress, /progress 12h"
 	progressHelp = "Give a length of time up to 31 days, such as /progress 12h or /progress 7d"
 )
 
 // botCommands are what Telegram offers as the operator types a slash.
 var botCommands = []map[string]string{
 	{"command": askStatus, "description": "What is going on now"},
+	{"command": askQueue, "description": "Host capacity, waiting work and finalisation turns"},
 	{"command": askProgress, "description": "What happened in the last 24 hours, or 12h, 7d…"},
 }
 
 // reportAsk is one report the operator asked for, by a command or a button.
 type reportAsk struct {
-	// kind is askStatus or askProgress, and length the period of the latter.
-	// With neither, note is the answer.
+	// kind is the report, whose length is the progress period and page the
+	// queue page. With no kind, note is the answer.
 	kind, note string
 	length     time.Duration
+	page       int
 	// message is the one to edit, or 0 to send a new one, and callback the
 	// tap to answer, if it was one.
 	message  int64
@@ -87,6 +90,8 @@ func parseCommand(text string, now time.Time) (reportAsk, bool) {
 	switch name {
 	case "/" + askStatus:
 		return reportAsk{kind: askStatus}, true
+	case "/" + askQueue:
+		return reportAsk{kind: askQueue, page: 1}, true
 	case "/" + askProgress:
 		if len(words) == 1 {
 			return reportAsk{kind: askProgress, length: control.ProgressPeriod}, true
@@ -111,6 +116,13 @@ const (
 )
 
 func parseReportTap(data string, message int64) (reportAsk, bool) {
+	if data == tapPinnedQueue {
+		return reportAsk{kind: askQueue, page: 1}, true
+	}
+	if raw, ok := strings.CutPrefix(data, tapQueue); ok {
+		n, err := strconv.Atoi(raw)
+		return reportAsk{kind: askQueue, page: n, message: message}, err == nil && n > 0
+	}
 	if data == tapStatus {
 		return reportAsk{kind: askStatus, message: message}, true
 	}
@@ -146,7 +158,7 @@ func dashboardRow(url string) [][]button {
 }
 
 func statusKeys(dashboard string) keyboard {
-	return keyboard{Rows: append([][]button{{{Text: "Refresh", Data: tapStatus}}}, dashboardRow(page(dashboard, "now"))...)}
+	return keyboard{Rows: append([][]button{{{Text: "Refresh", Data: tapStatus}, {Text: "Queue", Data: tapQueue + "1"}}}, dashboardRow(page(dashboard, "now"))...)}
 }
 
 // progressKeys are the buttons under r. tap is tapProgress or tapNew.
@@ -241,6 +253,13 @@ func (l *Loop) buildReport(ctx context.Context, ask reportAsk, now time.Time) (r
 	if ask.kind == "" {
 		return reportAnswer{text: html.EscapeString(ask.note), keys: noKeys}, nil
 	}
+	if ask.kind == askQueue {
+		q, err := l.readQueue()
+		if err != nil {
+			return reportAnswer{}, err
+		}
+		return queueAnswer(q, now.Location(), ask.page), nil
+	}
 	decisions, err := l.unseenDecisions(ctx, now)
 	if err != nil {
 		return reportAnswer{}, err
@@ -281,12 +300,12 @@ func (l *Loop) progressAnswer(r control.ProgressReport, decisions unseen, zone *
 	return out
 }
 
-func (l *Loop) readStatus() (control.StatusReport, error) {
+func (l *Loop) readStatus() (statusReport, error) {
 	out, err := l.Service.Execute(operator, control.Request{Op: control.OpStatus})
 	if err != nil {
-		return control.StatusReport{}, err
+		return statusReport{}, err
 	}
-	return *out.Status, nil
+	return statusReport{StatusReport: *out.Status, queue: l.queueLine()}, nil
 }
 
 func (l *Loop) readProgress(since time.Time) (control.ProgressReport, error) {

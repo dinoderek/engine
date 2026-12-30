@@ -4,7 +4,8 @@
 
 One operator-only read, `FleetQueue` in `internal/control/fleetqueue.go`, says
 what holds each host's slots and what waits for them. A new surface renders
-it; it adds no rule of its own. The read asks no host or GitHub, writes
+it; it adds no rule of its own. `internal/queueview` writes the text of both
+the command and Telegram. The read asks no host or GitHub, writes
 nothing and decides nothing.
 
 ## Three sources, never mixed

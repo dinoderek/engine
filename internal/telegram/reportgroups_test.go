@@ -22,8 +22,8 @@ func initiativeStatus() control.StatusReport {
 func TestTheStatusShowsRoundsThatWaitAndGroupsPlans(t *testing.T) {
 	t.Parallel()
 	const running = "<b>Running</b>\n<i>Initiative eng-goal-n9 · Reach &lt;the&gt; goal</i>\n    <b>eng-p2</b> 0 of 2 · Build\n"
-	asked := statusMessage(initiativeStatus(), "https://dash.test", time.UTC)
-	pinned := statusText(initiativeStatus(), "https://dash.test", "", false)
+	asked := statusMessage(statusReport{StatusReport: initiativeStatus()}, "https://dash.test", time.UTC)
+	pinned := statusText(statusReport{StatusReport: initiativeStatus()}, "https://dash.test", "", false)
 	for text, waits := range map[string]string{asked: "Pick one · 3 h", pinned: "Pick one\n"} {
 		balanced(t, text)
 		for _, want := range []string{"0 stuck · 1 waiting for you", "<b>Waiting for you</b>\neng-goal-n9 Reach &lt;the&gt; goal · The next step is ready: " + waits, running, "    <b>eng-p4</b> 0 of 1 · Test\n<b>eng-p3</b> 0 of 1 · Alone"} {
@@ -45,7 +45,7 @@ func TestALongStatusStillNamesTheRoundsThatWait(t *testing.T) {
 	for i := range r.Running {
 		r.Running[i].Initiative = &control.InitiativeRef{ID: fmt.Sprintf("n%d", i%2), Name: "eng-n", Title: strings.Repeat("long ", 50)}
 	}
-	text := statusMessage(r, "", time.UTC)
+	text := statusMessage(statusReport{StatusReport: r}, "", time.UTC)
 	balanced(t, text)
 	if !strings.Contains(text, "<b>Waiting for you</b>\neng-goal-n9") {
 		t.Errorf("it folded the round away:\n%s", text)

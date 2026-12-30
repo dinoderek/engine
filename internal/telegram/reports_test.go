@@ -86,8 +86,9 @@ func TestEachCommandAnswersInThePairedChat(t *testing.T) {
 	const dash = "https://dashboard.test/#/"
 	periods := " r:p:360 r:p:1440 r:p:10080 "
 	for i, c := range []struct{ text, says, keys string }{
-		{"/status", "Status · 08:00", "r:s " + dash + "now"},
-		{"/STATUS@engine_bot now", "Status · 08:00", "r:s "},
+		{"/status", "Status · 08:00", "r:s r:q:1 " + dash + "now"},
+		{"/STATUS@engine_bot now", "Status · 08:00", "r:s r:q:1 "},
+		{"/QUEUE@engine_bot", "Queue · 08:00:00", "r:q:1 r:s r:p:1440"},
 		{"/progress", "Last 24 h · to 08:00", "r:p:1440" + periods + dash + "progress?since=2026-11-06T03:00:00Z&until=2026-11-07T03:00:00Z"},
 		{"/progress 12h", "Last 12 h · to 08:00", "r:p:720" + periods},
 		{"/progress 90 m", "Last 1 h 30 min", "r:p:90" + periods},
@@ -96,7 +97,7 @@ func TestEachCommandAnswersInThePairedChat(t *testing.T) {
 		{"/progress 32d", "Give a length of time up to 31 days", ""},
 		{"/progress soon", "Give a length of time", ""},
 		{"/progress 30s", "Give a length of time", ""},
-		{"/start", "Commands: /status, /progress, /progress 12h", ""},
+		{"/start", "Commands: /status, /queue, /progress, /progress 12h", ""},
 		{"/", "Commands: ", ""},
 	} {
 		if !r.ask(message(int64(100+i), 99, c.text)) {
@@ -111,7 +112,7 @@ func TestEachCommandAnswersInThePairedChat(t *testing.T) {
 			t.Errorf("%q answered %+v", c.text, got)
 		}
 	}
-	if got := r.f.told(t, "sendMessage")[10].text; strings.Contains(got, "\n") {
+	if got := r.f.told(t, "sendMessage")[11].text; strings.Contains(got, "\n") {
 		t.Errorf("the list of commands is not one line: %q", got)
 	}
 }
@@ -122,6 +123,9 @@ func TestOnlyThePairedChatAsks(t *testing.T) {
 	q := ask(t, r.l, r.plan)
 	for name, u := range map[string]Incoming{
 		"another chat's command": message(1, 98, "/status"),
+		"another chat's queue":   message(2, 98, "/queue"),
+		"another chat's page":    reportTap("q", 98, 11, "r:q:1"),
+		"invalid page":           reportTap("bad", 99, 11, "r:q:0"),
 		"another chat's unknown": message(2, 98, "/help"),
 		"another chat's tap":     reportTap("a", 98, 11, "r:s"),
 		"other text":             message(3, 99, "yes"),
@@ -211,7 +215,7 @@ func TestARefusedDashboardButtonBecomesText(t *testing.T) {
 	r.f.badLink = true
 	r.ask(message(1, 99, "/status"))
 	sent := r.f.told(t, "sendMessage")
-	if len(sent) != 2 || sent[1].keys != "r:s" || !strings.HasSuffix(sent[1].text, "\n\nhttps://dashboard.test") {
+	if len(sent) != 2 || sent[1].keys != "r:s r:q:1" || !strings.HasSuffix(sent[1].text, "\n\nhttps://dashboard.test") {
 		t.Fatalf("sent %+v", sent)
 	}
 	r.l.Dashboard = ""
@@ -259,7 +263,7 @@ func TestASlowReportHoldsUpNoAnswerAndNoAlert(t *testing.T) {
 		<-release
 		return control.StatusPass{}
 	}
-	stop := r.running(message(500, 99, "/status"))
+	stop := r.running(message(500, 99, "/queue"))
 	<-building
 	c := callback(q, 11, 99, "during")
 	r.f.mu.Lock()
@@ -269,7 +273,7 @@ func TestASlowReportHoldsUpNoAnswerAndNoAlert(t *testing.T) {
 	ask(t, r.l, r.plan)
 	eventually(t, "alert", func() bool { return r.f.count("sendMessage") == 2 })
 	for _, m := range r.f.told(t, "sendMessage") {
-		if strings.Contains(m.text, "Status") {
+		if strings.Contains(m.text, "Queue") {
 			t.Fatal("the report was not being built")
 		}
 	}
@@ -303,7 +307,7 @@ func TestTheCommandsAreRegisteredAndAFailureStopsNothing(t *testing.T) {
 	r.f.mu.Lock()
 	calls := r.f.calls["setMyCommands"]
 	r.f.mu.Unlock()
-	if raw, _ := json.Marshal(calls); len(calls) != 1 || !strings.Contains(string(raw), `"command":"status"`) || !strings.Contains(string(raw), `"command":"progress"`) || !strings.Contains(string(raw), `"chat_id":99`) {
+	if raw, _ := json.Marshal(calls); len(calls) != 1 || !strings.Contains(string(raw), `"command":"status"`) || !strings.Contains(string(raw), `"command":"queue"`) || !strings.Contains(string(raw), `"command":"progress"`) || !strings.Contains(string(raw), `"chat_id":99`) {
 		t.Errorf("registered %s", raw)
 	}
 }
