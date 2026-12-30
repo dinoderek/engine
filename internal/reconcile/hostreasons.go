@@ -25,6 +25,8 @@ func (f Fleet) HostReasons(w Want) []control.HostReason {
 			v := f.hostVerdict(w, h, name, f.reservedProbes)
 			switch {
 			case v.skip:
+			case v.lack != "" && h.Unreachable != "" && v.lack == h.unreadKey(w.APIKeyName):
+				waits = append(waits, f.hostWait(w, h, name, "", running))
 			case v.lack != "":
 				lacks = append(lacks, v.lack)
 			default:

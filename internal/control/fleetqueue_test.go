@@ -149,6 +149,10 @@ func TestTheFleetQueueKeepsOldEvidenceAndDatesIt(t *testing.T) {
 		t.Fatalf("stale: %+v %+v", got.Pass, got.Hosts)
 	}
 	w.pass.Idle = true
+	if got = w.read(""); got.Pass.State != QueueStale {
+		t.Fatalf("a plan started since an idle pass: %+v", got.Pass)
+	}
+	editItem(t, w.s.Store, "p2", func(p *Item) { p.Coordinating = false })
 	if got = w.read(""); got.Pass.State != QueueIdle || len(got.Hosts) != 2 {
 		t.Fatalf("idle: %+v", got.Pass)
 	}

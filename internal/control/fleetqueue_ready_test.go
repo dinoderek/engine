@@ -16,7 +16,8 @@ func TestTheFleetQueueListsEachUnplacedTaskOnce(t *testing.T) {
 	hosts := []HostReason{{Host: "mac", Compatible: true, Reason: "no free slot"}, {Host: "pi", Reason: "pi lacks docker"}}
 	w.pass = StatusPass{Fleet: HostStatus{At: w.now, Hosts: []HostRow{{Name: "mac"}, {Name: "pi"}}}, Waits: []StatusWait{
 		{ID: "t23", Version: 1, Reason: "no free slot", Usable: 1, Hosts: hosts}, {ID: "t20", Version: 1, Reason: "no free slot", Hosts: hosts},
-		{ID: "t21", Version: 1, Reason: "an old reason", Hosts: hosts}, {ID: "t24", Version: 1, Reason: "held since"}}}
+		{ID: "t21", Version: 1, Reason: "an old reason", Hosts: hosts}, {ID: "t24", Version: 1, Reason: "held since"}},
+		HeldBack: []StatusWait{{ID: "t30", Version: 1, Reason: "recovery holds its next start"}, {ID: "t22", Version: 9, Reason: "old"}}}
 	w.edit(func(tx *Tx) {
 		todo := func(id string, change func(*Item)) {
 			item := Item{ID: id, Kind: "task", Plan: "p2", Repo: "r1", State: "todo", Version: 1, Title: "Task " + id}
@@ -32,6 +33,7 @@ func TestTheFleetQueueListsEachUnplacedTaskOnce(t *testing.T) {
 		todo("t25", func(i *Item) { i.Depends = []string{"t20"} })
 		todo("t26", func(i *Item) { i.State = "failed" })
 		todo("t27", same)
+		todo("t30", same)
 		todo("t28", func(i *Item) { i.State = StateCancelled })
 		onSlot(tx, "t29", "mac", "running", w.now)
 		tx.PutItem(Item{ID: "p3", Kind: "plan", Repo: "r1", State: "approved", Coordinating: true, ApprovedVersion: 1})
@@ -66,12 +68,12 @@ func TestTheFleetQueueListsEachUnplacedTaskOnce(t *testing.T) {
 			blocked[b.ID] += c.Text + ";"
 		}
 	}
-	for id, want := range map[string]string{"t24": "held", "t25": "waiting on demo-t20", "t26": "failed", "p3": "planner has not started", "p4": "branch creation", "t40": "not created yet"} {
+	for id, want := range map[string]string{"t24": "held", "t25": "waiting on demo-t20", "t26": "failed", "t30": "recovery holds", "p3": "planner has not started", "p4": "branch creation", "t40": "not created yet"} {
 		if !strings.Contains(blocked[id], want) {
 			t.Errorf("%s is blocked by %q, want %q", id, blocked[id], want)
 		}
 	}
-	if len(blocked) != 6 {
+	if len(blocked) != 7 {
 		t.Errorf("blocked %q", blocked)
 	}
 	if s := got.Sessions[0]; s.ID != "t29" || len(s.Causes) != 1 {

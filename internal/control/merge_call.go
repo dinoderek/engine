@@ -13,20 +13,22 @@ type mergeCall struct {
 	entry QueueEntry
 	host  string
 	at    time.Time
+	// readback is whether it asks what became of an earlier call.
+	readback bool
 }
 
 // BeginMerge checks the queue entry under the writer lock, then pins the
 // task to its plan until the coordinator has recorded the host's answer.
 // Withdrawal can remove the queue entry meanwhile. Only a live call needs
 // the extra pin, since no reply can reach a restarted coordinator.
-func (s Service) BeginMerge(entry QueueEntry) (release func(), err error) {
+func (s Service) BeginMerge(entry QueueEntry, readback bool) (release func(), err error) {
 	err = s.write(func(tx *Tx) error {
 		current, ok := tx.QueueEntry(entry.Task)
 		item := tx.item(entry.Task)
 		if !ok || current != entry || item.PlanMove != nil {
 			return nil
 		}
-		call := mergeCall{entry: entry, host: tx.attempt(item.Attempt).Host, at: s.now()}
+		call := mergeCall{entry: entry, host: tx.attempt(item.Attempt).Host, at: s.now(), readback: readback}
 		if _, busy := s.Store.mergeCalls.LoadOrStore(entry.Task, call); !busy {
 			release = func() { s.Store.mergeCalls.Delete(entry.Task) }
 		}

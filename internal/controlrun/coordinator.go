@@ -59,9 +59,10 @@ type Coordinator struct {
 	gap        bool
 	keepOutage bool
 	// waiting are the ready tasks this pass has not started, in start order,
-	// seen the hosts as its latest turn read them, and capacity how that turn
+	// heldBack those it kept from placement (reconcile.HeldBack), seen the hosts as its latest turn read them, and capacity how that turn
 	// charged them.
 	waiting  []reconcile.Waiting
+	heldBack []reconcile.Waiting
 	seen     *reconcile.Fleet
 	capacity control.PassCapacity
 	// raised are what this pass's host calls found to leave an item stuck,

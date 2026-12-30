@@ -69,6 +69,8 @@ type HostLoad struct {
 	FreeHeavySlots int
 	// Heavy is how many of the host's heavy slots hold a session.
 	Heavy int
+	// Lending are the sessions whose slot Waits lends to a task it places.
+	Lending int
 	// Sessions counts the live sessions of each harness on the host.
 	Sessions map[string]int
 	// Live names the host's live windows.

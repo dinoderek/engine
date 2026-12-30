@@ -56,7 +56,7 @@ func TestTheFleetQueueFollowsALentSlot(t *testing.T) {
 	r.lend()
 	r.pass(time.Minute)
 	q := readFleetQueue(t, r.c)
-	if got := *q.Hosts[0].Capacity; got.Lent != 1 || got.Running+got.Reserved+got.Lent+got.Free < got.Slots {
+	if got := *q.Hosts[0].Capacity; got.Lent != 1 || got.Running+got.Reserved != 0 {
 		t.Fatalf("while lent: %+v", got)
 	}
 	owner, borrower := queued(t, q, r.acc.ID), queued(t, q, r.borrower.ID)
@@ -158,5 +158,62 @@ func TestTheFleetQueueCountsAReservedWake(t *testing.T) {
 	q = readFleetQueue(t, r.c)
 	if c = *q.Hosts[0].Capacity; queued(t, q, r.acc.ID).Slot != control.SlotHeld || c.Running+c.Reserved != 1 {
 		t.Fatalf("woken: capacity %+v, session %+v", c, queued(t, q, r.acc.ID))
+	}
+}
+
+// The pass that lends a slot charges it once, even with a slot to spare that
+// the harness's cap keeps the borrower from.
+func TestTheFleetQueueCountsALoanOnceInThePassThatMakesIt(t *testing.T) {
+	t.Parallel()
+	for name, slots := range map[string]int{"full host": 1, "harness at its cap": 5} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := waitingCI(t)
+			execute(t, r.c.Service, control.Request{Op: "stop", ID: r.item(r.other.ID).Plan})
+			r.pass(time.Minute)
+			r.h.status.Checkpoints, r.h.status.Slots = true, slots
+			r.cap(1)
+			for _, when := range []string{"lending", "next"} {
+				r.pass(time.Minute)
+				q := readFleetQueue(t, r.c)
+				c := *q.Hosts[0].Capacity
+				if r.attempt(r.borrower).Loan.From == "" || c.Lent != 1 || c.Running != 0 || c.Reserved != 0 || c.Free != slots-1 || c.HeavyBusy != 0 {
+					t.Fatalf("%s pass: loan %+v, capacity %+v", when, r.attempt(r.borrower).Loan, c)
+				}
+				if len(q.Harnesses) != 1 || q.Harnesses[0].Running != 1 || q.Harnesses[0].Cap != 1 {
+					t.Fatalf("%s pass: harnesses %+v", when, q.Harnesses)
+				}
+			}
+		})
+	}
+}
+
+// Busy slots that a host cannot attribute are never shown as reserved.
+func TestTheFleetQueueSaysWhenItCannotSplitAHostsSlots(t *testing.T) {
+	t.Parallel()
+	c, h, _, _, _ := setup(t)
+	c.Board = &HostBoard{}
+	h.status.Slots, h.status.FreeSlots, h.status.RunsError = 3, 0, "bad run.json"
+	h.status.Windows = []hostops.Window{{Name: "x", ID: "@9", Alive: true, State: session.StateWorking}}
+	pass(t, c)
+	q := readFleetQueue(t, c)
+	slotsAre(t, q, control.HostCapacity{Slots: 3, Running: 3, Unsplit: true})
+	if len(q.Hosts[0].Constraints) == 0 || !strings.Contains(q.Hosts[0].Constraints[0], "unknown") {
+		t.Fatalf("constraints %q", q.Hosts[0].Constraints)
+	}
+}
+
+// A task whose old window is still open is blocked by it, not ready.
+func TestTheFleetQueueBlocksATaskThatPassesHoldBack(t *testing.T) {
+	t.Parallel()
+	c, h, _, _, task := setup(t)
+	c.Board = &HostBoard{}
+	h.status.Slots, h.status.FreeSlots = 3, 2
+	h.status.Windows = []hostops.Window{{Name: windowOf(task), ID: "@9", Alive: true, State: session.StateWorking}}
+	pass(t, c)
+	pass(t, c)
+	q := readFleetQueue(t, c)
+	if len(h.launches) != 0 || len(q.Ready) != 0 || len(q.Blocked) != 1 || q.Blocked[0].ID != task.ID || !strings.Contains(q.Blocked[0].Causes[0].Text, "still open") {
+		t.Fatalf("launches %d, ready %+v, blocked %+v", len(h.launches), q.Ready, q.Blocked)
 	}
 }

@@ -14,12 +14,13 @@ func (c *Coordinator) sawWaits(tx *control.Tx, v reconcile.View, later bool) {
 	waiting, fleet := reconcile.Waits(v)
 	c.Board.RecordWaits(v, waiting, later)
 	c.waiting = append(c.waiting, waiting...)
+	c.heldBack = append(c.heldBack, reconcile.HeldBack(v)...)
 	c.seen, c.capacity = &fleet, capacityOf(tx, v.Fleet, fleet)
 }
 
 // capacityOf is how a turn charged the fleet: before is what it read, and
 // after the same once the tasks it places are started, whose slots count as
-// reserved. A lent slot is its borrower's from the dispatch on.
+// reserved. A lent slot is its borrower's from the pass that lends it.
 func capacityOf(tx *control.Tx, before, after reconcile.Fleet) control.PassCapacity {
 	out := control.PassCapacity{Hosts: map[string]control.HostCapacity{}, Waking: map[string]bool{}}
 	parked, waking, lent := map[string]int{}, map[string]int{}, map[string]int{}
@@ -39,15 +40,22 @@ func capacityOf(tx *control.Tx, before, after reconcile.Fleet) control.PassCapac
 		if h.Unreachable != "" {
 			continue
 		}
-		live := 0
-		for _, n := range before.Hosts[i].Sessions {
-			live += n
-		}
 		free := max(0, h.FreeSlots)
 		row := control.HostCapacity{Slots: h.Status.Slots, Free: free, Parked: parked[h.Name],
 			HeavySlots: h.Status.HeavySlots, HeavyBusy: h.Heavy, HeavyFree: min(free, max(0, h.FreeHeavySlots))}
-		row.Lent = min(lent[h.Name], max(0, live-waking[h.Name]))
-		row.Running = max(0, live-waking[h.Name]-row.Lent)
+		if !counted(h) {
+			row.Unsplit = true
+			row.Running = max(0, row.Slots-max(0, before.Hosts[i].FreeSlots))
+			row.Reserved = max(0, row.Slots-free-row.Running)
+			out.Hosts[h.Name] = row
+			continue
+		}
+		live := -waking[h.Name]
+		for _, n := range before.Hosts[i].Sessions {
+			live += n
+		}
+		row.Lent = min(lent[h.Name]+h.Lending, max(0, live))
+		row.Running = max(0, live-row.Lent)
 		row.Reserved = max(waking[h.Name], row.Slots-free-row.Running-row.Lent)
 		out.Hosts[h.Name] = row
 	}
@@ -62,7 +70,7 @@ func capacityOf(tx *control.Tx, before, after reconcile.Fleet) control.PassCapac
 // logged: a report's history never holds up a pass.
 func (c *Coordinator) sawSlots(uses []control.SlotUse) {
 	if c.Board != nil {
-		c.Board.publish(uses, c.seen, c.waiting, c.capacity)
+		c.Board.publish(uses, c.seen, c.waiting, c.heldBack, c.capacity)
 	}
 	if err := c.Service.SawSlots(uses); err != nil {
 		c.log("slot use: %v", err)
@@ -72,11 +80,11 @@ func (c *Coordinator) sawSlots(uses []control.SlotUse) {
 // publish freezes the order across all dispatch turns with the capacity
 // remaining after placement. Readers never see a partially assembled pass. A
 // host the pass could not read keeps what its last successful read showed.
-func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, waits []reconcile.Waiting, capacity control.PassCapacity) {
+func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, waits, held []reconcile.Waiting, capacity control.PassCapacity) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if uses == nil {
-		b.pass.Waits, b.pass.Idle = nil, true
+		b.pass.Waits, b.pass.HeldBack, b.pass.Idle = nil, nil, true
 		return
 	}
 	p := control.StatusPass{Fleet: b.last, Uses: uses, Launch: map[string]control.StatusLaunch{}, Capacity: capacity, Seen: map[string]control.HostSeen{}}
@@ -98,6 +106,9 @@ func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, wait
 	}
 	for _, w := range waits {
 		p.Waits = append(p.Waits, control.StatusWait{Usable: fleet.UsableSlots(w.Want), ID: w.Want.ID, Version: w.Version, Reason: w.Reason, Hosts: fleet.HostReasons(w.Want)})
+	}
+	for _, w := range held {
+		p.HeldBack = append(p.HeldBack, control.StatusWait{ID: w.Want.ID, Version: w.Version, Reason: w.Reason})
 	}
 	b.pass = p
 }

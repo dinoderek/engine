@@ -76,6 +76,11 @@ func TestQueueText(t *testing.T) {
 	if got := queueText(q, time.UTC); !strings.Contains(got, "STALE: hosts read under 1 min ago, coordinator last ran 24 Dec 19:14:48") {
 		t.Errorf("stale: %s", got)
 	}
+	q = queueFixture()
+	q.Hosts[1].Capacity.Unsplit = true
+	if got := queueText(q, time.UTC); !strings.Contains(got, "3/4 busy (by what is unknown)") {
+		t.Errorf("unsplit: %s", got)
+	}
 	empty := queueText(control.FleetQueue{Pass: control.QueuePass{State: control.QueueIdle}}, time.UTC)
 	if !strings.Contains(empty, "nothing is coordinated · hosts not read since the server started") || strings.Count(empty, "None") != 2 {
 		t.Errorf("empty: %s", empty)

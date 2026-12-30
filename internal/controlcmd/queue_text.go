@@ -30,7 +30,7 @@ func queueText(q control.FleetQueue, zone *time.Location) string {
 			}
 			caps = append(caps, text)
 		}
-		p.line("Session caps: %s", strings.Join(caps, " · "))
+		p.line("Session caps, on the hosts read: %s", strings.Join(caps, " · "))
 	}
 	if q.Tests == control.QueueUnavailable {
 		p.line("Tests: unavailable, as nothing reports running tests reliably")
@@ -109,7 +109,9 @@ func capacityText(c control.HostCapacity) []string {
 		}
 	}
 	text := fmt.Sprintf("%d/%d busy", busy, c.Slots)
-	if len(split) > 0 {
+	if c.Unsplit {
+		text += " (by what is unknown)"
+	} else if len(split) > 0 {
 		text += " (" + strings.Join(split, ", ") + ")"
 	}
 	out := []string{text, fmt.Sprintf("%d free", c.Free)}

@@ -22,10 +22,11 @@ type QueueWork struct {
 	// or failed to.
 	Since   time.Time `json:"since,omitzero"`
 	Checked time.Time `json:"checked,omitzero"`
-	// Deadline ends a refresh.
+	// Deadline ends a refresh. It is missing while the clock is stopped.
 	Deadline time.Time `json:"deadline,omitzero"`
 	Why      string    `json:"why,omitempty"`
-	// Unsettled is set while an earlier call's outcome is not known.
+	// Unsettled is set while an earlier call's outcome is not known. With a
+	// Call out, it is set when that call is known to follow such a one.
 	Unsettled bool `json:"unsettled,omitempty"`
 	// Call is the host call out for it.
 	Call *QueueCall `json:"call,omitempty"`
@@ -58,6 +59,8 @@ const (
 	WorkDetached = "detached"
 )
 
+const calling = "the host is checking it, and merges it if it can"
+
 // merges lists every repository's merge queue, then the calls out for entries
 // that are no longer queued as they were called.
 func (q *queueRead) merges(calls []mergeCall) {
@@ -69,8 +72,9 @@ func (q *queueRead) merges(calls []mergeCall) {
 			row.Place = i + 1
 			at := slices.IndexFunc(calls, func(c mergeCall) bool { return c.entry.Task == e.Task && c.entry.Request == e.Request })
 			if at >= 0 {
-				row.State, row.Why = WorkCalling, "the host is checking it, and merges it if it can"
+				row.State, row.Why = WorkCalling, calling
 				row.Call = &QueueCall{Host: calls[at].host, Started: calls[at].at}
+				row.Unsettled = calls[at].readback || e.Failures > 0 || !e.FailSince.IsZero()
 				calls = slices.Delete(calls, at, at+1)
 			}
 			q.out.Merges = append(q.out.Merges, row)
@@ -81,22 +85,32 @@ func (q *queueRead) merges(calls []mergeCall) {
 		if item.State == "done" {
 			continue // recorded, and the call is about to end
 		}
-		q.out.Merges = append(q.out.Merges, QueueWork{QueueRef: q.ref(item, c.host), PR: c.entry.PR, Head: c.entry.Head,
-			State: WorkDetached, Since: q.tx.update(c.entry.Request).At, Why: "it left the queue, or was requested again, during the call: it may still merge",
-			Call: &QueueCall{Host: c.host, Started: c.at}})
+		row := QueueWork{QueueRef: q.ref(item, c.host), PR: c.entry.PR, Head: c.entry.Head, State: WorkDetached, Since: q.tx.update(c.entry.Request).At,
+			Why: "it left the queue, or was requested again, during the call: it may still merge", Unsettled: c.readback, Call: &QueueCall{Host: c.host, Started: c.at}}
+		if c.entry.Request > q.tx.NewestUpdate() { // requested since these records
+			row.State, row.Why, row.Since = WorkCalling, calling, time.Time{}
+		}
+		q.out.Merges = append(q.out.Merges, row)
 	}
 }
 
 // merge is e as its queue has it, with no call out.
 func (q *queueRead) merge(e QueueEntry, turns map[string]Finalisation) QueueWork {
 	row, at := q.work(e)
-	row.Unsettled = e.Failures > 0 || !e.FailSince.IsZero() || e.PendingRule != 0 || e.PendingApproval != 0
+	row.Unsettled = e.unanswered()
 	holder := turns[row.Host].Holder
 	switch why := q.withheld(e.Task); {
 	case why != "":
 		row.State, row.Why = WorkHeld, why
 	case e.Phase == QueueRefresh:
 		row.State, row.Deadline, row.Why = WorkRefreshing, e.TurnAt.Add(e.TurnWindow()), Summary(e.Reason)
+		if holder != nil && holder.Task == e.Task && holder.Request == e.Request {
+			// Its turn alone bounds it, and only while the turn's clock runs.
+			row.Deadline = holder.Deadline
+			if !holder.Paused.IsZero() {
+				row.Deadline = time.Time{}
+			}
+		}
 		if at.State == "running" && at.DeferredRefresh == e.Request {
 			row.State, row.Deadline, row.Why = WorkRefreshWait, time.Time{}, "its session waits for a slot to refresh it"
 		}
@@ -120,7 +134,7 @@ func checkWait(e QueueEntry) string {
 	case e.Reason != "":
 		return Summary(e.Reason)
 	case e.CheckedAt.IsZero():
-		return "its first host check is due"
+		return "its host check is due, or the last one's answer was lost"
 	}
 	return "its checks had not finished"
 }

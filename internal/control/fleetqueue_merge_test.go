@@ -24,7 +24,8 @@ func TestTheFleetQueueTellsMergeStatesApart(t *testing.T) {
 		{id: "t23", state: WorkChecking, why: "unreachable since", unsettled: true, entry: QueueEntry{CheckedAt: old, FailSince: old}},
 		{id: "t24", state: WorkChecking, why: "last 2 host calls", unsettled: true, entry: QueueEntry{CheckedAt: old, Failures: 2}},
 		{id: "t25", state: WorkChecking, why: "outstayed", entry: QueueEntry{CheckedAt: old, Reason: "outstayed"}},
-		{id: "t26", state: WorkChecking, why: "due", entry: QueueEntry{Phase: QueueCheck}},
+		{id: "t26", state: WorkChecking, why: "answer was lost", unsettled: true, entry: QueueEntry{Phase: QueueCheck}},
+		{id: "t41", state: WorkChecking, why: "had not finished", unsettled: true, entry: QueueEntry{CheckedAt: old, PendingRule: 2}},
 		{id: "t27", state: WorkRefreshing, why: "behind", entry: QueueEntry{Phase: QueueRefresh, TurnAt: old, Reason: "3 commits behind"}},
 		{id: "t28", state: WorkRefreshWait, why: "slot", entry: QueueEntry{Phase: QueueRefresh, TurnAt: old, Request: 28}, change: func(_ *Item, at *Attempt) { at.DeferredRefresh = 28 }},
 		{id: "t29", state: WorkHeld, why: "held", entry: QueueEntry{}, change: func(i *Item, _ *Attempt) { i.Held = true }},
@@ -72,14 +73,73 @@ func TestTheFleetQueueTellsMergeStatesApart(t *testing.T) {
 	}
 }
 
+// The first call made under a rule or an approval has nothing unsettled, though
+// the entry already says what it was made under; one that asks after it has.
+func TestTheFleetQueueTellsAFirstCallFromAReadback(t *testing.T) {
+	t.Parallel()
+	w := newQueueWorld(t)
+	entry := QueueEntry{Task: "t20", Repo: "r1", Seq: 1, Request: 5, Phase: QueueCheck, PendingRule: 1}
+	w.edit(func(tx *Tx) { onSlot(tx, "t20", "mac", "in-review", w.now); tx.PutQueueEntry(entry) })
+	for _, readback := range []bool{false, true} {
+		release, err := w.s.BeginMerge(entry, readback)
+		if err != nil || release == nil {
+			t.Fatal(err)
+		}
+		if r := w.read("").Merges[0]; r.State != WorkCalling || r.Unsettled != readback {
+			t.Errorf("readback %v: %+v", readback, r)
+		}
+		release()
+	}
+	if r := w.read("").Merges[0]; !r.Unsettled {
+		t.Errorf("a call lost with the server: %+v", r)
+	}
+	// A call for a request made since the records were read has not outlived it.
+	late := entry
+	late.Task, late.Request = "t21", 1000
+	w.edit(func(tx *Tx) { onSlot(tx, "t21", "mac", "in-review", w.now) })
+	w.s.Store.mergeCalls.Store("t21", mergeCall{entry: late, host: "mac", at: w.now})
+	if r := queueRow(t, w.read("").Merges, "t21"); r.State != WorkCalling || r.Place != 0 {
+		t.Errorf("a call newer than the records: %+v", r)
+	}
+}
+
+// A final request's refresh ends with its turn, whose clock can stop.
+func TestAFinalRefreshIsBoundedByItsTurn(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	d.requested(t)
+	storeWrite(t, d.s, func(tx *Tx) {
+		e, _ := tx.QueueEntry(d.acc.ID)
+		e.Phase, e.TurnAt, e.Reason = QueueRefresh, d.s.now(), "behind"
+		tx.PutQueueEntry(e)
+	})
+	read := func() (QueueWork, QueueTurn) {
+		q := call(t, d.s, op, Request{Op: OpFleetQueue}).FleetQueue
+		return queueRow(t, q.Merges, d.acc.ID), q.Turns[0]
+	}
+	if row, turn := read(); row.State != WorkRefreshing || row.Deadline.IsZero() || !row.Deadline.Equal(turn.Deadline) {
+		t.Fatalf("refresh until %v, its turn until %v", row.Deadline, turn.Deadline)
+	}
+	editItem(t, d.s.Store, d.repo.ID, func(r *Item) { r.Final.Holder.Paused = d.s.now() })
+	if row, _ := read(); !row.Deadline.IsZero() {
+		t.Fatalf("a stopped clock has the deadline %v", row.Deadline)
+	}
+}
+
 // A call out is shown with where and since when it was made, never as a merge,
 // and stays shown when its entry is withdrawn, or requested again, meanwhile.
 func TestTheFleetQueueShowsACallThatOutlivesItsEntry(t *testing.T) {
 	t.Parallel()
 	w := newQueueWorld(t)
 	entry := QueueEntry{Task: "t20", Repo: "r1", Seq: 1, Request: 5, Phase: QueueCheck, PR: fmt.Sprintf("https://github.com/owner/demo/pull/%d", 20), Head: sha('a')}
-	w.edit(func(tx *Tx) { onSlot(tx, "t20", "mac", "in-review", w.now); tx.PutQueueEntry(entry) })
-	release, err := w.s.BeginMerge(entry)
+	w.edit(func(tx *Tx) {
+		onSlot(tx, "t20", "mac", "in-review", w.now)
+		tx.PutQueueEntry(entry)
+		for tx.NewestUpdate() < 6 { // the requests are among the records
+			tx.AppendUpdate(op, Request{ID: "t20"}, "say", "", w.now)
+		}
+	})
+	release, err := w.s.BeginMerge(entry, false)
 	if err != nil || release == nil {
 		t.Fatal(err)
 	}

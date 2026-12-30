@@ -85,9 +85,13 @@ type HostCapacity struct {
 	HeavySlots int `json:"heavy_slots"`
 	HeavyBusy  int `json:"heavy_busy"`
 	HeavyFree  int `json:"heavy_free"`
+	// Unsplit is set when the host did not show which sessions hold its slots:
+	// Running then counts every busy one, and Lent and Parked are not known.
+	Unsplit bool `json:"unsplit,omitempty"`
 }
 
-// HarnessUse is a harness's sessions across the fleet, against its cap. Held
+// HarnessUse is a harness's sessions on the hosts the pass could read, against
+// its cap, which spans the fleet: an unreachable host's are not counted. Held
 // is how much of the cap waits for a session to be woken.
 type HarnessUse struct {
 	Harness string `json:"harness"`
@@ -158,8 +162,7 @@ type queueRead struct {
 }
 
 // fleetQueue is the operator's one read of the fleet's queues. Calls out are
-// taken before the records are, so one that ended meanwhile is at worst shown
-// a moment longer.
+// taken a moment after its transaction fixed the records (merges).
 func (s Service) fleetQueue(tx *Tx, a Actor, host string) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
@@ -199,7 +202,7 @@ func (q *queueRead) readPass() {
 	p := &q.out.Pass
 	p.Ran, p.Read = q.tx.PassAt(), q.pass.Fleet.At
 	p.State = q.freshness(p.Read)
-	if q.pass.Idle {
+	if q.pass.Idle && len(q.tx.CoordinatedItems()) == 0 {
 		p.State = QueueIdle
 	}
 }
@@ -265,7 +268,7 @@ func (q *queueRead) seenHost(h HostRow) QueueHost {
 		return out
 	}
 	if h.RunsError != "" {
-		add("its session records cannot be read, so parked and lent slots are unknown: " + h.RunsError)
+		add("its session records cannot be read, so what holds its busy slots is unknown: " + h.RunsError)
 	}
 	if h.Unready != "" {
 		add("unready: " + h.Unready)

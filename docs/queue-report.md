@@ -20,7 +20,7 @@ nothing and decides nothing.
   evidence. A host that stops answering keeps its last capacity and time, in
   memory. With none, capacity is missing, never zero.
 - **Empty is known.** Every list is present and empty when there is nothing.
-  `idle` is a coordinator with nothing to coordinate, so it reads no host.
+  `idle` is nothing to coordinate, now or in the last pass: no host is read.
 - **Bounded.** A list holds at most `queueRows` rows after the host filter;
   `more` counts the rest.
 
@@ -29,8 +29,9 @@ nothing and decides nothing.
 `capacityOf` in `internal/controlrun` splits charged slots into running,
 reserved and lent, which never overlap. Reserved is for a wake not yet sent or
 a start the pass just made. Parked sessions hold no slot and are counted
-apart. Where session records cannot be read, a constraint says that the split
-is unknown.
+apart. Where a host's session records cannot be read, `unsplit` is set and
+`running` counts every busy slot. A harness's count leaves out unreachable
+hosts.
 
 ## Work
 
@@ -39,7 +40,8 @@ is unknown.
   the operator ends, and one `alert` spans every row the same action frees.
 - **Ready** tasks keep placement's order and each host's reason while they are
   as the last pass saw them. A task changed since has `assessed` false, not an
-  old answer. `compatible` tells a full host from an unfit one.
+  old answer. One that the pass kept from placement (`HeldBack`), such as for
+  recovery or an old window, is blocked. `compatible` tells a full host from an unfit one.
 - **A turn's clock:** `remaining_seconds` is live for a holder, frozen while
   `paused`, and what a returning task still has while it waits.
 
@@ -52,7 +54,8 @@ the host reports nothing until it ends, so `calling` reads "merge call in
 progress". A call whose entry was withdrawn or replaced is a `detached` row:
 it can still land. An integration's call is a record that outlives the server,
 so its outcome may be unknown rather than pending. `unsettled` marks an entry
-whose earlier call has no known outcome.
+whose earlier call has no known outcome; a first call out never sets it. A
+final request's refresh ends with its turn, so it shows the turn's deadline.
 
 ## Tests
 

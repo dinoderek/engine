@@ -105,7 +105,7 @@ func (c *Coordinator) call(repo string, a reconcile.Action, cfg *hosts.Config) e
 	if !ok || err != nil {
 		return err
 	}
-	release, err := c.Service.BeginMerge(a.Entry)
+	release, err := c.Service.BeginMerge(a.Entry, behind != nil && behind.Readback != nil)
 	if err != nil || release == nil {
 		return err
 	}

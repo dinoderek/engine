@@ -141,12 +141,21 @@ func (q *queueRead) task(plan, t Item, order map[string]int) {
 	if Closed(t.State) || queued || at.ID != "" && at.State != "ended" {
 		return
 	}
-	if why := q.taskHolds(plan, t, at.ID != ""); len(why) > 0 {
+	why := q.taskHolds(plan, t, at.ID != "")
+	for _, h := range q.pass.HeldBack {
+		if len(why) == 0 && h.ID == t.ID && h.Version == t.Version {
+			why = append(why, h.Reason)
+		}
+	}
+	if len(why) > 0 {
 		q.block(t, why)
 		return
 	}
 	row := QueueReady{QueueRef: q.ref(t, ""), State: t.State, Hosts: []HostReason{}, Causes: q.take(t.ID),
-		Why: "no placement has looked at it since it became ready"}
+		Why: "the last pass has no answer for it as it stands now"}
+	if q.pass.Fleet.At.IsZero() {
+		row.Why = "no pass has looked at it since the server started"
+	}
 	if i, ok := order[t.ID]; ok && q.pass.Waits[i].Version == t.Version {
 		w := q.pass.Waits[i]
 		row.Assessed, row.Why, row.Slots = true, Summary(w.Reason), w.Usable
