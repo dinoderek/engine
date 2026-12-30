@@ -340,9 +340,29 @@ func TestAnAbandonedHelperClosesOnlyWhenClean(t *testing.T) {
 	l.dev.set(func() { l.dev.kept[name].State = session.StateWaiting })
 	l.want(id, control.AssistRunning, "idle again")
 	l.now = l.now.Add(control.AssistIdleLimit)
+	client := l.Client
+	l.Client = func(h hosts.Host) remote.Client { return lostClose{client(h).(*keeper)} }
+	l.want(id, control.AssistRunning, "idle, and its close was lost")
+	l.Client = client
+	l.dev.set(func() { l.dev.kept[name].State = session.StateWorking })
+	l.want(id, control.AssistRunning, "used before its close was asked for again")
+	l.dev.set(func() { l.dev.kept[name].State, l.dev.kept[name].LastActivity = "", l.now.Unix() })
+	l.now = l.now.Add(control.AssistPark - time.Second)
+	if h := l.want(id, control.AssistRunning, "in a state unknown"); !h.Idle.IsZero() {
+		t.Errorf("idle in a state unknown: %+v", h)
+	}
+	l.now = l.now.Add(control.AssistIdleLimit)
+	l.want(id, control.AssistRunning, "seen idle in a state unknown")
 	if h := l.want(id, control.AssistClosed, "clean and idle"); h.Why != "it was idle for 24 hours" {
 		t.Errorf("%+v", h)
 	}
+}
+
+// lostClose is a host that no close reaches.
+type lostClose struct{ *keeper }
+
+func (lostClose) CloseSession(hostops.CloseSessionRequest) (hostops.ClosedSession, error) {
+	return hostops.ClosedSession{}, errors.New("connection closed")
 }
 
 // Two helpers never take one slot, and each has a window of its own.

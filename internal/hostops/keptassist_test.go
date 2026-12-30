@@ -1,10 +1,13 @@
 package hostops
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/session"
 )
@@ -76,5 +79,49 @@ func TestAHelperLeavesItsSiblingsAlone(t *testing.T) {
 	}
 	if data, err := os.ReadFile(work); err != nil || string(data) != "unsaved" {
 		t.Errorf("the sibling's work: %q, %v", data, err)
+	}
+}
+
+// A close that finds an opening under way waits for it and then ends it, and one
+// that comes before its opening has that refused.
+func TestACloseEndsAnOpeningThatIsNotDone(t *testing.T) {
+	t.Parallel()
+	k := newKeptHost(t)
+	r := k.assistRequest()
+	shut := CloseSessionRequest{Name: r.Name, Request: r.Request, RemoveWorktree: true}
+	slow, reached, goOn := k.Deps, make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	slow.Run = func(dir string, env []string, name string, args ...string) (string, error) {
+		once.Do(func() { close(reached); <-goOn })
+		return k.Run(dir, env, name, args...)
+	}
+	opened, closed := make(chan error, 1), make(chan error, 1)
+	go func() { _, err := OpenSession(slow, r); opened <- err }()
+	<-reached
+	if got := k.read(r.Name); got.Known {
+		t.Errorf("while it clones: %+v", got)
+	}
+	var out ClosedSession
+	go func() { var err error; out, err = CloseSession(k.Deps, shut); closed <- err }()
+	select {
+	case err := <-closed:
+		t.Fatalf("the close did not wait: %+v, %v", out, err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(goOn)
+	if err := errors.Join(<-opened, <-closed); err != nil || !out.WindowClosed || !out.WorktreeRemoved || k.read(r.Name).Alive {
+		t.Errorf("closed %+v, %v", out, err)
+	}
+
+	r.Name, r.Request, r.Attempt = "assist-h6", "assist/h6/1", "assist-h6"
+	shut.Name, shut.Request = r.Name, r.Request
+	if out, err := CloseSession(k.Deps, shut); err != nil || out != (ClosedSession{}) {
+		t.Errorf("closed before it came: %+v, %v", out, err)
+	}
+	_, err := OpenSession(k.Deps, r)
+	refused(t, "an opening that was closed before it came", err, "has ended")
+	r.Request = "assist/h6/2"
+	if got := k.open(r); got.Repeated || !k.read(r.Name).Alive {
+		t.Errorf("a new request: %+v", got)
 	}
 }

@@ -43,6 +43,8 @@ type keeper struct {
 	unsent bool
 	// left is what a closed session's worktree holds.
 	left string
+	// opening is a session it still opens: only its close, which waits, sees it.
+	opening string
 	// blocks, when set, holds every read until it is closed, and says so in
 	// reading.
 	blocks  chan struct{}
@@ -139,9 +141,9 @@ func (h *keeper) CloseSession(r hostops.CloseSessionRequest) (hostops.ClosedSess
 		return hostops.ClosedSession{}, h.err
 	}
 	h.closed = append(h.closed, r)
-	out := hostops.ClosedSession{WorktreeKept: h.left}
+	out := hostops.ClosedSession{WorktreeKept: h.left, WindowClosed: h.opening == r.Name}
 	if k := h.kept[r.Name]; k != nil {
-		out.WindowClosed, k.Alive = k.Alive, false
+		out.WindowClosed, k.Alive = k.Alive || out.WindowClosed, false
 	}
 	return out, nil
 }

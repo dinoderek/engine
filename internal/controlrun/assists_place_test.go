@@ -17,19 +17,22 @@ func TestAHostThatCannotOpenIsGivenUp(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		given func(*assistLoop, string)
-		// closed is whether its host is asked to close what it began, and left
-		// what that still holds.
-		closed bool
-		left   string
+		// began is whether the host holds something of it, and left what that
+		// still holds.
+		began bool
+		left  string
 	}{
 		"nothing of it there": {given: func(*assistLoop, string) {}},
-		"half opened": {closed: true, given: func(l *assistLoop, name string) {
+		"half opened": {began: true, given: func(l *assistLoop, name string) {
 			l.dev.set(func() { l.dev.kept[name] = &hostops.SessionReport{Known: true, Attempt: name} })
 		}},
-		"half opened, with work in it": {closed: true, left: "uncommitted changes: 1", given: func(l *assistLoop, name string) {
+		"half opened, with work in it": {began: true, left: "uncommitted changes: 1", given: func(l *assistLoop, name string) {
 			l.dev.set(func() {
 				l.dev.kept[name], l.dev.left = &hostops.SessionReport{Known: true, Attempt: name}, "uncommitted changes: 1"
 			})
+		}},
+		"still opening it when it is closed": {began: true, given: func(l *assistLoop, name string) {
+			l.dev.set(func() { l.dev.opening = name })
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -51,8 +54,8 @@ func TestAHostThatCannotOpenIsGivenUp(t *testing.T) {
 			}
 			l.now = l.now.Add(control.AssistSettle - control.AssistTry)
 			h := l.want(id, control.AssistRunning, "once it cannot")
-			if h.Host != "mac" || h.Request == first.Request || len(l.mac.opened) != 1 || (len(l.dev.closed) == 1) != c.closed {
-				t.Errorf("%d opened on mac, %d closed on devbox: %+v", len(l.mac.opened), len(l.dev.closed), h)
+			if h.Host != "mac" || h.Request == first.Request || len(l.mac.opened) != 1 || len(l.dev.closed) != 1 || l.dev.closed[0].Request != first.Request || (len(h.Skipped) == 1) != c.began {
+				t.Errorf("%d opened on mac, devbox was asked to close %+v: %+v", len(l.mac.opened), l.dev.closed, h)
 			}
 			if told := noticesWith(t, l.c, "t3", "left work there"); (len(told) == 1) != (c.left != "") {
 				t.Errorf("told of what it left: %+v", told)

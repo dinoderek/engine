@@ -24,6 +24,8 @@ const (
 	AssistSee = "see"
 	// AssistKeep is AssistSee, and says that it is kept for the work it holds.
 	AssistKeep = "keep"
+	// AssistAbandon closes it for being idle, unless it is used before that.
+	AssistAbandon = "abandon"
 	// AssistEnd closes it.
 	AssistEnd = "end"
 )
@@ -64,7 +66,7 @@ func DecideAssist(h control.Assist, report hostops.SessionReport, unread string,
 		if holds := cmp.Or(report.Changes, report.WorktreeError); holds != "" {
 			return AssistStep{AssistKeep, holds}
 		}
-		return AssistStep{AssistEnd, fmt.Sprintf("it was idle for %d hours", int(control.AssistIdleLimit.Hours()))}
+		return AssistStep{AssistAbandon, fmt.Sprintf("it was idle for %d hours", int(control.AssistIdleLimit.Hours()))}
 	}
 	return AssistStep{Do: AssistSee}
 }

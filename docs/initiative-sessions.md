@@ -161,8 +161,8 @@ and refuses a field it does not know.
 | `session-close` | closes the window, and removes the worktree when asked |
 
 `session-open` and `session-type` carry a request key: repeating one does
-nothing more, even after its window has ended, and an opening that was closed
-or followed by another is refused. A new opening needs a new key. Resuming
+nothing more, even after its window has ended, and an opening closed, even
+before it came, or followed by another is refused. A new opening needs a new key. Resuming
 keeps the attempt; a new conversation needs a new one.
 
 A window is known by its harness's pane and its tmux server's start time,

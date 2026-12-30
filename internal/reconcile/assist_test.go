@@ -52,7 +52,7 @@ func TestDecideAssist(t *testing.T) {
 		"its window ended":                    {h: open, report: dead, want: AssistStep{AssistEnd, "its window ended"}},
 		"forgotten by its host":               {h: open, want: AssistStep{AssistEnd, "does not know it"}},
 		"another session under its name":      {h: open, report: other, want: AssistStep{AssistEnd, "does not know it"}},
-		"abandoned":                           {h: with(open, idle), report: alive, resting: true, want: AssistStep{AssistEnd, "idle for 24 hours"}},
+		"abandoned":                           {h: with(open, idle), report: alive, resting: true, want: AssistStep{AssistAbandon, "idle for 24 hours"}},
 		"abandoned, with a turn just ended":   {h: with(open, idle), report: back, resting: true, want: AssistStep{Do: AssistSee}},
 		"abandoned until it worked again":     {h: with(open, idle), report: alive, want: AssistStep{Do: AssistSee}},
 		"abandoned with work in it":           {h: with(open, idle), report: dirty, resting: true, want: AssistStep{AssistKeep, "uncommitted changes: 1"}},

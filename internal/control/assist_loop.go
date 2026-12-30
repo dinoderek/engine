@@ -9,7 +9,9 @@ import (
 )
 
 // AssistSettle is how long after a host was asked for a helper's window, and
-// gave no answer, that window may still open: longer than any host call lasts.
+// gave no answer, that window is left to open: longer than the server waits for
+// any host call. The host may take longer yet, as over a slow clone, so it is
+// also asked to close it, which waits for that, before another opens it.
 const AssistSettle = 10 * time.Minute
 
 // AssistTry is how long a host that does not open a helper is asked again. It
@@ -32,8 +34,8 @@ type AssistOpening struct {
 }
 
 // AssistSight is what its host showed of a helper's live window. Resting is
-// whether it does nothing, Unknown whether that could not be read, and Active
-// when it last did something, or zero.
+// whether it does nothing, Unknown whether that is not known, and Active when
+// it last did something, or zero.
 type AssistSight struct {
 	Window, Dir, Address string
 	Resting, Unknown     bool
@@ -125,11 +127,12 @@ func (s Service) BeginAssist(id string, p AssistPlace) (AssistOpening, error) {
 
 // AssistRefused records that o's host refused to open it, for why. The host is
 // given up, for good when config says that its own setup is the reason, unless
-// an earlier request may still open the window there: gone says whether it was.
+// an earlier request had no answer and may still open the window there: gone
+// says whether it was.
 func (s Service) AssistRefused(o AssistOpening, why string, config bool) (gone bool, err error) {
 	err = s.changeAssist(o.Assist.ID, func(_ *Tx, h *Assist) {
 		h.Waiting = Summary(why)
-		if !o.Asked.IsZero() && s.now().Sub(o.Asked) < AssistSettle {
+		if !o.Asked.IsZero() {
 			h.Asked = o.Asked
 			return
 		}
@@ -208,7 +211,7 @@ func (s Service) SawAssist(id string, sight AssistSight) error {
 			h.Address = sight.Address
 		}
 		switch {
-		case sight.Unknown:
+		case sight.Unknown && !sight.Active.After(h.Idle):
 		case !sight.Resting:
 			h.Idle = time.Time{}
 		case sight.Active.After(h.Idle):

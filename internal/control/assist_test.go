@@ -253,14 +253,13 @@ func TestAHostIsAskedAgainForTheSame(t *testing.T) {
 		t.Errorf("refused at once: %+v", got)
 	}
 	*now = now.Add(AssistSettle)
-	if again, err = s.BeginAssist(a.ID, AssistPlace{}); err != nil {
-		t.Fatal(err)
+	ok(t, s.AssistUnopened(Assist{ID: a.ID, Request: "another"}, true, ""))
+	if got := assistOf(t, s, a.ID); got.Host != "devbox" {
+		t.Errorf("another opening was given up: %+v", got)
 	}
-	if !refuseAssist(t, s, again, true) {
-		t.Error("its host was not given up")
-	}
-	if got := assistOf(t, s, a.ID); got.Host != "" || got.State != AssistWaiting || len(got.Skipped) != 1 || got.Skipped[0].Host != "devbox" {
-		t.Errorf("refused once settled: %+v", got)
+	ok(t, s.AssistUnopened(again.Assist, true, ""))
+	if got := assistOf(t, s, a.ID); got.Host != "" || got.State != AssistWaiting || len(got.Skipped) != 1 || got.Skipped[0] != (AssistSkip{Host: "devbox", Why: "signed out"}) {
+		t.Errorf("once it is closed there: %+v", got)
 	}
 	next, err := s.BeginAssist(a.ID, other)
 	if err != nil || next.Assist.Request == first.Assist.Request || !next.Asked.IsZero() {

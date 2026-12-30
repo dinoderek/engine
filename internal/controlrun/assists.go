@@ -186,7 +186,7 @@ func (l *Sessions) follow(cfg *hosts.Config, h control.Assist) bool {
 	if err != nil {
 		unread = "cannot read " + h.Host + ": " + err.Error()
 	}
-	switch step := reconcile.DecideAssist(h, report, unread, assistResting(report), l.now()); step.Do {
+	switch step := reconcile.DecideAssist(h, report, unread, assistResting(report, l.now()), l.now()); step.Do {
 	case reconcile.AssistAsk:
 		o, err := l.Service.BeginAssist(h.ID, control.AssistPlace{})
 		if err != nil {
@@ -195,12 +195,14 @@ func (l *Sessions) follow(cfg *hosts.Config, h control.Assist) bool {
 		}
 		return l.ask(keeper, o)
 	case reconcile.AssistSee, reconcile.AssistKeep:
-		l.logged(l.Service.SawAssist(h.ID, assistSight(report)))
+		l.logged(l.Service.SawAssist(h.ID, assistSight(report, l.now())))
 		if step.Do == reconcile.AssistKeep {
 			l.logged(l.Service.KeepAssist(h.ID, step.Why))
 		}
 	case reconcile.AssistGiveUp:
 		return l.giveUp(keeper, h, report.Known)
+	case reconcile.AssistAbandon:
+		l.abandonAssist(keeper, h, step.Why)
 	case reconcile.AssistEnd:
 		l.endAssist(keeper, h, step.Why)
 	default:
@@ -210,31 +212,34 @@ func (l *Sessions) follow(cfg *hosts.Config, h control.Assist) bool {
 }
 
 // assistResting reports whether a live window does nothing: it waits for the
-// operator, at its prompt or a dialog, or for its usage limit to pass.
-func assistResting(r hostops.SessionReport) bool {
+// operator, at its prompt or a dialog, or for its usage limit to pass. One whose
+// state can not be read, as after the operator resumed another conversation in
+// it, does nothing once it has shown nothing new for AssistPark.
+func assistResting(r hostops.SessionReport, now time.Time) bool {
+	if r.State == "" {
+		return r.LastActivity > 0 && now.Sub(time.Unix(r.LastActivity, 0)) >= control.AssistPark
+	}
 	return (r.State == session.StateWaiting || r.State == session.StateLimited) && !r.Background && (r.Compaction == nil || !r.Compaction.Running)
 }
 
-func assistSight(r hostops.SessionReport) control.AssistSight {
-	s := control.AssistSight{Window: r.Window, Dir: r.Dir, Address: r.Address, Resting: assistResting(r), Unknown: r.State == ""}
+func assistSight(r hostops.SessionReport, now time.Time) control.AssistSight {
+	s := control.AssistSight{Window: r.Window, Dir: r.Dir, Address: r.Address, Resting: assistResting(r, now)}
+	s.Unknown = r.State == "" && !s.Resting
 	if r.LastActivity > 0 {
 		s.Active = time.Unix(r.LastActivity, 0).UTC()
 	}
 	return s
 }
 
-// giveUp leaves h's host, which did not open it, for another at once. What it
-// began to open is closed first: no window may show there any more.
+// giveUp leaves h's host, which did not open it, for another at once. The host
+// is asked to close it first, even if it knows nothing of it: it may still be
+// at work on an opening, and no window may show there any more.
 func (l *Sessions) giveUp(keeper remote.SessionKeeper, h control.Assist, began bool) bool {
-	var closed hostops.ClosedSession
-	if began {
-		var err error
-		if closed, err = keeper.CloseSession(hostops.CloseSessionRequest{Name: h.Session(), RemoveWorktree: true}); err != nil {
-			l.logged(l.Service.AssistWaits(h.ID, "cannot close it on "+h.Host+": "+err.Error()))
-			return false
-		}
+	closed, ok := l.closeAssist(keeper, h)
+	if !ok {
+		return false
 	}
-	err := l.Service.AssistUnopened(h, began, closed.WorktreeKept)
+	err := l.Service.AssistUnopened(h, began || closed.WindowClosed || closed.WorktreeKept != "", closed.WorktreeKept)
 	l.logged(err)
 	return err == nil
 }
@@ -246,10 +251,35 @@ func (l *Sessions) endAssist(keeper remote.SessionKeeper, h control.Assist, why 
 		l.logged(err)
 		return
 	}
-	closed, err := keeper.CloseSession(hostops.CloseSessionRequest{Name: h.Session(), RemoveWorktree: true})
-	if err != nil {
-		l.logged(l.Service.AssistWaits(h.ID, "cannot close it on "+h.Host+": "+err.Error()))
+	if closed, ok := l.closeAssist(keeper, h); ok {
+		l.logged(l.Service.AssistClosed(h.ID, closed.WorktreeKept))
+	}
+}
+
+// abandonAssist is endAssist of an idle helper. Its end is recorded only once
+// the window is closed: until then the operator may come back to it.
+func (l *Sessions) abandonAssist(keeper remote.SessionKeeper, h control.Assist, why string) {
+	closed, ok := l.closeAssist(keeper, h)
+	if !ok {
 		return
 	}
-	l.logged(l.Service.AssistClosed(h.ID, closed.WorktreeKept))
+	err := l.Service.EndAssist(h.ID, why)
+	if err == nil {
+		err = l.Service.AssistClosed(h.ID, closed.WorktreeKept)
+	}
+	l.logged(err)
+}
+
+// closeAssist asks h's host to close it, naming a request that it never answered:
+// one that it has yet to come to is then refused there.
+func (l *Sessions) closeAssist(keeper remote.SessionKeeper, h control.Assist) (closed hostops.ClosedSession, ok bool) {
+	r := hostops.CloseSessionRequest{Name: h.Session(), RemoveWorktree: true}
+	if h.Pending {
+		r.Request = h.Request
+	}
+	closed, err := keeper.CloseSession(r)
+	if err != nil {
+		l.logged(l.Service.AssistWaits(h.ID, "cannot close it on "+h.Host+": "+err.Error()))
+	}
+	return closed, err == nil
 }
