@@ -18,17 +18,14 @@ type SessionStop struct {
 	After      []string  `json:"after,omitempty"`
 }
 
-// sessionRights are the operations an initiative's own session may run, each
-// with the check of what it may run it on; apply refuses it every other one.
-// A read is bounded by what the session may read (readable).
+// sessionRights are the operations an initiative's own session may run besides
+// the reads every session has (accessRead), each with the check of what it may
+// run it on; apply refuses it every other one.
 var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
 	OpPlanningOpen: unchecked, OpPlanningClose: unchecked,
-	"get": unchecked, "list": unchecked, "updates": unchecked, "plan-view": unchecked, OpInitiative: unchecked, OpBrief: unchecked, OpLoad: unchecked, OpOutcomes: unchecked,
-	"attempts": ofWork, "reviews": ofWork, "timeline": ofWork, "timeline-floor": ofWork, "merge-queue": ofWork,
 	"say": tells, KindStep: itself, OpFinding: itself, OpFindingClose: itself, "pane-input": inPane,
-	OpFilePut: itself, OpFileGet: itself, OpFileList: itself, OpFileRemove: itself,
-	OpMeasureAdd: itself, OpMeasureList: itself, OpMeasureTarget: itself,
-	OpRoundSaved: itself, OpRoundReady: itself, OpPage: itself, OpPageEdit: itself, OpRules: itself,
+	OpFilePut: itself, OpFileRemove: itself, OpMeasureAdd: itself, OpMeasureTarget: itself,
+	OpRoundSaved: itself, OpRoundReady: itself, OpPageEdit: itself, OpRules: itself,
 	// The operation itself holds a session to its own hold.
 	OpHostQuiet: unchecked, OpHostQuietEnd: unchecked, OpHostQuietShow: unchecked,
 	"create": createsOwn, "edit": editsOwn, "drop": dropsOwn, "stop": stopsOwn, "run": stopsOwn, "approve": approvesOwn,

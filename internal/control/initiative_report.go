@@ -138,7 +138,7 @@ func (s Service) listInitiatives(tx *Tx, a Actor) (Response, error) {
 		}
 		rows = append(rows, row)
 	}
-	for _, p := range s.unfinished(tx, open).Running {
+	for _, p := range s.unfinished(tx, open, everything).Running {
 		i := slices.IndexFunc(rows, func(row InitiativeRow) bool { return row.ID == p.Initiative.ID })
 		rows[i].Running = append(rows[i].Running, p.Name)
 	}

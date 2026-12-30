@@ -1,17 +1,17 @@
 package control
 
-// planView returns a consistent plan snapshot using the existing read scope,
-// with each item's status (withStatus). The plan of a dependency outside
-// it that an integration completed comes too, when readable, so a reader can
-// tell whether that plan is delivered (Satisfies).
-// A task credential cannot lint a partial view of its parent's task graph.
+// planView returns a consistent snapshot of a plan that a reads (reach), with
+// each item's status (withStatus). The plan of a dependency outside it that
+// an integration completed comes too, when readable, so a reader can tell
+// whether that plan is delivered (Satisfies). It is whole or refused: no one
+// lints a partial view of a task graph.
 func planView(tx *Tx, a Actor, id string) (Response, error) {
 	item, ok := tx.Item(id)
 	if !ok || item.Kind != "plan" {
 		return Response{}, problem(404, "unknown plan")
 	}
-	if !workerItem(tx, a, id) {
-		return Response{}, problem(403, "only the plan's execution, or its initiative's session, can read its full plan view")
+	if !readable(tx, a, id) {
+		return Response{}, problem(403, "item is outside this execution's read scope")
 	}
 	repo, _ := tx.Item(item.Repo)
 	out := Response{Items: []Item{withStatus(tx, item), repo}}

@@ -59,18 +59,18 @@ approval on the operator's words, and a quiet hold per session. It tells any pla
 task of its repository. What it does to an approved plan needs no approval: the
 operator gets a notice (`tellDirected`). Theirs alone: dropping that plan, a text with overrides,
 pins, keys, priorities, resuming what they stopped.
-Only the main session handles rounds. A session of one of its plans reads its brief,
-index, outcomes, page and thread, tells it, records findings, and manages files and
-measurements. Any other plan's session sees nothing of it.
+Only the main session handles rounds. A session of one of its plans tells it, records
+findings, and manages files and measurements. Every session of the repository reads
+it (`control-server.md`, "Session access"), but only its own sees its conversations,
+round and private notices.
 
 ## When you add an operation or a list
 
 Operations refuse initiatives by default (`initiativeField`), and a list
 of items or attempts leaves it out (the `work` and `workAttempt` conditions).
 
-- An operation that takes an initiative goes in `initiativeOps`, in
-  `sessionRights` if its own session may run it, and in `sessionInitiativeOps`
-  if its plans' may.
-- A new operation is classified in `initiative_walk_test.go`, which fails until
-  it is.
+- Every operation goes in one class of `accessOps`.
+- One that takes an initiative goes in `initiativeOps`. Unless it is a shared
+  read, `sessionRights` lets its own session run it, `sessionInitiativeOps` its
+  plans'.
 - Test for `plan` or `task`, never "not a task".

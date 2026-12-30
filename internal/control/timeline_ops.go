@@ -101,12 +101,13 @@ func scopeTimeline(tx *Tx, a Actor, events []TimelineEvent) {
 	if a.Role != "worker" {
 		return
 	}
+	reads := reachOf(tx, a)
 	for i, e := range events {
 		id, err := strconv.Atoi(e.SourceID)
 		if e.Source != SourceUpdate || err != nil {
 			continue
 		}
-		if u, ok := tx.Update(id); !ok || !readableUpdate(tx, a, u) {
+		if u, ok := tx.Update(id); !ok || !reads.update(tx, u) {
 			events[i].Detail = ""
 		}
 	}

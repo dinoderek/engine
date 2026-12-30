@@ -21,14 +21,6 @@ func tells(tx *Tx, own Item, r Request) error {
 	return problem(403, "the session of %s tells %s, or a plan or task of its repository", own.ID, own.ID)
 }
 
-// ofWork refuses a read of plans and tasks that names the initiative.
-func ofWork(_ *Tx, own Item, r Request) error {
-	if r.ID == own.ID {
-		return problem(400, "%s is an initiative: %s takes none", own.ID, r.Op)
-	}
-	return nil
-}
-
 // begun reports whether plan was approved, so that a change of it takes
 // effect with no further approval.
 func begun(plan Item) bool { return plan.State != "prepare" || plan.ApprovedVersion != 0 }

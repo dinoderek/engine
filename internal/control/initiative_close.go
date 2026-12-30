@@ -201,7 +201,7 @@ func (s Service) closeInitiative(tx *Tx, a Actor, item Item, change InitiativeCh
 }
 
 func (s Service) shownWith(tx *Tx, item Item, notes []string) Response {
-	out := s.showInitiative(tx, item, nil)
+	out := s.showInitiative(tx, item, nil, everything)
 	out.Initiative.Notes = notes
 	return out
 }

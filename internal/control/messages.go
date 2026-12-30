@@ -102,21 +102,21 @@ func messageTarget(tx *Tx, a Actor, r Request) error {
 }
 
 func messageListing(tx *Tx, a Actor, r Request) Response {
-	out := Response{}
+	out, reads := Response{}, reachOf(tx, a)
 	updates := tx.UpdatesAfter(r.After, r.ID)
 	if r.Op == "inbox" {
 		updates = tx.OpenQuestions(r.After, r.ID)
 	}
 	for u := range updates {
-		if !readableUpdate(tx, a, u) {
+		if !reads.update(tx, u) {
 			continue
 		}
-		out.Updates = append(out.Updates, u)
+		out.Updates = append(out.Updates, reads.shown(tx, a, u))
 		if len(out.Updates) == 200 {
 			break
 		}
 	}
-	if r.Op == "updates" && r.ID != "" && readable(tx, a, r.ID) {
+	if r.Op == "updates" && r.ID != "" && reads.item(tx.item(r.ID)) {
 		out.Questions = tx.QuestionStatuses(r.ID)
 	}
 	return out

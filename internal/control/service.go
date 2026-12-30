@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"sort"
 	"time"
 )
 
@@ -73,7 +72,15 @@ func (s Service) now() time.Time {
 const unknownOperation = "unknown operation"
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
+// It logs what a session did across groups once the outcome is final (trail).
 func (s Service) Execute(a Actor, r Request) (Response, error) {
+	t := s.trailOf(a, r)
+	out, err := s.execute(a, r, t)
+	t.log(err)
+	return out, err
+}
+
+func (s Service) execute(a Actor, r Request, t *trail) (Response, error) {
 	if r.Op == OpObservationSubmit {
 		return s.keepObservations(a, r)
 	}
@@ -108,9 +115,9 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 			tx.exec("SAVEPOINT command")
 		}
 		var err error
-		out, err = s.executeIn(tx, a, r, checked)
+		out, err = s.executeIn(tx, a, r, checked, t)
 		if err == nil {
-			nameResponse(tx, &out)
+			nameResponse(tx, &out, reachOf(tx, a))
 		} else if settled {
 			tx.exec("ROLLBACK TO command")
 			refused = err
@@ -129,18 +136,20 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 }
 
 // Writes sweep expired receipts, then replay or store a receipt.
-func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response, error) {
+func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string, t *trail) (Response, error) {
 	write := !slices.Contains(readOps, r.Op)
-	if err := authorizeExecution(tx, a); err != nil {
-		if selfEnding[r.Op] == "" || resolveNames(tx, a, &r) != nil {
-			return Response{}, err
+	ended, unnamed := authorizeExecution(tx, a), resolveNames(tx, a, &r)
+	t.names(tx, r)
+	if ended != nil {
+		if selfEnding[r.Op] != "" && unnamed == nil {
+			if out, ok := replayedEnd(tx, a, r); ok {
+				t.replays()
+				return out, nil
+			}
 		}
-		if out, ok := replayedEnd(tx, a, r); ok {
-			return out, nil
-		}
-		return Response{}, err
+		return Response{}, ended
 	}
-	if err := resolveNames(tx, a, &r); err != nil {
+	if err := cmp.Or(unnamed, privileged(a, r.Op)); err != nil {
 		return Response{}, err
 	}
 	if r.Op == "attempt-reconcile" {
@@ -160,6 +169,7 @@ func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response
 		if prev.Digest != hash {
 			return Response{}, problem(409, "request key was already used for a different command")
 		}
+		t.replays()
 		return prev.Response, nil
 	}
 	out, err := s.apply(tx, a, r)
@@ -170,6 +180,7 @@ func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response
 		s.closeInvalidPlanning(tx, a, r)
 		tx.PutReceipt(key, receipt{Digest: hash, Response: out}, s.now())
 	}
+	t.did(tx, r, out)
 	return out, nil
 }
 
@@ -439,59 +450,6 @@ func get(tx *Tx, id string) (Response, error) {
 		out.Queue = []QueueEntry{e}
 	}
 	return out, nil
-}
-
-func (s Service) readItems(tx *Tx, a Actor, r Request) (Response, error) {
-	if r.ID != "" && (!cardReadable(tx, a, r.ID) || r.Op == "attempts" && !readable(tx, a, r.ID)) {
-		return Response{}, problem(403, "item is outside this execution's read scope")
-	}
-	if r.Op == "get" {
-		out, err := get(tx, r.ID)
-		if err == nil {
-			s.describeWait(tx, out.Item)
-		}
-		return out, err
-	}
-	out := Response{}
-	if r.Op == "attempts" {
-		for _, at := range tx.AttemptsFor(r.ID) {
-			if readable(tx, a, at.Item) {
-				out.Attempts = append(out.Attempts, at)
-			}
-		}
-		oldestFirst(out.Attempts)
-		return out, nil
-	}
-	if r.State == KindInitiative && r.ID != "" && tx.item(r.ID).Kind != "repo" {
-		return Response{}, problem(404, "unknown repository %s", r.ID)
-	}
-	items := tx.ItemsByKindUnder(r.State, r.ID)
-	if r.Waiting && r.ID == "" {
-		items = append(items, tx.WaitingPlans()...)
-	}
-	if tx.item(r.ID).Kind != "plan" {
-		items = withoutCards(items)
-	}
-	for _, item := range items {
-		if cardReadable(tx, a, item.ID) {
-			item = withStatus(tx, item)
-			s.describeWait(tx, &item)
-			out.Items = append(out.Items, item)
-		}
-	}
-	sort.Slice(out.Items, func(i, j int) bool { return Number(out.Items[i].ID) < Number(out.Items[j].ID) })
-	out.Items = withDelivery(tx, out.Items)
-	return out, nil
-}
-
-func workerItem(tx *Tx, a Actor, id string) bool {
-	if a.Role == "operator" || a.Role == "coordinator" {
-		return true
-	}
-	at := tx.attempt(a.Attempt)
-	owner := tx.item(at.Item)
-	item := tx.item(id)
-	return id == owner.ID || owner.Kind == "plan" && item.Plan == owner.ID || owner.Kind == KindInitiative && initiativeOf(tx, item) == owner.ID
 }
 
 // Encode is a JSON value for a CLI or test.

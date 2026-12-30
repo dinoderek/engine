@@ -6,9 +6,10 @@ import (
 	"strings"
 )
 
-// OpChangePreview is the operator's read of what a drop or a delete of one
-// item, named by the request's State, would do, before it is made. It is
-// refused as that change would be.
+// OpChangePreview reads what a drop or a delete of one item, named by the
+// request's State, would do, before it is made. It is refused as that change
+// would be. A session previews a drop of its repository's work, whether or not
+// it may make it, and no delete.
 const OpChangePreview = "change-preview"
 
 // OpDeleted is the one read that lists deleted plans and tasks.
@@ -18,11 +19,14 @@ const OpDeleted = "deleted"
 // stops, which pull requests close and what is left waiting. The change
 // itself says what it did (Change.Notes).
 func (s Service) previewChange(tx *Tx, a Actor, r Request) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := operator(a); r.State == "delete" && err != nil {
 		return Response{}, err
 	}
 	if r.State != "drop" && r.State != "delete" {
 		return Response{}, problem(400, "a preview is of a drop or a delete, not %q", r.State)
+	}
+	if !readable(tx, a, r.ID) {
+		return Response{}, problem(403, "item is outside this execution's read scope")
 	}
 	c := s.changing(tx, a)
 	items, err := c.targets(r)

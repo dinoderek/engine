@@ -68,6 +68,7 @@ type SummarySession struct {
 }
 
 type summaryFacts struct {
+	reads         reach
 	placementWait func(Item) string
 	sessions      map[string]SessionRow
 	attempts      map[string]Attempt
@@ -107,7 +108,7 @@ func (s Service) summary(tx *Tx, stuck []Stuck, report bool) (WorkSummary, summa
 }
 
 func (s Service) newFacts() summaryFacts {
-	return summaryFacts{placementWait: s.PlacementWait, sessions: map[string]SessionRow{}, attempts: map[string]Attempt{},
+	return summaryFacts{reads: everything, placementWait: s.PlacementWait, sessions: map[string]SessionRow{}, attempts: map[string]Attempt{},
 		queue: map[string]QueueEntry{}, asked: map[string]int{}, stuck: map[string]string{}}
 }
 
@@ -195,7 +196,7 @@ func addPlan(tx *Tx, plan *SummaryPlan, p Item, tasks []Item, f summaryFacts) {
 	case p.State == "prepare":
 		plan.wait("awaiting approval")
 	case len(p.After) > 0:
-		if !plan.dependencies(tx, p.After) {
+		if !plan.dependencies(tx, p.After, f.reads) {
 			plan.wait("prerequisites met, awaiting start")
 		}
 	case !p.Coordinating:
@@ -233,7 +234,7 @@ func addTask(tx *Tx, plan *SummaryPlan, t Item, f summaryFacts) {
 	case t.State == "needs-human":
 		plan.wait(t.Name + " needs human input")
 	case t.State == "todo" && plan.Coordinating:
-		if !plan.dependencies(tx, t.Depends) && f.asked[plan.ID] == 0 && f.placementWait != nil {
+		if !plan.dependencies(tx, t.Depends, f.reads) && f.asked[plan.ID] == 0 && f.placementWait != nil {
 			if reason := f.placementWait(t); reason != "" {
 				plan.wait(t.Name + " " + Summary(reason))
 			}
@@ -248,11 +249,16 @@ func (plan *SummaryPlan) wait(reason string) {
 	}
 }
 
-func (plan *SummaryPlan) dependencies(tx *Tx, ids []string) bool {
+func (plan *SummaryPlan) dependencies(tx *Tx, ids []string, reads reach) bool {
 	waiting := false
 	for _, id := range ids {
 		d := tx.item(id)
 		if Satisfied(tx, plan.ID, d) {
+			continue
+		}
+		waiting = true
+		if !reads.item(d) {
+			plan.wait("waiting on " + id + " of another repository")
 			continue
 		}
 		state := cmp.Or(stands(d), "unknown")
@@ -267,7 +273,6 @@ func (plan *SummaryPlan) dependencies(tx *Tx, ids []string) bool {
 			state += ", coordination off"
 		}
 		plan.wait("waiting on " + strings.TrimSpace(summaryName(tx, id)+" "+Summary(d.Title)) + " (" + state + ")")
-		waiting = true
 	}
 	return waiting
 }

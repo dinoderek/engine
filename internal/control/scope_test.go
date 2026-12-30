@@ -1,8 +1,11 @@
 package control
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
-func TestWorkerReadScopeIncludesDependenciesAndExcludesOtherInboxes(t *testing.T) {
+func TestAWorkerReadsItsRepositoryAndNoInbox(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
@@ -14,25 +17,24 @@ func TestWorkerReadScopeIncludesDependenciesAndExcludesOtherInboxes(t *testing.T
 	_, up := dispatch(t, s, upstream)
 	call(t, s, op, Request{Op: "state", ID: upstream.ID, Version: up.Item.Version, State: "done"})
 	a, _ := dispatch(t, s, own)
-	call(t, s, op, Request{Op: "say", ID: other.ID, Body: "Other task's message", Recipient: "operator"})
+	told := call(t, s, op, Request{Op: "say", ID: other.ID, Body: "Other task's message", Recipient: "operator"}).Updates[0]
 	call(t, s, op, Request{Op: "say", Body: "Private system message", Recipient: "operator"})
 	mine := call(t, s, a, Request{Op: "say", Body: "My status", Recipient: "operator"}).Updates[0]
 	call(t, s, op, Request{Op: "reply", ReplyTo: mine.ID, Body: "Acknowledged by operator"})
 	stranger := newTask(t, s, repo.ID, approvedPlan(t, s, repo.ID, "Another plan").ID)
-	reject(t, s, a, Request{Op: "get", ID: stranger.ID}, 403)
 	reject(t, s, a, Request{Op: "inbox"}, 403)
-	for _, id := range []string{own.ID, other.ID, upstream.ID, plan.ID, repo.ID} {
+	for _, id := range []string{own.ID, other.ID, upstream.ID, plan.ID, repo.ID, stranger.ID, stranger.Plan} {
 		call(t, s, a, Request{Op: "get", ID: id})
 	}
-	for _, u := range call(t, s, a, Request{Op: "updates"}).Updates {
-		if u.Body == "Private system message" || u.Body == "Other task's message" {
-			t.Fatal("worker read another inbox")
-		}
+	feed := call(t, s, a, Request{Op: "updates"}).Updates
+	if slices.ContainsFunc(feed, func(u Update) bool { return u.Body == "Private system message" }) {
+		t.Fatal("worker read a message to the operator on no item")
 	}
-	for _, i := range call(t, s, a, Request{Op: "list"}).Items {
-		if i.ID == stranger.ID {
-			t.Fatal("worker listed another plan's task")
-		}
+	if !slices.ContainsFunc(feed, func(u Update) bool { return u.ID == told.ID }) {
+		t.Fatal("worker reads no thread of a sibling")
+	}
+	if !slices.Contains(idsOf(call(t, s, a, Request{Op: "list"}).Items), stranger.ID) {
+		t.Fatal("worker does not list another plan's task")
 	}
 }
 

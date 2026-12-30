@@ -31,8 +31,9 @@ func reserveOn(t *testing.T, s Service, in Item, host string) (Actor, Attempt) {
 	return a, o.Attempt
 }
 
-// The session of an initiative runs only its rights: every other operation
-// the server has is refused to it, whatever it names.
+// The session of an initiative runs only its rights, and the reads every
+// session has: every other operation the server has is refused to it,
+// whatever it names.
 func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T) {
 	t.Parallel()
 	s := service(t)
@@ -47,7 +48,10 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 		if slices.Contains([]string{OpHostQuiet, OpHostQuietEnd, OpHostQuietShow}, name) {
 			return true // its ID names a host
 		}
-		return sessionRights[name] != nil && (id != other.ID && id != plan.ID || id == plan.ID && (name == "updates" || name == "say"))
+		if sharedRead(name) {
+			return true // tried by role in access_reads_test.go
+		}
+		return sessionRights[name] != nil && (id != other.ID && id != plan.ID || id == plan.ID && name == "say")
 	}
 	for _, name := range served {
 		for _, id := range []string{"", in.ID, other.ID, plan.ID, mine.ID, repo.ID} {
@@ -63,7 +67,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 			}
 		}
 	}
-	if len(sessionRights) != 44 {
+	if len(sessionRights) != 27 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {
@@ -73,9 +77,6 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 	}
 	if got := itemOf(t, s, in.ID); got.Version != before.Version || got.State != before.State {
 		t.Errorf("a refused operation changed the initiative: %+v", got)
-	}
-	if got := call(t, s, a, Request{Op: "updates", ID: plan.ID}).Updates; len(got) != 0 {
-		t.Errorf("it reads another plan's thread: %+v", got)
 	}
 }
 
@@ -430,6 +431,10 @@ func TestAnInitiativesSessionKeepsItsFilesAndMeasurements(t *testing.T) {
 		call(t, s, a, r)
 	}
 	for _, r := range rights(other.ID) {
+		if sharedRead(r.Op) {
+			call(t, s, a, r)
+			continue
+		}
 		reject(t, s, a, r, 403)
 	}
 	reject(t, s, a, Request{Op: OpFileRestore, ID: in.ID, File: &InitiativeFileRequest{Name: "theirs"}}, 403)

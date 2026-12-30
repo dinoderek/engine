@@ -194,7 +194,7 @@ func (q *queueRead) taskHolds(plan, t Item) []string {
 	default:
 		row.wait("it has no session, and nothing starts one while it is " + t.State)
 	}
-	row.dependencies(q.tx, t.Depends)
+	row.dependencies(q.tx, t.Depends, everything)
 	if plan.Dropped != nil {
 		row.wait("its plan is to be dropped")
 	} else if plan.State != "planned" {

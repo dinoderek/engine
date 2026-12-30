@@ -1,6 +1,6 @@
 package control
 
-import "slices"
+import "strings"
 
 // executionOwner is the item a worker's execution runs: its task, or its
 // plan for a planner.
@@ -10,83 +10,58 @@ func executionOwner(tx *Tx, a Actor) Item {
 	return owner
 }
 
-func readable(tx *Tx, a Actor, id string) bool {
+// reach is what an actor reads: a session everything of its repository,
+// whichever plan or initiative it is of, and anyone else everything.
+type reach struct {
+	all  bool
+	repo string
+	// session is the initiative whose own session the actor is, or "".
+	session string
+	name    string
+}
+
+// everything is the operator's and the coordinator's reach.
+var everything = reach{all: true}
+
+func reachOf(tx *Tx, a Actor) reach {
 	if a.Role != "worker" {
-		return true
+		return everything
 	}
 	owner := executionOwner(tx, a)
-	if id == owner.ID || id == owner.Repo || id == owner.Plan {
-		return true
-	}
+	r := reach{repo: owner.Repo, name: a.Name}
 	if owner.Kind == KindInitiative {
-		return sessionReads(tx, owner, id)
+		r.session = owner.ID
 	}
-	item, _ := tx.Item(id)
-	if item.Kind == KindInitiative {
-		return id == initiativeOf(tx, owner)
-	}
-	if owner.Kind == "plan" && item.Plan == owner.ID {
-		return true
-	}
-	return dependencyReadable(tx, owner, id)
+	return r
 }
 
-// cardReadable reports whether a reads the card id: whatever it reads, and, for
-// a task, the other cards of its plan, but not their threads and records.
-func cardReadable(tx *Tx, a Actor, id string) bool {
-	if readable(tx, a, id) {
-		return true
-	}
-	_, sibling := planTask(tx, a, tx.item(id).Plan)
-	return sibling
+// item reports whether r covers item, which may be one there is not.
+func (r reach) item(item Item) bool {
+	return r.all || r.repo != "" && (item.Repo == r.repo || item.Kind == "repo" && item.ID == r.repo)
 }
 
-// sessionReads reports whether the session of the initiative owner reads id:
-// one of its plans or ideas, a card of one, or what one of them depends on.
-func sessionReads(tx *Tx, owner Item, id string) bool {
-	if initiativeOf(tx, tx.item(id)) == owner.ID {
-		return true
-	}
-	return slices.ContainsFunc(tx.PlansOfInitiative(owner.ID), func(p Item) bool { return dependencyReadable(tx, p, id) })
+// readable reports whether a reads the item id.
+func readable(tx *Tx, a Actor, id string) bool { return reachOf(tx, a).item(tx.item(id)) }
+
+// privateNotice reports whether u is a notice to the operator on an
+// initiative that can name a conversation of theirs or its directory.
+func privateNotice(u Update, about Item) bool {
+	return about.Kind == KindInitiative && u.Recipient == "operator" && (u.Notice == NoticeSession || u.Notice == NoticeCleanup)
 }
 
-func dependencyReadable(tx *Tx, owner Item, id string) bool {
-	pending := append([]string{}, owner.Depends...)
-	if owner.Kind == "plan" {
-		for _, t := range tx.ItemsOfPlan(owner.ID) {
-			pending = append(pending, t.Depends...)
-		}
-	}
-	seen := map[string]bool{}
-	for len(pending) > 0 {
-		next := pending[len(pending)-1]
-		pending = pending[:len(pending)-1]
-		if next == id {
-			return true
-		}
-		if seen[next] {
-			continue
-		}
-		seen[next] = true
-		dep, _ := tx.Item(next)
-		pending = append(pending, dep.Depends...)
-	}
-	return false
-}
-
-func readableUpdate(tx *Tx, a Actor, u Update) bool {
-	if a.Role != "worker" {
+// update reports whether r covers u: what is about an item goes with the
+// item, but for a notice private to its session, and any other only to who
+// wrote it or what it answers.
+func (r reach) update(tx *Tx, u Update) bool {
+	if r.all {
 		return true
 	}
 	if u.Item != "" {
-		// Session notices can contain a private conversation link.
-		if u.Notice == NoticeSession && u.Recipient == "operator" && initiativeID(tx, u.Item) {
-			return initiativeSession(tx, a).ID == u.Item
-		}
-		return readable(tx, a, u.Item)
+		about := tx.item(u.Item)
+		return r.item(about) && (r.session == about.ID || !privateNotice(u, about))
 	}
 	for {
-		if u.Author == a.Name {
+		if u.Author == r.name {
 			return true
 		}
 		parent, ok := tx.Update(u.ReplyTo)
@@ -95,6 +70,16 @@ func readableUpdate(tx *Tx, a Actor, u Update) bool {
 		}
 		u = parent
 	}
+}
+
+// shown is u, which r covers, without the address of a document that a round
+// presents to the operator, unless the session is of that initiative.
+func (r reach) shown(tx *Tx, a Actor, u Update) Update {
+	if r.all || u.Kind != kindRound || r.session == u.Item || initiativeOf(tx, executionOwner(tx, a)) == u.Item {
+		return u
+	}
+	u.Body, _, _ = strings.Cut(u.Body, roundDocument)
+	return u
 }
 
 // Number is the unique numeric identity shared with host worktree naming.

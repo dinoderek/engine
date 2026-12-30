@@ -1,0 +1,389 @@
+package control
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"time"
+)
+
+// accessMark opens each line of the server's log that says what a session did
+// to another group's work, or was refused. JSON follows (accessLine).
+const accessMark = "session-access"
+
+// accessNamed and accessFound bound a line's work, and so a request's: the
+// items it names one by one, and those of a broad read that it counts.
+const (
+	accessNamed = 50
+	accessFound = 500
+)
+
+// How the work a session names or reads stands to its own.
+const (
+	relationSame       = "same"       // its plan, or its initiative itself; for an initiative's main session also its plans
+	relationPlan       = "plan"       // another plan of its initiative
+	relationInitiative = "initiative" // another initiative, or a plan of one
+	relationUngrouped  = "ungrouped"  // another plan, which is in no initiative
+	relationRepository = "repository" // another repository's: always refused, or named only
+)
+
+// The outcomes of a request. A committed one is logged after its commit, and
+// a replay of its receipt changes nothing.
+const (
+	accessDone      = "read"
+	accessCommitted = "committed"
+	accessReplayed  = "replayed"
+	accessRefused   = "refused"
+	accessFailed    = "failed"
+)
+
+// accessLine is one line. It holds what the records say of the session and of
+// the items, and never a text, name, key or address that a request carries.
+type accessLine struct {
+	At         time.Time `json:"at"`
+	Attempt    string    `json:"attempt"`
+	Role       string    `json:"role"`
+	Item       string    `json:"item"`
+	Plan       string    `json:"plan,omitempty"`
+	Initiative string    `json:"initiative,omitempty"`
+	Repo       string    `json:"repo"`
+	Op         string    `json:"op"`
+	Access     access    `json:"access,omitempty"`
+	Result     string    `json:"result"`
+	Status     int       `json:"status,omitempty"`
+	// Request is the same for a write and each replay of it.
+	Request string         `json:"request,omitempty"`
+	Targets []accessTarget `json:"targets,omitempty"`
+	// Found counts the items a read answered with, by relation, but the
+	// targets. Whole is a read that sums up the repository's.
+	Found map[string]int `json:"found,omitempty"`
+	Whole bool           `json:"whole,omitempty"`
+	// More counts the items past the bounds, whose relation is unknown.
+	More int `json:"more,omitempty"`
+}
+
+// accessTarget is an item as it stood before the request, or, As "now", after.
+type accessTarget struct {
+	As         string `json:"as"`
+	ID         string `json:"id"`
+	Plan       string `json:"plan,omitempty"`
+	Initiative string `json:"initiative,omitempty"`
+	Relation   string `json:"relation"`
+}
+
+// trail gathers the line of one session's request. A nil one does nothing: it
+// is anyone else's, or no one reads the log.
+type trail struct {
+	s        Service
+	a        Actor
+	line     accessLine
+	write    bool
+	replayed bool
+}
+
+func (s Service) trailOf(a Actor, r Request) *trail {
+	if a.Role != "worker" || s.Logf == nil {
+		return nil
+	}
+	t := &trail{s: s, a: a, write: !slices.Contains(readOps, r.Op) && r.Op != OpObservationRead}
+	t.line = accessLine{Attempt: a.Attempt, Op: "unknown", Access: accessByOp[r.Op]}
+	if t.line.Access != "" {
+		t.line.Op = r.Op // any other is a text of the request's
+	}
+	if t.write && r.Key != "" {
+		t.line.Request = receiptID(a, r)[:12]
+	}
+	return t
+}
+
+// itself reads whose request it is: a kept planning conversation's is its
+// plan's, though its attempt is the initiative's.
+func (t *trail) itself(tx *Tx) {
+	at := tx.attempt(t.a.Attempt)
+	owner := tx.item(at.Item)
+	t.line.Item, t.line.Repo = owner.ID, owner.Repo
+	group := tx.placed([]Item{owner})[owner.ID]
+	t.line.Role, t.line.Plan, t.line.Initiative = "executor", group.plan, group.initiative
+	switch {
+	case at.Planning != "":
+		t.line.Role, t.line.Item, t.line.Plan = "planning", at.Planning, at.Planning
+	case owner.Kind == KindInitiative:
+		t.line.Role = KindInitiative
+	case owner.Kind == "plan":
+		t.line.Role = "planner"
+	}
+}
+
+// namedItem is one item a request names, and as what.
+type namedItem struct{ as, id string }
+
+// itemsNamed are the items r names, once its names are resolved.
+func itemsNamed(tx *Tx, r Request) []namedItem {
+	var out []namedItem
+	seen := map[namedItem]bool{}
+	add := func(as string, ids ...string) {
+		for _, id := range ids {
+			if n := (namedItem{as, id}); id != "" && !seen[n] {
+				seen[n] = true
+				out = append(out, n)
+			}
+		}
+	}
+	if !slices.Contains(foreignIDs, r.Op) {
+		add("item", r.ID)
+	}
+	add("item", r.IDs...)
+	if r.ReplyTo != 0 {
+		add("reply", tx.update(r.ReplyTo).Item)
+	}
+	add("to", r.Item.Plan, r.Item.Repo)
+	if r.Item.Initiative != nil {
+		add("to", r.Item.Initiative.ID)
+	}
+	if r.Filter != nil {
+		add("filter", r.Filter.Plan, r.Filter.Task, r.Filter.Repo)
+	}
+	add("depends", r.Item.Depends...)
+	add("after", r.Item.After...)
+	add("waiter", r.Waiters...)
+	return out
+}
+
+// names records whose request it is and what it names, before it changes
+// anything: a transfer's source is where the item is now.
+func (t *trail) names(tx *Tx, r Request) {
+	if t == nil {
+		return
+	}
+	t.itself(tx)
+	named := itemsNamed(tx, r)
+	t.line.More = max(0, len(named)-accessNamed)
+	named = named[:len(named)-t.line.More]
+	ids := make([]string, len(named))
+	for i, n := range named {
+		ids[i] = n.id
+	}
+	items := tx.ItemsByID(ids)
+	groups := tx.placed(values(items))
+	for _, n := range named {
+		// An ID no item has is a text, and the repository itself no one's group.
+		if item, ok := items[n.id]; ok && (item.Kind != "repo" || item.ID != t.line.Repo) {
+			t.target(n.as, item, groups[item.ID])
+		}
+	}
+}
+
+func (t *trail) target(as string, item Item, g group) {
+	t.line.Targets = append(t.line.Targets, accessTarget{As: as, ID: item.ID, Plan: g.plan, Initiative: g.initiative, Relation: t.relation(g)})
+}
+
+func (t *trail) replays() {
+	if t != nil {
+		t.replayed = true
+	}
+}
+
+// did records what the request that r is came to, in its transaction: where a
+// write put its item, and what a read answered with.
+func (t *trail) did(tx *Tx, r Request, out Response) {
+	switch {
+	case t == nil:
+	case t.write && out.Item != nil:
+		item := tx.item(out.Item.ID)
+		g := tx.placed([]Item{item})[item.ID]
+		if item.ID != "" && !slices.ContainsFunc(t.line.Targets, func(was accessTarget) bool {
+			return was.As == "item" && was.ID == item.ID && was.Plan == g.plan && was.Initiative == g.initiative
+		}) {
+			t.target("now", item, g)
+		}
+	case !t.write:
+		t.found(tx, out)
+		t.line.Whole = r.Op == "timeline-floor" || r.Op == "review-metrics" && (r.Filter == nil || r.Filter.Plan == "" && r.Filter.Task == "")
+	}
+}
+
+// found counts what a read answered with, in a fixed number of queries.
+func (t *trail) found(tx *Tx, out Response) {
+	seen, items := map[string]bool{}, map[string]Item{}
+	for _, target := range t.line.Targets {
+		seen[target.ID] = true
+	}
+	var ids []string
+	add := func(id string) bool {
+		if id == "" || seen[id] {
+			return false
+		}
+		seen[id] = true
+		if len(items)+len(ids) == accessFound {
+			t.line.More++
+			return false
+		}
+		return true
+	}
+	for _, item := range out.Items {
+		if item.Kind != "repo" && add(item.ID) {
+			items[item.ID] = item
+		}
+	}
+	for _, id := range answeredWith(out) {
+		if add(id) {
+			ids = append(ids, id)
+		}
+	}
+	for id, item := range tx.ItemsByID(ids) {
+		if item.Kind != "repo" {
+			items[id] = item
+		}
+	}
+	for _, g := range tx.placed(values(items)) {
+		if t.line.Found == nil {
+			t.line.Found = map[string]int{}
+		}
+		t.line.Found[t.relation(g)]++
+	}
+}
+
+// answeredWith are the items whose records out holds.
+func answeredWith(out Response) []string {
+	var ids []string
+	for _, at := range out.Attempts {
+		ids = append(ids, at.Item)
+	}
+	for _, u := range out.Updates {
+		ids = append(ids, u.Item)
+	}
+	for _, e := range out.Queue {
+		ids = append(ids, e.Task)
+	}
+	if out.Export != nil {
+		for _, r := range out.Export.Reviews {
+			ids = append(ids, r.Task)
+		}
+		for _, e := range out.Export.Events {
+			ids = append(ids, e.Task)
+		}
+	}
+	return ids
+}
+
+// group is where an item belongs.
+type group struct{ repo, plan, initiative string }
+
+// placed are the groups of items by ID, in at most two queries. A deleted
+// initiative groups nothing (linkOf).
+func (t *Tx) placed(items []Item) map[string]group {
+	out, plans := map[string]group{}, map[string]Item{}
+	var ids []string
+	for _, item := range items {
+		switch item.Kind {
+		case "plan":
+			plans[item.ID] = item
+		case "task":
+			ids = append(ids, item.Plan)
+		}
+	}
+	for id, plan := range t.ItemsByID(ids) {
+		plans[id] = plan
+	}
+	ids = nil
+	for _, plan := range plans {
+		if plan.Initiative != nil {
+			ids = append(ids, plan.Initiative.ID)
+		}
+	}
+	initiatives := t.ItemsByID(ids)
+	for _, item := range items {
+		g := group{repo: item.Repo}
+		switch item.Kind {
+		case "repo":
+			g.repo = item.ID
+		case KindInitiative:
+			g.initiative = item.ID
+		case "plan":
+			g.plan = item.ID
+		case "task":
+			g.plan = item.Plan
+		}
+		if link := plans[g.plan].Initiative; link != nil {
+			if in, ok := initiatives[link.ID]; ok && in.Deleted == nil {
+				g.initiative = in.ID
+			}
+		}
+		out[item.ID] = g
+	}
+	return out
+}
+
+func (t *trail) relation(g group) string {
+	switch {
+	case g.repo != t.line.Repo:
+		return relationRepository
+	case g.plan != "" && g.plan == t.line.Plan:
+		return relationSame
+	case g.initiative == "":
+		return relationUngrouped
+	case g.initiative != t.line.Initiative:
+		return relationInitiative
+	case g.plan == "" || t.line.Plan == "":
+		return relationSame
+	}
+	return relationPlan
+}
+
+// crosses reports whether the line is worth its place: it is about another
+// group's work, or a refusal of access.
+func (l accessLine) crosses() bool {
+	if l.Status == 403 || l.Whole || l.More > 0 {
+		return true
+	}
+	for relation := range l.Found {
+		if relation != relationSame {
+			return true
+		}
+	}
+	return slices.ContainsFunc(l.Targets, func(t accessTarget) bool { return t.Relation != relationSame })
+}
+
+// log writes the line, now that err is what the request came to: a write that
+// succeeded is committed.
+func (t *trail) log(err error) {
+	if t == nil {
+		return
+	}
+	t.line.Result = accessDone
+	var p *Problem
+	switch {
+	case errors.As(err, &p):
+		t.line.Result, t.line.Status = accessRefused, p.Status
+	case err != nil:
+		t.line.Result = accessFailed
+	case t.replayed:
+		t.line.Result = accessReplayed
+	case t.write:
+		t.line.Result = accessCommitted
+	}
+	if err != nil {
+		// What was undone, or never answered, says nothing of where work is.
+		t.line.Targets = slices.DeleteFunc(t.line.Targets, func(t accessTarget) bool { return t.As == "now" })
+		t.line.Found, t.line.Whole = nil, false
+	}
+	if !t.line.crosses() {
+		return
+	}
+	if t.line.Item == "" { // refused outside a transaction
+		_ = t.s.Store.Read(context.Background(), func(tx *Tx) error { t.itself(tx); return nil })
+	}
+	t.line.At = t.s.now()
+	if b, err := json.Marshal(t.line); err == nil {
+		t.s.Logf("%s %s", accessMark, b)
+	}
+}
+
+func values(items map[string]Item) []Item {
+	out := make([]Item, 0, len(items))
+	for _, item := range items {
+		out = append(out, item)
+	}
+	return out
+}

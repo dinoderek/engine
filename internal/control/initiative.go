@@ -67,16 +67,15 @@ type InitiativeFinding struct {
 	Closed     time.Time `json:"closed,omitzero"`
 }
 
-// initiativeOps are the operations that may name an initiative, and
-// sessionInitiativeOps those a session of one of its plans may. Every other
-// operation refuses one (initiativeField).
+// initiativeOps are the operations that may name an initiative. Of those that
+// are no shared read, sessionInitiativeOps are what a session of one of its
+// plans may do. Every other operation refuses one (initiativeField).
 var (
 	initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
 		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
 		OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpRoundReady,
 		OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen}
-	sessionInitiativeOps = []string{"get", "updates", "say", OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFinding, OpFilePut, OpFileGet, OpFileList, OpFileRemove,
-		OpMeasureAdd, OpMeasureList, OpMeasureTarget}
+	sessionInitiativeOps = []string{"say", OpFinding, OpFilePut, OpFileRemove, OpMeasureAdd, OpMeasureTarget}
 )
 
 // initiativeRef matches an initiative's ID, whether or not there is one.
@@ -109,17 +108,18 @@ func namedItems(tx *Tx, a Actor, r Request) []string {
 
 // initiativeField refuses an operation that names an initiative unless it is
 // one of initiativeOps, so that nothing meant for a plan or a task reaches
-// one, anything on an initiative by a plan's session but what the plan's link
-// allows, and anything by an initiative's own but its rights (ownSession). One a session may not read is refused as one there is not
-// (resolveWork), also where the ID should be a repository's.
+// one, any change of an initiative by a plan's session but what the plan's
+// link allows, and any by an initiative's own but its rights (ownSession). One
+// a session may not read is refused as one there is not (resolveWork), also
+// where the ID should be a repository's.
 func initiativeField(tx *Tx, a Actor, r Request) error {
 	if err := recordFields(r); err != nil {
 		return err
 	}
-	if own := initiativeSession(tx, a); own.ID != "" {
+	worker, reads := a.Role == "worker", sharedRead(r.Op)
+	if own := initiativeSession(tx, a); own.ID != "" && !reads {
 		return ownSession(tx, a, own, r)
 	}
-	worker := a.Role == "worker"
 	if worker && (r.Op == "reply" || r.Op == "resolve") && initiativeID(tx, tx.update(r.ReplyTo).Item) {
 		return problem(403, "cannot reply for another execution")
 	}
@@ -130,7 +130,7 @@ func initiativeField(tx *Tx, a Actor, r Request) error {
 		if !initiativeID(tx, id) {
 			continue
 		}
-		if worker && !slices.Contains(sessionInitiativeOps, r.Op) {
+		if worker && !reads && (!slices.Contains(sessionInitiativeOps, r.Op) || id != initiativeOf(tx, executionOwner(tx, a))) {
 			return problem(403, "%s is outside this execution's scope", id)
 		}
 		if !slices.Contains(initiativeOps, r.Op) {
@@ -160,8 +160,8 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	switch r.Op {
 	case OpInitiative:
-		out := s.showInitiative(tx, item, r.RecordAfter)
-		if a.Role == "worker" && initiativeSession(tx, a).ID == "" {
+		out := s.showInitiative(tx, item, r.RecordAfter, reachOf(tx, a))
+		if a.Role == "worker" && initiativeSession(tx, a).ID != item.ID {
 			// It may name a conversation and a directory of the operator's, and
 			// where that conversation is open.
 			out.Initiative.Kept, out.Initiative.Round, out.Initiative.Planning = nil, nil, nil

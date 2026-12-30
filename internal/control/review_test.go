@@ -165,8 +165,7 @@ func TestASubmitIsTheTasksOwnExecutionsAndComplete(t *testing.T) {
 	if got := call(t, s, a, ok).Review; got.Attempt != a.Attempt {
 		t.Fatalf("attempt %q, want %q", got.Attempt, a.Attempt)
 	}
-	// Reads are scoped like the task's own.
-	reject(t, s, b, Request{Op: "reviews", ID: task.ID}, 403)
+	call(t, s, b, Request{Op: "reviews", ID: task.ID}) // a read is any session's
 	reject(t, s, op, Request{Op: "reviews", ID: task.Plan}, 404)
 	reject(t, s, op, Request{Op: "reviews", ID: "t999"}, 404)
 }

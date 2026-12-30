@@ -40,7 +40,7 @@ func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
 	}
 	denied := []Request{
 		{Op: "edit", Set: []string{"title"}, Item: Item{Title: "Mine"}}, {Op: "edit", Version: 1, Set: []string{"body"}, Item: Item{Body: "Mine"}},
-		{Op: OpFindingClose, After: found.Findings[0].ID}, {Op: "ask", Body: "May I?"}, {Op: "delete"}, {Op: "attempts"}, {Op: KindStep, Body: "Working"},
+		{Op: OpFindingClose, After: found.Findings[0].ID}, {Op: "ask", Body: "May I?"}, {Op: "delete"}, {Op: KindStep, Body: "Working"},
 	}
 	for _, r := range denied {
 		r.ID = in.ID
@@ -53,39 +53,43 @@ func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
 		} else {
 			r.ID = in.ID
 		}
+		if sharedRead(r.Op) {
+			call(t, s, outsider, r)
+			continue
+		}
 		reject(t, s, outsider, r, 403)
 	}
 	reject(t, s, executor, Request{Op: "reply", ReplyTo: said.ID, Body: "Yes"}, 403)
-	if got := call(t, s, outsider, Request{Op: "list", State: KindInitiative}).Items; len(got) != 0 {
+	if got := call(t, s, outsider, Request{Op: "list", State: KindInitiative}).Items; !slices.Equal(idsOf(got), []string{in.ID}) {
 		t.Errorf("a session of another plan lists %v", idsOf(got))
 	}
-	for _, u := range call(t, s, outsider, Request{Op: "updates"}).Updates {
-		if u.Item == in.ID {
-			t.Errorf("a session of another plan reads the initiative's thread: %+v", u)
-		}
+	for _, a := range []Actor{executor, outsider} {
+		reject(t, s, a, Request{Op: "attempts", ID: in.ID}, 400)
 	}
 
-	// A session neither links plans nor makes ideas, and the read ends with the link.
+	// A session neither links plans nor makes ideas, and what it may record ends with the link.
 	reject(t, s, planner, linking(drafting.ID, InitiativeLink{Order: 1}, fieldOrder), 403)
 	reject(t, s, outsider, linking(stranger.ID, InitiativeLink{ID: in.ID}, fieldInitiative), 403)
 	reject(t, s, planner, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "T", Initiative: &InitiativeLink{ID: in.ID, Idea: true}}}, 400)
 	link(t, s, plan.ID, InitiativeLink{}, fieldInitiative)
-	reject(t, s, executor, Request{Op: OpInitiative, ID: in.ID}, 403)
+	call(t, s, executor, Request{Op: OpInitiative, ID: in.ID})
+	reject(t, s, executor, Request{Op: OpFinding, ID: in.ID, Body: "Late"}, 403)
 	call(t, s, op, Request{Op: "delete", ID: in.ID})
-	reject(t, s, planner, Request{Op: OpInitiative, ID: in.ID}, 403)
+	reject(t, s, planner, Request{Op: OpFinding, ID: in.ID, Body: "Late"}, 403)
 }
 
-// A session of another plan does not learn that there is an initiative: one
-// that is not there answers the same.
-func TestASessionOfAnotherPlanCannotTellThatThereIsAnInitiative(t *testing.T) {
+// A session of another repository does not learn that there is an initiative:
+// one that is not there answers the same.
+func TestASessionOfAnotherRepositoryCannotTellThatThereIsAnInitiative(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, drafting := repoPlan(t, s)
 	in := newInitiative(t, s, repo.ID)
 	said := call(t, s, op, Request{Op: "say", ID: in.ID, Body: "Mind the cost"}).Updates[0]
 	wordless := *call(t, s, op, Request{Op: "create", Item: Item{Kind: KindInitiative, Repo: repo.ID, Title: "No word"}}).Item
-	stranger := approvedPlan(t, s, repo.ID, "Another plan")
-	outsider, _ := dispatch(t, s, newTask(t, s, repo.ID, stranger.ID))
+	other, _ := repoPlan2(t, s)
+	stranger := approvedPlan(t, s, other, "Another plan")
+	outsider, _ := dispatch(t, s, newTask(t, s, other, stranger.ID))
 	refusal := func(r Request) string {
 		t.Helper()
 		r.Key = Secret()

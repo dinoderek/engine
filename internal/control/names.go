@@ -199,7 +199,8 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 
 // Enrich only the outgoing response, after writing the receipt. Slim update
 // snapshots omit the repository and word, even on older records.
-func nameResponse(tx *Tx, out *Response) {
+// What another repository holds has no name to a session, only its ID.
+func nameResponse(tx *Tx, out *Response, reads reach) {
 	repos := map[string]Item{}
 	links := map[string]linkNames{}
 	name := func(i *Item) {
@@ -222,7 +223,11 @@ func nameResponse(tx *Tx, out *Response) {
 		}
 
 		for _, id := range i.After {
-			i.AfterNames = append(i.AfterNames, summaryName(tx, id))
+			name := id
+			if reads.item(tx.item(id)) {
+				name = summaryName(tx, id)
+			}
+			i.AfterNames = append(i.AfterNames, name)
 		}
 	}
 	name(out.Item)
@@ -235,7 +240,7 @@ func nameResponse(tx *Tx, out *Response) {
 
 // NameUpdates gives each update's snapshot the display names its item has
 // now, as a response's updates have them.
-func (t *Tx) NameUpdates(updates []Update) { nameResponse(t, &Response{Updates: updates}) }
+func (t *Tx) NameUpdates(updates []Update) { nameResponse(t, &Response{Updates: updates}, everything) }
 
 func nameUpdates(tx *Tx, updates []Update, name func(*Item)) {
 	var ids []string

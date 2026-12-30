@@ -51,11 +51,11 @@ func taskReviews(tx *Tx, a Actor, f ReviewFilter, after int) []Item {
 		ids = slices.DeleteFunc(ids, func(id string) bool { return id != f.Task })
 	}
 	ids = slices.DeleteFunc(ids, func(id string) bool { return Number(id) <= after })
-	items := tx.ItemsByID(ids)
+	items, reads := tx.ItemsByID(ids), reachOf(tx, a)
 	var out []Item
 	for _, id := range ids {
 		it, ok := items[id]
-		if ok && (f.Repo == "" || it.Repo == f.Repo) && (f.Plan == "" || it.Plan == f.Plan) && readable(tx, a, id) {
+		if ok && (f.Repo == "" || it.Repo == f.Repo) && (f.Plan == "" || it.Plan == f.Plan) && reads.item(it) {
 			out = append(out, it)
 		}
 	}
