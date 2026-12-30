@@ -137,6 +137,46 @@ func TestAHelperIsOnlyTheOperatorsToRunAndNeedsAStandingProblem(t *testing.T) {
 	reject(t, s, op, Request{Op: OpAssistStart, Assist: &AssistRequest{Intervention: t3Stuck}}, 409)
 }
 
+// An incident that takes over from another between two looks is a problem anew,
+// and one that joins it is not.
+func TestAnotherIncidentIsAnotherProblem(t *testing.T) {
+	t.Parallel()
+	s, _ := assistWorld(t)
+	first := startAssist(t, s, t3Stuck, "")
+	joins := func(id string) func(tx *Tx) {
+		return func(tx *Tx) {
+			tx.PutIncident(Incident{ID: id, IncidentKey: IncidentKey{Class: "session", Cause: "idle-" + id, Target: "t3"}, Escalated: stuckAt, Escalation: "again"})
+		}
+	}
+	ends := func(tx *Tx, id string) {
+		for _, inc := range tx.OpenIncidents() {
+			if inc.ID == id {
+				inc.Closed = stuckAt
+				tx.PutIncident(inc)
+			}
+		}
+	}
+	mutate(t, s, joins("i2"))
+	ok(t, s.SawInterventions())
+	mutate(t, s, func(tx *Tx) { ends(tx, "i1") })
+	ok(t, s.SawInterventions())
+	if same := startAssist(t, s, t3Stuck, first.Generation); same.ID != first.ID || !same.Resolved.IsZero() {
+		t.Errorf("while one of its incidents stands: %+v", same)
+	}
+	mutate(t, s, func(tx *Tx) {
+		ends(tx, "i2")
+		joins("i3")(tx)
+	})
+	reject(t, s, op, Request{Op: OpAssistStart, Assist: &AssistRequest{Intervention: t3Stuck, Generation: first.Generation}}, 409)
+	ok(t, s.SawInterventions())
+	if got := assistOf(t, s, first.ID); got.State != AssistClosed {
+		t.Errorf("the helper that waited for the first: %+v", got)
+	}
+	if next := startAssist(t, s, t3Stuck, ""); next.Generation == first.Generation {
+		t.Errorf("the next has the generation of the first: %+v", next)
+	}
+}
+
 // A problem that ends and comes back is another one: the request shown for the
 // first starts nothing, and its helper is not the second's.
 func TestAProblemThatComesBackIsAnother(t *testing.T) {

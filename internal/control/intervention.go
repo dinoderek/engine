@@ -32,15 +32,26 @@ type Intervention struct {
 	Text   string   `json:"text"`
 	Next   string   `json:"next,omitempty"`
 	Tried  string   `json:"tried,omitempty"`
+	// about are the incidents it consists of, or none when it is, or is also,
+	// something else.
+	about []string
 }
 
 // incidentAlert opens the ID of a host incident's intervention.
 const incidentAlert = "incident/"
 
-// standingRow is the record of an intervention that stands: its generation.
+// standingRow is the record of an intervention that stands: its generation, and
+// the incidents it was about when it was last looked at.
 type standingRow struct {
-	ID         string `json:"id"`
-	Generation string `json:"generation"`
+	ID         string   `json:"id"`
+	Generation string   `json:"generation"`
+	About      []string `json:"about,omitempty"`
+}
+
+// same reports whether iv is the problem that r records: not when it is about
+// other incidents only, as those ended and came anew between two looks.
+func (r standingRow) same(iv Intervention) bool {
+	return len(r.About) == 0 || len(iv.about) == 0 || slices.ContainsFunc(iv.about, func(id string) bool { return slices.Contains(r.About, id) })
 }
 
 // Interventions are those that stand as of now, the ones recorded with their
@@ -62,9 +73,11 @@ func (t *Tx) Interventions(now time.Time) []Intervention {
 				Text: sentence("Recovery gave up on host " + inc.Host + " (" + inc.Cause + "): " + Summary(inc.Escalation)), Next: "engine recovery status", Tried: inc.tried()})
 		}
 	}
-	spells := t.spells()
-	for i := range out {
-		out[i].Generation = spells[out[i].ID]
+	rows := t.standing()
+	for i, iv := range out {
+		if row := rows[iv.ID]; row.same(iv) {
+			out[i].Generation = row.Generation
+		}
 	}
 	return out
 }
@@ -79,6 +92,15 @@ func (t *Tx) intervention(id string, entries, held []Stuck) Intervention {
 	for _, o := range slices.Concat(entries[1:], held) {
 		if name := cmp.Or(o.Name, o.Item); name != out.Name && !slices.Contains(out.Others, name) {
 			out.Others = append(out.Others, name)
+		}
+	}
+	for _, e := range entries {
+		for _, c := range e.causes {
+			if c.incident == "" {
+				out.about = nil
+				return out
+			}
+			out.about = append(out.about, c.incident)
 		}
 	}
 	return out
@@ -113,10 +135,10 @@ func (t *Tx) repoOf(inc Incident) string {
 	return ""
 }
 
-func (t *Tx) spells() map[string]string {
-	out := map[string]string{}
-	for _, s := range fetchAll[standingRow](t, "SELECT data FROM interventions ORDER BY id") {
-		out[s.ID] = s.Generation
+func (t *Tx) standing() map[string]standingRow {
+	out := map[string]standingRow{}
+	for _, r := range fetchAll[standingRow](t, "SELECT data FROM interventions ORDER BY id") {
+		out[r.ID] = r
 	}
 	return out
 }
@@ -124,12 +146,16 @@ func (t *Tx) spells() map[string]string {
 // followInterventions records which interventions stand as of now, giving each
 // new one a generation, and settles the helpers of those that do not any more.
 func (s Service) followInterventions(tx *Tx) []Intervention {
-	out, gone := tx.Interventions(s.now()), tx.spells()
+	out, gone := tx.Interventions(s.now()), tx.standing()
 	for i, iv := range out {
+		row := gone[iv.ID]
 		delete(gone, iv.ID)
 		if iv.Generation == "" {
 			out[i].Generation = tx.NextID("g")
-			tx.exec("INSERT INTO interventions(id,data) VALUES(?,?)", iv.ID, tx.encode(standingRow{ID: iv.ID, Generation: out[i].Generation}))
+		}
+		if iv.Generation == "" || !slices.Equal(iv.about, row.About) {
+			tx.exec("INSERT INTO interventions(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+				iv.ID, tx.encode(standingRow{ID: iv.ID, Generation: out[i].Generation, About: iv.about}))
 		}
 	}
 	for id := range gone {
@@ -148,8 +174,10 @@ func (s Service) followInterventions(tx *Tx) []Intervention {
 func (s Service) SawInterventions() error {
 	changed := false
 	if err := s.Store.Read(context.Background(), func(tx *Tx) error {
-		out, was := tx.Interventions(s.now()), tx.spells()
-		changed = len(out) != len(was) || slices.ContainsFunc(out, func(iv Intervention) bool { return iv.Generation == "" })
+		out, was := tx.Interventions(s.now()), tx.standing()
+		changed = len(out) != len(was) || slices.ContainsFunc(out, func(iv Intervention) bool {
+			return iv.Generation == "" || !slices.Equal(iv.about, was[iv.ID].About)
+		})
 		return tx.Err()
 	}); err != nil || !changed {
 		return err

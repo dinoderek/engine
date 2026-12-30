@@ -93,8 +93,10 @@ type stuckCause struct {
 	// are one, told by the last of them.
 	ways  []string
 	start int
-	// wait is the incident of recovery that gave up on a session's wait.
-	wait string
+	// incident is recovery's that the cause is, if any, and wait the one that
+	// gave up on a session's wait.
+	incident string
+	wait     string
 	// repaired is Cause.Repaired. For recovery that gave up, over is set once
 	// what it gave up on no longer stands, and retold where that tells its text.
 	repaired, over, retold bool

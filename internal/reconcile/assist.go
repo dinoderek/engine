@@ -18,6 +18,8 @@ const (
 	AssistWait = "wait"
 	// AssistAsk asks the host again for the window it never confirmed.
 	AssistAsk = "ask"
+	// AssistGiveUp leaves the host, which did not open it, for another.
+	AssistGiveUp = "give-up"
 	// AssistSee records what its live window shows.
 	AssistSee = "see"
 	// AssistKeep is AssistSee, and says that it is kept for the work it holds.
@@ -48,8 +50,12 @@ func DecideAssist(h control.Assist, report hostops.SessionReport, unread string,
 		return AssistStep{Do: AssistSee}
 	case ending:
 		return AssistStep{AssistEnd, "the problem ended or changed before it opened"}
-	case h.Pending && !alive:
+	case h.Pending && !alive && now.Sub(h.Placed) < control.AssistTry:
 		return AssistStep{Do: AssistAsk}
+	case h.Pending && !alive && now.Sub(h.Asked) < control.AssistSettle:
+		return AssistStep{AssistWait, cmp.Or(h.Waiting, "its host did not open it, and may still")}
+	case h.Pending && !alive:
+		return AssistStep{Do: AssistGiveUp}
 	case !known:
 		return AssistStep{AssistEnd, "its host does not know it any more"}
 	case !alive:

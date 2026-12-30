@@ -14,12 +14,13 @@ func TestDecideAssist(t *testing.T) {
 	now := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	hour, old := now.Add(-time.Hour), now.Add(-control.AssistIdleLimit)
 	open := control.Assist{ID: "h1", Host: "devbox", Asked: hour, Opened: hour}
-	pending := control.Assist{ID: "h1", Host: "devbox", Asked: now, Pending: true}
+	pending := control.Assist{ID: "h1", Host: "devbox", Placed: now, Asked: now, Pending: true}
 	alive := hostops.SessionReport{Known: true, Attempt: "assist-h1", Alive: true}
 	dead := hostops.SessionReport{Known: true, Attempt: "assist-h1"}
 	other := hostops.SessionReport{Known: true, Attempt: "a7", Alive: true}
 	with := func(h control.Assist, change func(*control.Assist)) control.Assist { change(&h); return h }
 	idle := func(h *control.Assist) { h.Idle = old }
+	tried := func(h *control.Assist) { h.Placed = now.Add(-control.AssistTry) }
 	resolved := func(h *control.Assist) { h.Resolved = now }
 	closing := func(h *control.Assist) { h.Closing = now }
 	dirty, broken, back := alive, alive, alive
@@ -38,6 +39,10 @@ func TestDecideAssist(t *testing.T) {
 		"unread while it closes":              {h: with(open, closing), unread: "no answer", want: AssistStep{AssistWait, "no answer"}},
 		"never confirmed":                     {h: pending, want: AssistStep{Do: AssistAsk}},
 		"never confirmed, half opened":        {h: pending, report: dead, want: AssistStep{Do: AssistAsk}},
+		"asked for long, may still open":      {h: with(pending, tried), want: AssistStep{AssistWait, "may still"}},
+		"asked for long, for a reason":        {h: with(pending, func(h *control.Assist) { tried(h); h.Waiting = "no space" }), want: AssistStep{AssistWait, "no space"}},
+		"asked for long, cannot open":         {h: with(pending, func(h *control.Assist) { h.Placed, h.Asked = hour, hour }), want: AssistStep{Do: AssistGiveUp}},
+		"asked for long, open after all":      {h: with(pending, func(h *control.Assist) { h.Placed, h.Asked = hour, hour }), report: alive, want: AssistStep{Do: AssistSee}},
 		"never confirmed, open after all":     {h: pending, report: alive, want: AssistStep{Do: AssistSee}},
 		"open as its problem ended":           {h: with(pending, resolved), report: alive, want: AssistStep{Do: AssistSee}},
 		"its problem ended, may still open":   {h: with(pending, resolved), want: AssistStep{AssistWait, "may still be opening"}},

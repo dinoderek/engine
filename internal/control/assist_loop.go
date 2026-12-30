@@ -12,6 +12,10 @@ import (
 // gave no answer, that window may still open: longer than any host call lasts.
 const AssistSettle = 10 * time.Minute
 
+// AssistTry is how long a host that does not open a helper is asked again. It
+// is given up for another once AssistSettle has passed after that.
+const AssistTry = 5 * time.Minute
+
 // AssistPlace is where a helper is to open, and what it is told there. Seen is
 // when the fleet that Host was picked from was read.
 type AssistPlace struct {
@@ -129,17 +133,40 @@ func (s Service) AssistRefused(o AssistOpening, why string, config bool) (gone b
 			h.Asked = o.Asked
 			return
 		}
-		if gone, h.Avoid = true, h.Host; config {
-			h.skip(h.Host, why)
-		}
-		h.Host, h.Harness, h.Conversation, h.Kickoff, h.Pending, h.Asked, h.Placed = "", "", "", "", false, time.Time{}, time.Time{}
-		if !h.Closing.IsZero() {
-			h.Closed = s.now()
-		} else if !h.Resolved.IsZero() {
-			h.Closing, h.Closed, h.Why = s.now(), s.now(), assistOver
-		}
+		gone = true
+		s.giveUpHost(h, why, config)
 	})
 	return gone, err
+}
+
+// AssistUnopened gives up the host that h was asked of, was asked long enough
+// and can open it no more. A host that began to open it holds a record of it,
+// so it takes it never again; left is what the worktree there still holds, and
+// the operator is told of that.
+func (s Service) AssistUnopened(asked Assist, began bool, left string) error {
+	return s.changeAssist(asked.ID, func(tx *Tx, h *Assist) {
+		if !h.Pending || h.Request != asked.Request {
+			return
+		}
+		if left != "" {
+			s.tellAssist(tx, *h, fmt.Sprintf("The troubleshooting session %s did not open on host %s, and left work there.", h.Session(), h.Host), left)
+		}
+		s.giveUpHost(h, h.Waiting, began)
+	})
+}
+
+// giveUpHost has h open elsewhere, or later, unless it is to end: never again
+// on its host if so says forGood, else there last.
+func (s Service) giveUpHost(h *Assist, why string, forGood bool) {
+	if h.Avoid = h.Host; forGood {
+		h.skip(h.Host, why)
+	}
+	h.Host, h.Harness, h.Conversation, h.Kickoff, h.Pending, h.Asked, h.Placed = "", "", "", "", false, time.Time{}, time.Time{}
+	if !h.Closing.IsZero() {
+		h.Closed = s.now()
+	} else if !h.Resolved.IsZero() {
+		h.Closing, h.Closed, h.Why = s.now(), s.now(), assistOver
+	}
 }
 
 func (h *Assist) skip(host, why string) {

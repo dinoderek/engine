@@ -128,7 +128,7 @@ func (l *Sessions) assistFleet(cfg *hosts.Config) (reconcile.Fleet, error) {
 		mergeCapacity(tx, &f)
 		for _, at := range tx.DispatchingAttempts() {
 			i := slices.IndexFunc(f.Hosts, func(h reconcile.HostLoad) bool { return h.Name == at.Host })
-			if i >= 0 && at.Loan.From == "" && !hasLiveRun(&f.Hosts[i], at) {
+			if i >= 0 && at.Loan.From == "" && !control.RefusedDispatch(at) && !hasLiveRun(&f.Hosts[i], at) {
 				f.Hosts[i].FreeSlots--
 				f.Hosts[i].Sessions[at.Harness]++
 			}
@@ -199,6 +199,8 @@ func (l *Sessions) follow(cfg *hosts.Config, h control.Assist) bool {
 		if step.Do == reconcile.AssistKeep {
 			l.logged(l.Service.KeepAssist(h.ID, step.Why))
 		}
+	case reconcile.AssistGiveUp:
+		return l.giveUp(keeper, h, report.Known)
 	case reconcile.AssistEnd:
 		l.endAssist(keeper, h, step.Why)
 	default:
@@ -219,6 +221,22 @@ func assistSight(r hostops.SessionReport) control.AssistSight {
 		s.Active = time.Unix(r.LastActivity, 0).UTC()
 	}
 	return s
+}
+
+// giveUp leaves h's host, which did not open it, for another at once. What it
+// began to open is closed first: no window may show there any more.
+func (l *Sessions) giveUp(keeper remote.SessionKeeper, h control.Assist, began bool) bool {
+	var closed hostops.ClosedSession
+	if began {
+		var err error
+		if closed, err = keeper.CloseSession(hostops.CloseSessionRequest{Name: h.Session(), RemoveWorktree: true}); err != nil {
+			l.logged(l.Service.AssistWaits(h.ID, "cannot close it on "+h.Host+": "+err.Error()))
+			return false
+		}
+	}
+	err := l.Service.AssistUnopened(h, began, closed.WorktreeKept)
+	l.logged(err)
+	return err == nil
 }
 
 // endAssist closes h's window, and its worktree unless that holds work. The
