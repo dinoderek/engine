@@ -230,7 +230,8 @@ func TestATurnThatCannotBeGivenIsToldOnceAndHelpedFromThePhone(t *testing.T) {
 
 // By default the phone hears only what it must act on: a cause that holds
 // several tasks once, a real question with its answers, and a server that is
-// down. Each of those messages is edited once it is over, in silence.
+// down. The alert and the question are edited once they are over, and the
+// server's return is a silent message of its own.
 func TestThePhoneHearsOnlyWhatNeedsTheOperator(t *testing.T) {
 	t.Parallel()
 	r := newHandoff(t)
@@ -292,6 +293,9 @@ func TestThePhoneHearsOnlyWhatNeedsTheOperator(t *testing.T) {
 	got := r.rung()
 	if len(got) != 3 || !strings.Contains(got[2], "Engine server down") {
 		t.Errorf("rang %q, want the outage last and once", got)
+	}
+	if back := r.only("Engine server answers again"); back.rang {
+		t.Errorf("the server's return rang: %+v", back)
 	}
 	reportContains(t, r.command("/progress"), "Tidied logs")
 }

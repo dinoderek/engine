@@ -17,7 +17,6 @@ import (
 	"github.com/dinoderek/engine/internal/harness/claude"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
-	"github.com/dinoderek/engine/internal/recovery"
 	"github.com/dinoderek/engine/internal/session"
 	"github.com/dinoderek/engine/internal/telegram"
 )
@@ -350,9 +349,7 @@ func (r *handoff) wantCalm(when string) {
 		r.t.Fatal(err)
 	}
 	for _, inc := range slices.Concat(report.Active, report.Recent) {
-		if inc.Class == string(recovery.Session) {
-			r.t.Fatalf("%s: incident %+v", when, inc)
-		}
+		r.t.Fatalf("%s: incident %+v", when, inc)
 	}
 	if n := r.diagnoses(); n != 0 {
 		r.t.Fatalf("%s: %d diagnoses", when, n)
