@@ -175,7 +175,7 @@ func (q *queueRead) task(plan, t Item, order map[string]int) {
 // placement reads them: one whose session died is to start again, whatever
 // state it died in, unless its own question is open.
 func (q *queueRead) taskHolds(plan, t Item) []string {
-	var row SummaryPlan
+	row := SummaryPlan{ID: plan.ID} // whose tasks an integrated one satisfies
 	name, asked := q.ref(t, "").Name, q.facts.asked[t.ID]
 	switch {
 	case t.Dropped != nil:

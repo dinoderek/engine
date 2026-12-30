@@ -167,4 +167,32 @@ func TestTheFleetQueueReadsADeadSessionsTaskAsToStart(t *testing.T) {
 	if len(held.Causes) != 1 || !strings.Contains(held.Causes[0].Text, "waiting on demo-t23") {
 		t.Errorf("blocked %+v", held)
 	}
+	// The plan's question holds a new task only.
+	w.edit(func(tx *Tx) {
+		tx.PutItem(Item{ID: "t24", Kind: "task", Plan: "p2", Repo: "r1", State: "todo"})
+		tx.AppendUpdate(op, Request{ID: "p2", RequiresReply: true}, "ask", "Which way?", w.now)
+	})
+	got = w.read("")
+	held = find(t, got.Blocked, "t24", func(b QueueBlocked) bool { return b.ID == "t24" })
+	if len(got.Ready) != 2 || !strings.Contains(held.Causes[0].Text, "its plan waits on question") {
+		t.Errorf("under the plan's question: ready %+v, blocked %+v", got.Ready, held)
+	}
+}
+
+// A task integrated on its plan's branch holds none of that plan's tasks,
+// though it is not delivered.
+func TestTheFleetQueueTakesAnIntegratedDependencyAsMet(t *testing.T) {
+	t.Parallel()
+	w := newQueueWorld(t)
+	w.pass = StatusPass{Fleet: HostStatus{At: w.now}, Waits: []StatusWait{{ID: "t21", Version: 1, Reason: "no free slot"}}}
+	w.edit(func(tx *Tx) {
+		plan := tx.item("p2")
+		plan.Delivery, plan.Integration = DeliveryPlan, &Integration{Branch: "b", Base: sha('b'), Tip: sha('c')}
+		tx.PutItem(plan)
+		tx.PutItem(Item{ID: "t20", Kind: "task", Plan: "p2", Repo: "r1", State: "done", Integrated: &TaskIntegration{}})
+		tx.PutItem(Item{ID: "t21", Kind: "task", Plan: "p2", Repo: "r1", State: "todo", Version: 1, Depends: []string{"t20"}})
+	})
+	if got := w.read(""); len(got.Ready) != 1 || !got.Ready[0].Assessed || got.Ready[0].Why != "no free slot" || len(got.Blocked) != 0 {
+		t.Fatalf("ready %+v, blocked %+v", got.Ready, got.Blocked)
+	}
 }
