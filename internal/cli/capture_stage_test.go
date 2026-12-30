@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,9 +50,9 @@ func (w captureWorld) shown(t *testing.T, states ...string) []session.TestStage 
 }
 
 // blocked is a gate that says it began, in the file name.on, and then waits
-// for name.off.
+// for name.off, or for the end of the test, which removes both.
 func blocked(name string) string {
-	return "touch " + name + ".on; until [ -e " + name + ".off ]; do /bin/sleep 0.02; done"
+	return "touch " + name + ".on; until [ -e " + name + ".off ] || [ ! -e " + name + ".on ]; do /bin/sleep 0.02; done"
 }
 
 func (w captureWorld) begun(t *testing.T, name string) {
@@ -150,6 +151,30 @@ func TestCaptureLeavesNoLitter(t *testing.T) {
 	eventually(t, "a tidy directory", func() bool {
 		entries, err := os.ReadDir(dir)
 		return err == nil && len(entries) == 1 && entries[0].Name() == "last.json"
+	})
+}
+
+// Even with nothing to write, the watcher is there to be stopped at the end:
+// the signal must never go to a process that took over its number.
+func TestCaptureStopsOnlyItsOwnWatcher(t *testing.T) {
+	t.Parallel()
+	w := newStageWorld(t)
+	writeFile(t, filepath.Join(w.root, ".git", session.StageDir), "in the way")
+	captureScript(t, filepath.Join(w.bin, "sleep"), "#!/bin/sh\necho beat >>beats\nexec /bin/sleep 0.05\n")
+	cmd := w.command(t, "sh", w.helper, "sh", "-c", blocked("gate"))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	w.begun(t, "gate")
+	eventually(t, "several beats", func() bool { return strings.Count(w.read("beats"), "beat") >= 3 })
+	w.release(t, "gate")
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the watcher to stop", func() bool {
+		before := w.read("beats")
+		time.Sleep(200 * time.Millisecond) // four beats
+		return w.read("beats") == before
 	})
 }
 

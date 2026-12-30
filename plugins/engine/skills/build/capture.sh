@@ -23,9 +23,9 @@ fi
 # to the side: nothing here waits for it, and no failure of it shows.
 begin() {
     umask 077
-    dir=$(git rev-parse --absolute-git-dir)/engine-gates || exit 0
+    dir=$(git rev-parse --absolute-git-dir)/engine-gates || return 1
     [ -d "$dir" ] || mkdir "$dir" # not -p: a released worktree stays gone
-    cd "$dir" || exit 0
+    cd "$dir" || return 1
     find . -type f -mmin +60 -exec rm -f {} + # left by gates that were killed
     [ ! -e "$id.json" ] || return 0
     printf '{"format":1,"run":"%s","id":"%s","source":"capture","stage":"%s","started":"%s","state":"running"}\n' \
@@ -34,26 +34,26 @@ begin() {
     rm -f "$id.new"
 }
 finish() {
-    begin
+    begin || exit 0
     sed 's/"state":"running"/"state":"'"$1"'","ended":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"/' "$id.json" >"$id.end" &&
         mv "$id.end" last.json && rm -f "$id.json"
     rm -f "$id.new" # the watcher may have been stopped before its own rm
 }
+# watch lives as long as this script, so that the kill at the end can only
+# reach it, even where there was nothing to write.
 watch() {
     nap=
     trap 'kill $nap; exit 0' TERM
     begin
-    beats=0
-    while [ "$beats" -lt 2160 ]; do # six hours
+    while :; do
         sleep 10 &
         nap=$!
-        wait "$nap"
+        wait "$nap" || exit 0
         if ! kill -0 $$; then # this script was killed
             finish stopped
             exit 0
         fi
         touch -c "$id.json"
-        beats=$((beats + 1))
     done
 }
 watcher=

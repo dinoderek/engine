@@ -40,7 +40,7 @@ func newStageRig(t *testing.T) *stageRig {
 	write(t, filepath.Join(main, "scripts", "lanes.tsv"),
 		"one\trequired\t*\tsh lane.sh one\ntwo\trequired\t*\tsh lane.sh two\nbad\textra\t*\tsh lane.sh bad\n")
 	write(t, filepath.Join(main, "lane.sh"),
-		"echo \"$ENGINE_GATE_STAGE\" >$1.on\nuntil [ -e $1.off ]; do sleep 0.02; done\n[ $1 != bad ]\n")
+		"echo \"$ENGINE_GATE_STAGE\" >$1.on\nuntil [ -e $1.off ] || [ ! -e $1.on ]; do sleep 0.02; done\n[ $1 != bad ]\n")
 	run(t, main, "git", "init", "--quiet")
 	run(t, main, "git", "add", "-A")
 	run(t, main, "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "base")

@@ -65,7 +65,7 @@ func TestQueueFollowsAGateFromItsWorktree(t *testing.T) {
 	w.env = []string{"HOME=" + t.TempDir(), "PATH=" + bin + ":/usr/bin:/bin", session.RunDirVar + "=" + s.dir}
 	writeFile(t, filepath.Join(w.root, "AGENTS.md"), "Engine capture: after gate\n")
 	writeFile(t, filepath.Join(w.root, "go.mod"), "module m\n")
-	writeFile(t, filepath.Join(w.root, "wait.sh"), "touch $1.on; until [ -e $1.off ]; do sleep 0.02; done\n")
+	writeFile(t, filepath.Join(w.root, "wait.sh"), "touch $1.on; until [ -e $1.off ] || [ ! -e $1.on ]; do sleep 0.02; done\n")
 	if err := os.Mkdir(filepath.Join(w.root, "scripts"), 0o700); err != nil {
 		t.Fatal(err)
 	}
