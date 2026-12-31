@@ -38,20 +38,6 @@ func changeable(tx *Tx, own Item, id string) (Item, error) {
 	return plan, nil
 }
 
-// addsCard allows a card in an open plan of the initiative own. The operator
-// approved a begun one without it, so it grants no override, and asks no
-// question that another card asks.
-func addsCard(tx *Tx, own Item, card Item) error {
-	plan, err := changeable(tx, own, card.Plan)
-	if err != nil || !begun(plan) {
-		return err
-	}
-	if line := overridesLine(card.Body); line != "" {
-		return problem(403, "only the operator agrees an override: add the card without the section %q opens", line)
-	}
-	return wellFormed(tx, Item{Kind: "task", Plan: card.Plan}, card)
-}
-
 // wellFormed checks what of now, the title and text old gets in a begun plan,
 // differs: nobody reads it before it takes effect.
 func wellFormed(tx *Tx, old, now Item) error {
@@ -146,19 +132,19 @@ func directorText(initiative string) string {
 // own session or recovery.
 func (at Attempt) DirectedBy() string { return directorText(at.Director) }
 
-// sessionName is the display name of the initiative whose session a is, or of
-// the plan it prepares.
+// sessionName is the display name of the task, plan or initiative whose session
+// a is, or of the plan it prepares.
 func sessionName(tx *Tx, a Actor) string {
 	item := tx.item(tx.attempt(a.Attempt).sessionKey())
 	return WorkName(tx.item(item.Repo), item)
 }
 
-// tellDirected tells the operator, on the plan's thread, what the session of
-// its initiative did to a begun plan or a task of one. It tells nothing when
-// anyone else did it, or before the approval, which covers it. did's lead goes
-// on from the session's name.
+// tellDirected tells the operator, on the plan's thread, what a session did to
+// a begun plan or a task of one. It tells nothing when anyone else did it, or
+// before the approval, which covers it. did's lead goes on from the session's
+// name.
 func (s Service) tellDirected(tx *Tx, a Actor, plan Item, did Parts) {
-	if initiativeSession(tx, a).ID == "" || !begun(plan) {
+	if a.Role != "worker" || !begun(plan) {
 		return
 	}
 	tx.AppendMessage(coordinatorActor, Request{ID: plan.ID, Recipient: "operator"}, "say",
@@ -166,19 +152,21 @@ func (s Service) tellDirected(tx *Tx, a Actor, plan Item, did Parts) {
 }
 
 // tellEdited tells the operator which fields of old, a plan or a card of plan,
-// an edit by the session of its initiative changed.
+// a session's edit changed. The plan's own planner writes its cards untold, but
+// for their priority and one at work.
 func (s Service) tellEdited(tx *Tx, a Actor, plan, old, now Item) {
 	var fields []string
 	for _, f := range []struct {
 		name    string
 		changed bool
 	}{{"title", old.Title != now.Title}, {"text", old.Body != now.Body}, {"dependencies", !slices.Equal(old.Depends, now.Depends)},
-		{"needs", !slices.Equal(old.Requires, now.Requires)}, {"tier", old.Tier != now.Tier}} {
+		{"needs", !slices.Equal(old.Requires, now.Requires)}, {"tier", old.Tier != now.Tier}, {"priority", old.Priority != now.Priority}, {"delivery", old.Delivery != now.Delivery}} {
 		if f.changed {
 			fields = append(fields, f.name)
 		}
 	}
-	if len(fields) == 0 {
+	writes := now.Kind == "task" && old.Priority == now.Priority && plansItself(tx, a, plan) && !active(tx, now)
+	if len(fields) == 0 || writes {
 		return
 	}
 	what := "edited " + now.ID

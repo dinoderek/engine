@@ -140,7 +140,7 @@ func (c *changing) destination(task *Item, from Item, r Request) error {
 		return problem(409, "already in %s", from.ID)
 	}
 	task.Plan = r.Item.Plan
-	if err := validateWork(tx, c.a, *task); err != nil {
+	if err := validateWork(tx, *task); err != nil {
 		return err
 	}
 	c.s.carded(tx, c.a, task.Plan)

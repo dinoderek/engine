@@ -48,7 +48,7 @@ t=${t%%[!t0-9]*}
 case $1 in
 *"engine initiative page @IN@ --write"*)
   try engine initiative finding @IN@ "Found by $t"
-  engine plan create --repo demo --word mine --title Mine --initiative @IN@ && echo "MADE A PLAN"
+  engine initiative edit @IN@ --host elsewhere && echo "MOVED ITS SESSION"
   engine initiative close @IN@ --yes && echo "CLOSED IT"
   try engine initiative page @IN@ --write;;
 *) git rm -q docs/speed.md;;
@@ -245,15 +245,15 @@ func TestAnInitiativeIsCarriedFromItsCreationToItsClose(t *testing.T) {
 	l.tmux("send-keys", "-t", l.window(l.in), "Enter")
 	l.eventually("the approval", func() bool { return l.item(first).ApprovedVersion != 0 })
 
-	// Its task records what it finds, may do nothing more, and writes the page
+	// Its task records what it finds, decides nothing of the operator's, and writes the page
 	// over someone's text, which it records first.
 	l.builds(first, build)
 	if got := l.git("show", "main:docs/speed.md"); got != "Reads take half the time.\n" {
 		t.Errorf("the page in the repository: %q", got)
 	}
 	l.says([]string{"initiative", "show", l.in}, "Found by "+build, "docs/speed.md was there before the page was first written", "By hand: reads are slow.")
-	if began := strings.Join(l.lines("began"), "\n"); strings.Contains(began, "MADE A PLAN") || strings.Contains(began, "CLOSED IT") {
-		t.Errorf("a task did more than record a finding: %s", began)
+	if began := strings.Join(l.lines("began"), "\n"); strings.Contains(began, "MOVED ITS SESSION") || strings.Contains(began, "CLOSED IT") {
+		t.Errorf("a task did what is the operator's: %s", began)
 	}
 
 	// The plan's end leads to a next step, once its result and lesson are there.
@@ -294,7 +294,7 @@ func TestAnInitiativeIsCarriedFromItsCreationToItsClose(t *testing.T) {
 func (l *life) closes(last string) {
 	t := l.t
 	t.Helper()
-	l.refused([]string{"initiative", "close", l.in}, last+" lacks a result and a lesson", "findings still open", "has not said that every lasting rule", "--yes")
+	l.refused([]string{"initiative", "close", l.in}, last+" lacks a result and a lesson", "findings still open", "no one has said that every lasting rule", "--yes")
 	// Keep the private tmux session alive across the close. Otherwise the
 	// last window can exit between the removal probe's session lookup and
 	// its option writes. Closing the initiative must spare this window.

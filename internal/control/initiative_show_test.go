@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
+func TestASessionReadsAnInitiativeAndRecordsOnIt(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
@@ -39,8 +39,7 @@ func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
 		t.Errorf("the findings name their sessions: %+v", found.Findings)
 	}
 	denied := []Request{
-		{Op: "edit", Set: []string{"title"}, Item: Item{Title: "Mine"}}, {Op: "edit", Version: 1, Set: []string{"body"}, Item: Item{Body: "Mine"}},
-		{Op: OpFindingClose, After: found.Findings[0].ID}, {Op: "ask", Body: "May I?"}, {Op: "delete"}, {Op: KindStep, Body: "Working"},
+		{Op: "edit", Version: 1, Set: []string{"host"}, Item: Item{Host: "mac"}}, {Op: OpClose, Change: &InitiativeChange{Yes: true}}, {Op: "ask", Body: "May I?"}, {Op: "delete"}, {Op: KindStep, Body: "Working"},
 	}
 	for _, r := range denied {
 		r.ID = in.ID
@@ -53,7 +52,7 @@ func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
 		} else {
 			r.ID = in.ID
 		}
-		if sharedRead(r.Op) {
+		if sharedRead(r.Op) || r.Op == OpFinding {
 			call(t, s, outsider, r)
 			continue
 		}
@@ -67,15 +66,14 @@ func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
 		reject(t, s, a, Request{Op: "attempts", ID: in.ID}, 400)
 	}
 
-	// A session neither links plans nor makes ideas, and what it may record ends with the link.
-	reject(t, s, planner, linking(drafting.ID, InitiativeLink{Order: 1}, fieldOrder), 403)
+	// A session moves no plan into an initiative, though it may create one there, and what it may say ends with the link.
 	reject(t, s, outsider, linking(stranger.ID, InitiativeLink{ID: in.ID}, fieldInitiative), 403)
-	reject(t, s, planner, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "T", Initiative: &InitiativeLink{ID: in.ID, Idea: true}}}, 400)
+	call(t, s, planner, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "T", Initiative: &InitiativeLink{ID: in.ID, Idea: true}}})
 	link(t, s, plan.ID, InitiativeLink{}, fieldInitiative)
 	call(t, s, executor, Request{Op: OpInitiative, ID: in.ID})
-	reject(t, s, executor, Request{Op: OpFinding, ID: in.ID, Body: "Late"}, 403)
+	reject(t, s, executor, Request{Op: "say", ID: in.ID, Body: "Late"}, 403)
 	call(t, s, op, Request{Op: "delete", ID: in.ID})
-	reject(t, s, planner, Request{Op: OpFinding, ID: in.ID, Body: "Late"}, 403)
+	reject(t, s, planner, Request{Op: OpFinding, ID: in.ID, Body: "Late"}, 409)
 }
 
 // A session of another repository does not learn that there is an initiative:

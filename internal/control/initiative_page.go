@@ -59,7 +59,7 @@ type pageText struct {
 }
 
 // upkeep is what an initiative has once, beside its item: its page's path,
-// what its session says of the lasting rules, and its last close.
+// what a session says of the lasting rules, and its last close.
 type upkeep struct {
 	Path   string        `json:"path,omitempty"`
 	Rules  *LastingRules `json:"rules,omitempty"`
@@ -136,7 +136,7 @@ func readPage(tx *Tx, item Item, version int) (Response, error) {
 // editPage sets the text of item's page, which takes the version it was read
 // at, its path or both.
 func (s Service) editPage(tx *Tx, a Actor, item Item, version int, change InitiativeChange) (Response, error) {
-	if err := directs(tx, a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	if change.Path == nil && change.Text == nil || change.Yes {
@@ -175,7 +175,7 @@ func (s Service) setPageText(tx *Tx, a Actor, item Item, version int, text strin
 	case !utf8.ValidString(text) || strings.ContainsFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }):
 		return "", problem(400, "a page is text, without control characters")
 	}
-	if found := namesEngine(tx, text); len(found) > 0 {
+	if found := namesEngine(tx, reachOf(tx, a), text); len(found) > 0 {
 		return "", problem(400, "the page is for people without engine, so it holds neither the word engine, whatever it means there, nor the name or ID of a plan, a task or an initiative. It has %s", strings.Join(found, "; "))
 	}
 	if text == last.Text {
@@ -194,9 +194,9 @@ var workRef = regexp.MustCompile(`^[pt` + initiativePrefix + `][0-9]+$`)
 
 // namesEngine is what in text names engine or its work, each with its line: the
 // word engine, and the ID of a plan, a task or an initiative there is, alone or
-// at the end of its name. Letters and digits make a word, so "engineer" and an
+// at the end of its name. Of work outside reads it says nothing. Letters and digits make a word, so "engineer" and an
 // ID no work has are none.
-func namesEngine(tx *Tx, text string) []string {
+func namesEngine(tx *Tx, reads reach, text string) []string {
 	apart := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
 	var found []string
 	for i, line := range strings.Split(text, "\n") {
@@ -205,7 +205,7 @@ func namesEngine(tx *Tx, text string) []string {
 				what := ""
 				if word == "engine" {
 					what = "the word engine"
-				} else if workRef.MatchString(word) {
+				} else if workRef.MatchString(word) && reads.item(tx.item(word)) {
 					what = map[string]string{"plan": "a plan", "task": "a task", KindInitiative: "an initiative"}[tx.item(word).Kind]
 				}
 				if what == "" {

@@ -55,8 +55,8 @@ type Brief struct {
 }
 
 // InitiativeFinding is something learnt that the initiative should take in.
-// It is open until the operator or the initiative's own session closes it. Item is the plan or task whose
-// session recorded it, if one did.
+// It is open until the operator or a session closes it. Item is the plan, task
+// or initiative whose session recorded it, if one did.
 type InitiativeFinding struct {
 	ID         int       `json:"id"`
 	Initiative string    `json:"initiative"`
@@ -67,16 +67,12 @@ type InitiativeFinding struct {
 	Closed     time.Time `json:"closed,omitzero"`
 }
 
-// initiativeOps are the operations that may name an initiative. Of those that
-// are no shared read, sessionInitiativeOps are what a session of one of its
-// plans may do. Every other operation refuses one (initiativeField).
-var (
-	initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
-		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
-		OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpRoundReady,
-		OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen}
-	sessionInitiativeOps = []string{"say", OpFinding, OpFilePut, OpFileRemove, OpMeasureAdd, OpMeasureTarget}
-)
+// initiativeOps are the operations that may name an initiative. Every other
+// one refuses it (initiativeField).
+var initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
+	OpInitiative, OpBrief, OpLoad, OpOutcomes, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
+	OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpRoundReady,
+	OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen}
 
 // initiativeRef matches an initiative's ID, whether or not there is one.
 var initiativeRef = regexp.MustCompile(`^` + initiativePrefix + `[0-9]+$`)
@@ -108,16 +104,23 @@ func namedItems(tx *Tx, a Actor, r Request) []string {
 
 // initiativeField refuses an operation that names an initiative unless it is
 // one of initiativeOps, so that nothing meant for a plan or a task reaches
-// one, any change of an initiative by a plan's session but what the plan's
-// link allows, and any by an initiative's own but its rights (ownSession). One
+// one, and holds a session to what it may write: sharedWork in its repository
+// (sharedScope), and besides it an initiative's own its rights (ownSession),
+// and any other session no more of an initiative than a message to its own. One
 // a session may not read is refused as one there is not (resolveWork), also
 // where the ID should be a repository's.
 func initiativeField(tx *Tx, a Actor, r Request) error {
 	if err := recordFields(r); err != nil {
 		return err
 	}
-	worker, reads := a.Role == "worker", sharedRead(r.Op)
-	if own := initiativeSession(tx, a); own.ID != "" && !reads {
+	worker, shared := a.Role == "worker", sharedRead(r.Op)
+	if worker && slices.Contains(sharedWork, r.Op) {
+		if err := sharedScope(tx, a, r); err != nil {
+			return err
+		}
+		shared = true
+	}
+	if own := initiativeSession(tx, a); own.ID != "" && !shared {
 		return ownSession(tx, a, own, r)
 	}
 	if worker && (r.Op == "reply" || r.Op == "resolve") && initiativeID(tx, tx.update(r.ReplyTo).Item) {
@@ -130,7 +133,7 @@ func initiativeField(tx *Tx, a Actor, r Request) error {
 		if !initiativeID(tx, id) {
 			continue
 		}
-		if worker && !reads && (!slices.Contains(sessionInitiativeOps, r.Op) || id != initiativeOf(tx, executionOwner(tx, a))) {
+		if worker && !shared && (r.Op != "say" || id != initiativeOf(tx, executionOwner(tx, a))) {
 			return problem(403, "%s is outside this execution's scope", id)
 		}
 		if !slices.Contains(initiativeOps, r.Op) {
@@ -204,7 +207,7 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 
 // createInitiative stores a new, open initiative with the brief it is given.
 func (s Service) createInitiative(tx *Tx, a Actor, r Request) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	item := Item{Kind: KindInitiative, Repo: r.Item.Repo, Title: r.Item.Title, Body: r.Item.Body, Word: r.Item.Word}
@@ -235,7 +238,7 @@ func (s Service) createInitiative(tx *Tx, a Actor, r Request) (Response, error) 
 // replaces its brief, which takes the version it was read at. Every brief it
 // had stays readable.
 func (s Service) editInitiative(tx *Tx, a Actor, r Request, old Item) (Response, error) {
-	if err := directs(tx, a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	want := Item{Kind: r.Item.Kind, Title: r.Item.Title, Body: r.Item.Body, Host: r.Item.Host}
@@ -340,7 +343,7 @@ func (s Service) addFinding(tx *Tx, a Actor, item Item, text string) (Response, 
 }
 
 func (s Service) closeFinding(tx *Tx, a Actor, item Item, id int) (Response, error) {
-	if err := directs(tx, a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	f, ok := tx.InitiativeFinding(id)

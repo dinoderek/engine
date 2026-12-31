@@ -138,7 +138,7 @@ func TestDeliveryWritesAreVersionedAndReplayTheirReceipt(t *testing.T) {
 	reject(t, s, op, r, 409) // the key, reused for another command
 }
 
-func TestOnlyTheOperatorSetsDeliveryGatesOrABranch(t *testing.T) {
+func TestOnlyTheOperatorSetsTheDefaultDeliveryAndGatesAndNooneABranch(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
@@ -159,8 +159,15 @@ func TestOnlyTheOperatorSetsDeliveryGatesOrABranch(t *testing.T) {
 		{Op: "state", ID: task.ID, Version: task.Version, State: "in-review", Item: Item{Integration: branch}},
 	}
 	for _, r := range writes {
-		reject(t, s, worker, r, 403)
 		reject(t, s, coordinator, r, 403)
+		if r.ID == plan.ID {
+			continue // a session's too: refused here for the task at work
+		}
+		status := 403
+		if r.Op == "create" {
+			status = 400 // a mode is a plan's
+		}
+		reject(t, s, worker, r, status)
 	}
 	for _, r := range []Request{
 		{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "x", Delivery: DeliveryPlan, Integration: branch}},

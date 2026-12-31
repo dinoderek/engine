@@ -68,17 +68,17 @@ const integrationPrefix = "engine-delivery/"
 // without one is task delivery.
 func EffectiveDelivery(i Item) string { return cmp.Or(i.Delivery, DeliveryTask) }
 
-// deliveryFields refuses delivery fields on any request but the operator's
-// delivery, gates and plan creation: workers, the coordinator and edits never
-// set a mode or a command, and nobody sets an integration branch.
+// deliveryFields refuses delivery fields on any request but a delivery, a plan
+// creation and gates, which only the operator sets: the coordinator sets
+// neither, an edit no mode and no command, and nobody an integration branch.
 func deliveryFields(a Actor, r Request) error {
 	i := r.Item
 	recorded := i.Integration != nil || i.Integrated != nil || i.Final != nil || i.Delivered != nil || i.NoChange != nil
 	if i.Delivery == "" && i.Gates == nil && !recorded && r.Op != "delivery" && r.Op != "gates" {
 		return nil
 	}
-	if a.Role != "operator" {
-		return problem(403, "only the operator sets a delivery mode or a gate contract")
+	if manages(a) != nil || a.Role == "worker" && (recorded || i.Gates != nil || r.Op == "gates") {
+		return problem(403, "only the operator sets a gate contract, and only it or a session a delivery mode")
 	}
 	if recorded {
 		return problem(400, "the server allocates a plan's integration branch and records its base, its tip, each task's integration, the finalisation turn, the delivery and a finish without a change")
@@ -139,27 +139,38 @@ func cloneGates(g *GateContract) *GateContract {
 	return &c
 }
 
-// setDelivery is the operator's change of a repository's default delivery
-// mode, which no existing plan follows, or of a plan's mode, which keeps its
-// approval.
-func (s Service) setDelivery(tx *Tx, a Actor, r Request) (Response, error) {
+// takesDelivery is the repository or plan that r gives another delivery mode,
+// as far as its own record tells.
+func takesDelivery(tx *Tx, r Request) (Item, error) {
 	item, ok := tx.Item(r.ID)
 	if !ok || item.Kind != "repo" && item.Kind != "plan" || r.Item.Kind != "" && r.Item.Kind != item.Kind {
-		return Response{}, problem(404, "unknown repository or plan %s", r.ID)
+		return Item{}, problem(404, "unknown repository or plan %s", r.ID)
 	}
 	if r.Version != item.Version {
-		return Response{}, problem(409, "version is %d", item.Version)
+		return Item{}, problem(409, "version is %d", item.Version)
 	}
 	mode := r.Item.Delivery
 	if err := validMode(mode); err != nil {
-		return Response{}, err
+		return Item{}, err
 	}
 	if item.OneShot {
-		return Response{}, problem(409, "one-shots use task delivery")
+		return Item{}, problem(409, "one-shots use task delivery")
 	}
 	if EffectiveDelivery(item) == mode {
-		return Response{}, problem(409, "%s is already in %s delivery", item.ID, mode)
+		return Item{}, problem(409, "%s is already in %s delivery", item.ID, mode)
 	}
+	return item, nil
+}
+
+// setDelivery changes a repository's default delivery mode, which is the
+// operator's and which no existing plan follows, or a plan's mode, which keeps
+// its approval.
+func (s Service) setDelivery(tx *Tx, a Actor, r Request) (Response, error) {
+	item, err := takesDelivery(tx, r)
+	if err != nil {
+		return Response{}, err
+	}
+	was, mode := item, r.Item.Delivery
 	if item.Kind == "plan" {
 		if err := s.changePlanMode(tx, &item, r); err != nil {
 			return Response{}, err
@@ -175,6 +186,9 @@ func (s Service) setDelivery(tx *Tx, a Actor, r Request) (Response, error) {
 		text += ", approval required before dispatch"
 	}
 	u := tx.AppendUpdate(a, r, "delivery", text, s.now())
+	if item.Kind == "plan" {
+		s.tellEdited(tx, a, item, was, item)
+	}
 	return Response{Item: &item, Updates: []Update{u}}, nil
 }
 

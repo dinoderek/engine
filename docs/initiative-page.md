@@ -10,15 +10,15 @@ stands. The server keeps its text, every version of it, and its path
 it and leaves the file.
 
 **It never names engine or its work.** A text that holds the word engine, as a
-word of its own in any case, or the ID of a plan, task or initiative the server
-knows, deleted ones too, is refused with each find and its line. "Search
+word of its own in any case, or the ID of a plan, task or initiative its
+author can read, deleted ones too, is refused with each find and its line. "Search
 engine" is refused too: no rule can tell which engine a reader takes it for, and
 another word is easy to find. "Engineer" and "engines" pass. A work name ends in
-its ID, so it is found by that.
+its ID, which finds it.
 
 ## Who writes the file
 
-Only a task's session writes the page. The kickoff of the task that
+Any session sets the text; only a task's writes the file. The kickoff of the task that
 ends a plan says to (`pageDue`): in plan delivery the acceptance task, in task
 delivery the last task to start. If that last task is dropped afterwards, the
 next plan writes the page, or the close removes it.
@@ -45,7 +45,7 @@ replaces the file and a close removes it. One path has one page (`pathFree`).
 (`inTheWay`). `--yes` passes all of it but open plans, and the record keeps what
 it passed. Ideas are not in the way.
 
-The statement about lasting rules (`engine initiative rules`) is the session's
+The statement about lasting rules (`engine initiative rules`) is its author's
 word, not checked. It goes stale when a plan ends after it.
 
 A closed initiative answers `closedReads` and refuses every change, and no plan

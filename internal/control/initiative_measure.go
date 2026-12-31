@@ -36,10 +36,8 @@ type MeasureSummary struct {
 }
 
 func (s Service) measurement(tx *Tx, a Actor, r Request) (Response, error) {
-	if a.Role != "worker" {
-		if err := operator(a); err != nil {
-			return Response{}, err
-		}
+	if err := manages(a); err != nil {
+		return Response{}, err
 	}
 	if r.Op == OpMeasureList {
 		readings, next := tx.measurements(r.ID, r.Body, r.recordCursor())

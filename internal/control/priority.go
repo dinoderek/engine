@@ -1,11 +1,14 @@
 package control
 
-import "strings"
+import (
+	"cmp"
+	"strings"
+)
 
 // Priority is optional on the wire. An unset plan is P2 and an unset task
-// follows its plan. Only an operator can change scheduling policy.
+// follows its plan.
 func priorityChange(a Actor, kind, value string) (string, error) {
-	if err := operator(a); err != nil {
+	if err := manages(a); err != nil {
 		return "", err
 	}
 	if kind == "task" && strings.EqualFold(value, "inherit") {
@@ -21,14 +24,17 @@ func priorityChange(a Actor, kind, value string) (string, error) {
 }
 
 func (s Service) prioritize(tx *Tx, a Actor, r Request) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	item, ok := tx.Item(r.ID)
 	if !ok {
 		return Response{}, problem(404, "unknown item")
 	}
-	if err := given(r, item); err != nil {
+	if a.Role == "worker" && r.Version == 0 {
+		return Response{}, problem(409, "version is %d: a session names the version it read", item.Version)
+	}
+	if err := cmp.Or(given(r, item), openWork(tx, a, item)); err != nil {
 		return Response{}, err
 	}
 	if item.State == StateCancelled {
@@ -44,10 +50,12 @@ func (s Service) prioritize(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := launchPinned(tx, item, "priority"); err != nil {
 		return Response{}, err
 	}
+	was := item
 	item.Priority = p
 	item.Version++
 	tx.PutItem(item)
 	tx.AppendUpdate(a, r, "priority", r.Item.Priority, s.now())
+	s.tellEdited(tx, a, Root(tx, item), was, item)
 	return Response{Item: &item}, nil
 }
 

@@ -70,11 +70,11 @@ func TestAnInitiativeIsClosedAndReopenedThroughTheCLI(t *testing.T) {
 		return says(t, e, 1, "page", in, "--file", "-", "--version", "1")
 	}(), `"engine" on line 1 (the word engine)`)
 
-	holds(t, "a refused close", says(t, e, 1, "close", in), "has not said that every lasting rule", "--yes")
+	holds(t, "a refused close", says(t, e, 1, "close", in), "no one has said that every lasting rule", "--yes")
 	holds(t, "rules", says(t, e, 0, "rules", in, "In docs/caching.md"), "Recorded for "+in)
 	holds(t, "show", says(t, e, 0, "show", in), "Page for people without engine\n   docs/speed.md — version 1, 3 words", "Lasting rules, in the permanent docs (operator", "In docs/caching.md")
 	command(t, e, "initiative", "finding", in, "It is slow")
-	holds(t, "the close", says(t, e, 0, "close", in, "--yes"), "In spite of: findings still open: 1", in+" is closed.", "docs/speed.md goes once you approve and run", "Its session says of the lasting rules: In docs/caching.md")
+	holds(t, "the close", says(t, e, 0, "close", in, "--yes"), "In spite of: findings still open: 1", in+" is closed.", "docs/speed.md goes once you approve and run", "operator says of the lasting rules: In docs/caching.md")
 	holds(t, "show", says(t, e, 0, "show", in), "Closed ", "removes its page, once you approve and run it")
 	holds(t, "the reopening", says(t, e, 0, "reopen", in), in+" is open.", "docs/speed.md stays", "engine initiative session open "+in)
 }

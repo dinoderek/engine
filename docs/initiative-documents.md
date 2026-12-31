@@ -29,7 +29,7 @@ checked, and the last one decides. Over an existing file, a save with another
 version or none is refused with the reason `control.ReasonFileVersion`; the
 command then shows what changed since the version it named (`changedSince`).
 
-`file rm` hides every version until the operator runs `file restore`. Hidden
+`file rm` hides every version until `file restore`. Hidden
 versions count towards the limit too (`control.InitiativeBytesLimit`).
 
 ## Measurements

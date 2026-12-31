@@ -18,7 +18,7 @@ import (
 	"github.com/dinoderek/engine/internal/hosts"
 )
 
-const sessionUsage = "         (--host is where its session is kept; an empty --host= is the default)\n" +
+const sessionUsage = "         (--host, the operator's alone, is where its session is kept; an empty --host= is the default)\n" +
 	"       engine initiative say <initiative> <text...|->   (a comment, which its session is pointed to)\n" +
 	"       engine initiative session open|close|show <initiative>   (open also applies a changed host, as a new conversation)\n" +
 	"       engine initiative session restart <initiative>   (has it save, then go on in a new conversation from the brief)\n" +

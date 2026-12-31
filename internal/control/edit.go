@@ -79,13 +79,12 @@ func noHost(r Request) error {
 	return nil
 }
 
-// editable reports whether a may edit item now. The operator may at any
-// time but while a launch is in flight, and so may the session of the item's
-// initiative; any other worker only while no execution of
-// the item, or of a plan's tasks, is live, so none rewrites its own card.
+// editable reports whether a may edit item now. The operator and a session may
+// at any time but while a launch is in flight, and the coordinator only while no
+// execution of the item, or of a plan's tasks, is live.
 func editable(tx *Tx, a Actor, item Item) error {
-	if directs(tx, a) != nil && active(tx, item) {
-		return problem(409, "only the operator, or its initiative's session, edits a card while its execution is active")
+	if manages(a) != nil && active(tx, item) {
+		return problem(409, "only the operator or a session edits a card while its execution is active")
 	}
 	if item.State == StateCancelled {
 		return problem(409, "%s is dropped", item.ID)

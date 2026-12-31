@@ -10,8 +10,7 @@ delete and restore with plans. Its body is the brief: Markdown, at most
 `control.BriefWords` words. Replacing it takes the version it was read at, and
 the brief it had at any version stays readable.
 
-A finding is one thing learnt, open until the operator or the initiative's
-session closes it.
+A finding is one thing learnt, open until someone closes it.
 
 ## Plans and ideas
 
@@ -51,18 +50,18 @@ list's Deleted.
 
 ## Who may do what
 
-The operator does everything, and alone restores a hidden file, closes and
-reopens. The initiative’s main and planning sessions (`initiative-sessions.md`) have the rights in
-`sessionRights`: its records and page, its open plans and their cards, their
-records, how one ended, a plan stop it may undo, its tasks' stop, resume and move,
-approval on the operator's words, and a quiet hold per session. It tells any plan or
-task of its repository. What it does to an approved plan needs no approval: the
-operator gets a notice (`tellDirected`). Theirs alone: dropping that plan, a text with overrides,
-pins, keys, priorities, resuming what they stopped.
-Only the main session handles rounds. A session of one of its plans tells it, records
-findings, and manages files and measurements. Other sessions of the
-repository read it (`control-server.md`), less rounds' records and documents, private notices
-and typed conversation, save an approval's quote.
+The operator does everything, and alone closes, reopens, finishes an idea,
+chooses the session's host and moves a plan in or out. Every session of the
+repository creates initiatives and changes their records, page, plans and cards
+(`control-server.md`, "Session access"). It reads them less rounds' records and
+documents, private notices and typed conversation, save an approval's quote.
+
+The initiative's main and planning sessions (`initiative-sessions.md`) also have
+the rights in `sessionRights`: a plan stop it may undo, its tasks' stop, resume
+and move, dropping its cards and unapproved plans, approval on the operator's
+words, a quiet hold per session, and telling any plan or task of its repository.
+The operator alone resumes what they stopped. Only the main session handles
+rounds. A session of one of its plans tells it.
 
 ## When you add an operation or a list
 
@@ -71,6 +70,5 @@ of items or attempts leaves it out (the `work` and `workAttempt` conditions).
 
 - Every operation goes in one class of `accessOps`.
 - One that takes an initiative goes in `initiativeOps`. Unless it is a shared
-  read, `sessionRights` lets its own session run it, `sessionInitiativeOps` its
-  plans'.
+  read or `sharedWork`, `sessionRights` lets its own session run it.
 - Test for `plan` or `task`, never "not a task".

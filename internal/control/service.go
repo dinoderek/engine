@@ -87,8 +87,8 @@ func (s Service) execute(a Actor, r Request, t *trail) (Response, error) {
 	if r.Op == OpObservationRead {
 		return s.readObservations(a, r)
 	}
-	if a.Role == "operator" && (r.Op == "conversion-preview" || r.Op == "delivery") {
-		s.checkConversion(r)
+	if r.Op == "conversion-preview" || r.Op == "delivery" {
+		s.checkConversion(a, r)
 	}
 	if r.Op == OpTaskFinish {
 		s.checkNoChange(a, r)

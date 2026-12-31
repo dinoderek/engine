@@ -13,9 +13,9 @@ import (
 const pageUsage = "       engine initiative page <initiative> [--version <n>] [--json]   (the text of its page for people without engine)\n" +
 	"       engine initiative page <initiative> [--file <path|->] [--version <n>] [--path <path in the repository>]   (sets it; --version is the one it was read at; an empty --path= has no page)\n" +
 	"       engine initiative page <initiative> --write   (writes the page into this worktree, and records first what anyone else changed there)\n" +
-	"       engine initiative rules <initiative> <text...|->   (its session: where in the permanent docs each lasting rule is)\n" +
-	"       engine initiative close <initiative> [--yes]   (lists what stands in the way; --yes closes in spite of all but open plans)\n" +
-	"       engine initiative reopen <initiative>\n"
+	"       engine initiative rules <initiative> <text...|->   (where in the permanent docs each lasting rule is)\n" +
+	"       engine initiative close <initiative> [--yes]   (operator only: lists what stands in the way; --yes closes in spite of all but open plans)\n" +
+	"       engine initiative reopen <initiative>   (operator only)\n"
 
 // pageCommand is one parsed command on an initiative's page, its lasting
 // rules or its close.
@@ -147,7 +147,7 @@ func changedText(op string, v control.InitiativeView) string {
 		fmt.Fprintln(&b, "   "+summaryText(n))
 	}
 	if op == control.OpClose && v.Rules != nil {
-		fmt.Fprintln(&b, "   Its session says of the lasting rules: "+summaryText(v.Rules.Text))
+		fmt.Fprintln(&b, "   "+v.Rules.By+" says of the lasting rules: "+summaryText(v.Rules.Text))
 	}
 	return b.String()
 }

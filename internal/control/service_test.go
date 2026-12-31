@@ -89,8 +89,8 @@ func TestPlanLifecycleAndVersionedEdits(t *testing.T) {
 	reject(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "done"}, 409)
 	a, out := dispatch(t, s, task)
 	task = *out.Item
-	// Only the operator edits a card under its running session.
-	reject(t, s, a, Request{Op: "edit", ID: task.ID, Version: task.Version, Item: edited}, 409)
+	// The coordinator edits no card under its running session.
+	reject(t, s, coordinatorActor, Request{Op: "edit", ID: task.ID, Version: task.Version, Item: edited}, 409)
 	task = *call(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, Item: edited}).Item
 	if task.State != "running" || task.Attempt != out.Attempt.ID || task.Body != edited.Body {
 		t.Fatalf("the operator's edit of a running task: %+v", task)
@@ -159,7 +159,8 @@ func TestPlannerCanCreateTasksButCannotApprove(t *testing.T) {
 		t.Fatal(task)
 	}
 	reject(t, s, a, Request{Op: "approve", ID: plan.ID, Version: plan.Version + 1}, 403)
-	reject(t, s, a, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Other plan"}}, 403)
+	other := call(t, s, a, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Other plan"}}).Item
+	reject(t, s, a, Request{Op: "approve", ID: other.ID, Version: other.Version}, 403)
 }
 
 func TestRequestDeduplicationAndConcurrentClaims(t *testing.T) {

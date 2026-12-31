@@ -138,11 +138,6 @@ func TestEveryOperationIsClassifiedForAnInitiative(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range sessionInitiativeOps {
-		if !slices.Contains(initiativeOps, name) {
-			t.Errorf("a session may %s an initiative, and the operator not", name)
-		}
-	}
 }
 
 func TestOperationsForPlansAndTasksRefuseAnInitiative(t *testing.T) {

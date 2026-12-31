@@ -92,6 +92,9 @@ func TestWordsFromBeforeAChangeApproveNothing(t *testing.T) {
 		"a card moves in": func(c *roundCase, p, _ Item) {
 			c.move(newTask(c.t, c.s, c.repo.ID, newPlanIn(c.t, c.s, op, c.in, false).ID).ID, p.ID)
 		},
+		"a session gives the plan a priority": func(c *roundCase, p, _ Item) {
+			call(c.t, c.s, c.a, Request{Op: "priority", ID: p.ID, Version: itemOf(c.t, c.s, p.ID).Version, Item: Item{Priority: "P0"}})
+		},
 		"a card moved within": func(c *roundCase, p, card Item) { edit(c, card.ID, "Build less"); edit(c, card.ID, "Build it") },
 	}
 	for what, change := range changes {

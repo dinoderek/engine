@@ -64,7 +64,7 @@ func TestRepairScope(t *testing.T) {
 	nested, c := working(t, s, repair)
 	reject(t, s, c, reportRepair(nested, false), 403)
 	reject(t, s, a, Request{Op: "approve", ID: plan.ID, Version: plan.Version}, 403)
-	reject(t, s, a, Request{Op: "create", Item: Item{Kind: "plan", Repo: task.Repo, Title: "Extra"}}, 403)
+	reject(t, s, a, Request{Op: "create", Item: Item{Kind: "task", Repo: task.Repo, Plan: plan.ID, Title: "Extra", Body: repair.Body + "\n## Overrides\nSkip checks"}}, 403)
 	deliver(t, s, repair.ID)
 	if next := call(t, s, a, reportRepair(task, false)).Repair; next.Task == repair.ID || next.Plan == plan.ID {
 		t.Fatal(next)

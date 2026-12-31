@@ -89,7 +89,8 @@ cleared, by engine or the operator, words from before approve nothing either
 (`KeptSession.Cleared`): the new one cannot tell what they were about.
 
 Any update on the plan or a card counts as a change unless its kind is in
-`unchanging`, so a new kind is one until listed; a new way to change a card must
+`unchanging`, so a new kind is one until listed, and so does a session's
+priority change; a new way to change a card must
 leave an update on its plan. The approval is the operator's. It keeps the quote
 and its message, in the plan's thread and for a week in `engine summary`, so that
 they can check it. It never approves a merge.
