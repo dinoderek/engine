@@ -126,6 +126,7 @@ func TestNoSessionReportsForAnotherExecution(t *testing.T) {
 			{"task", "cleaned", g.task},
 			{"step", g.task, "Nearly there"},
 			{"review", "submit", g.task, "--attempt", theirs.attempt, "--round", "1", "--reason", "initial", "--base", sha, "--head", sha, "--harness", "claude", "--model", "m", "--started", at, "--report-file", report},
+			{"review", "submit", g.task, "--attempt", s.attempt, "--round", "1", "--reason", "initial", "--base", sha, "--head", sha, "--harness", "claude", "--model", "m", "--started", at, "--report-file", report},
 		} {
 			s.denied(args...)
 		}
