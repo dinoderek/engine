@@ -50,7 +50,9 @@ func ofItsOwn(tx *Tx, a Actor, plan Item) bool {
 }
 
 // directsTask checks a stop, a resume, a move or a wait of a task. A move or a
-// wait of the session's own is checked elsewhere.
+// wait of the session's own is checked elsewhere. The operator's move binds
+// every one of them until the task starts there (resettable), and then only
+// another move: a stop and a resume choose no host.
 func directsTask(tx *Tx, a Actor, r Request) error {
 	task := tx.item(r.ID)
 	ends := r.Op == "task-stop" || r.Op == "task-move"

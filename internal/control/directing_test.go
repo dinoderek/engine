@@ -365,6 +365,13 @@ func TestNoSessionRedirectsTheOperatorsMove(t *testing.T) {
 	in := linking(w.cross.ID, InitiativeLink{ID: w.in.ID}, fieldInitiative)
 	in.Version = itemOf(t, w.s, w.cross.ID).Version
 	reject(t, w.s, w.main, in, 403)
+	// Once it started there, a session stops and resumes it, but moves it nowhere.
+	storeWrite(t, w.s, func(tx *Tx) {
+		changeAttempt(tx, itemOf(t, w.s, w.strange.ID).Attempt, func(at *Attempt) { at.State, at.Reason, at.MoveHost = "running", "", "" })
+	})
+	reject(t, w.s, w.executor, move, 409)
+	call(t, w.s, w.executor, Request{Op: "task-stop", ID: w.strange.ID, Body: "x"})
+	call(t, w.s, w.executor, Request{Op: "task-resume", ID: w.strange.ID})
 }
 
 // Recovery's hold is not a session's stop: beside the operator, only the
