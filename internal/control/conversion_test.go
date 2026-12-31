@@ -136,8 +136,10 @@ func TestConversionMixedPreviewAndWorker(t *testing.T) {
 			t.Fatalf("%+v", c)
 		}
 	}
-	reject(t, s, worker, Request{Op: "conversion-preview", ID: p.ID}, 403)
-	reject(t, s, worker, applyMode(p, c), 403)
+	if got := call(t, s, worker, Request{Op: "conversion-preview", ID: p.ID}).Conversion; !reflect.DeepEqual(got, c) {
+		t.Fatalf("a session previews %+v, want %+v", got, c)
+	}
+	reject(t, s, worker, applyMode(p, c), 409)
 }
 
 func TestUnapprovedPlanNeedsApprovalAfterConversion(t *testing.T) {

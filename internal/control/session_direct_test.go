@@ -68,7 +68,7 @@ func TestAnInitiativesSessionChangesTheCardsOfItsApprovedPlans(t *testing.T) {
 	t.Parallel()
 	d, seen := newDirected(t), 0
 
-	// Research has a session at work, which only it and the operator change.
+	// Research has a session at work.
 	edited := call(t, d.s, d.session, d.edit(t, d.research.ID, Item{Body: addedCard + "\nBetter", Title: "Look again"}, "body", "title")).Item
 	if edited.Title != "Look again" || edited.State != "running" {
 		t.Errorf("edited: %+v", edited)
@@ -106,7 +106,6 @@ func TestAnInitiativesSessionChangesTheCardsOfItsApprovedPlans(t *testing.T) {
 		"drop both":      {Op: "drop", IDs: []string{d.build.ID, d.plan.ID}, Body: "x"},
 		"an API key":     d.edit(t, d.build.ID, Item{APIKeyName: "k"}, "api_key_name"),
 		"a harness":      d.edit(t, d.build.ID, Item{Title: "x", Harness: "claude"}, "harness"),
-		"a priority":     d.edit(t, d.build.ID, Item{Title: "x", Priority: "P0"}, "title"),
 		"a move":         d.edit(t, d.build.ID, Item{}, "alone"),
 		"a pinned card":  adds(d.plan, func(r *Request) { r.Item.Harness = "claude" }),
 		"approve again":  {Op: "approve", ID: d.plan.ID, Version: d.plan.Version},
@@ -118,8 +117,8 @@ func TestAnInitiativesSessionChangesTheCardsOfItsApprovedPlans(t *testing.T) {
 	}
 	reject(t, d.s, d.session, d.edit(t, d.build.ID, Item{Body: "No sections"}, "body"), 400)
 	call(t, d.s, op, Request{Op: "drop", ID: d.plan.ID})
-	reject(t, d.s, d.session, adds(d.plan, nil), 403)
-	reject(t, d.s, d.session, d.edit(t, d.build.ID, Item{Title: "x"}, "title"), 403)
+	reject(t, d.s, d.session, adds(d.plan, nil), 400)
+	reject(t, d.s, d.session, d.edit(t, d.build.ID, Item{Title: "x"}, "title"), 409)
 }
 
 // The operator agreed the overrides when they approved the plan: the session

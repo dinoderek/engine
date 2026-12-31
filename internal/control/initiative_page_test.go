@@ -201,8 +201,8 @@ func TestWhoMayReadAndSetAPage(t *testing.T) {
 	session, _ := openSession(t, s, in)
 	call(t, s, session, setPage(in.ID, 0, "docs/speed.md", "Half the time"))
 	call(t, s, session, Request{Op: OpRules, ID: in.ID, Body: "All in docs/speed.md"})
-	reject(t, s, session, setPage(other.ID, 0, "docs/other.md", ""), 403)
-	reject(t, s, session, Request{Op: OpRules, ID: other.ID, Body: "None"}, 403)
+	call(t, s, session, setPage(other.ID, 0, "docs/other.md", ""))
+	call(t, s, session, Request{Op: OpRules, ID: other.ID, Body: "None"})
 	call(t, s, session, Request{Op: OpPage, ID: other.ID})
 	for _, name := range []string{OpClose, OpInitiativeReopen} {
 		r := Request{Op: name, ID: in.ID}
@@ -219,7 +219,8 @@ func TestWhoMayReadAndSetAPage(t *testing.T) {
 	if got := pageAt(t, s, worker, in.ID, 0); got.Text != "Half the time\n" || got.Path != "docs/speed.md" {
 		t.Errorf("a task of its plan reads %+v", got)
 	}
-	for _, r := range []Request{setPage(in.ID, 1, "", "Mine"), {Op: OpRules, ID: in.ID, Body: "None"}, {Op: OpClose, ID: in.ID, Change: &InitiativeChange{Yes: true}}, {Op: OpInitiativeReopen, ID: in.ID}} {
+	reject(t, s, worker, setPage(in.ID, 0, "", "Mine"), 409)
+	for _, r := range []Request{{Op: OpClose, ID: in.ID, Change: &InitiativeChange{Yes: true}}, {Op: OpInitiativeReopen, ID: in.ID}} {
 		reject(t, s, worker, r, 403)
 	}
 	call(t, s, worker, Request{Op: OpPage, ID: other.ID})

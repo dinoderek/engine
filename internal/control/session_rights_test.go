@@ -31,8 +31,8 @@ func reserveOn(t *testing.T, s Service, in Item, host string) (Actor, Attempt) {
 	return a, o.Attempt
 }
 
-// The session of an initiative runs only its rights, and the reads every
-// session has: every other operation the server has is refused to it,
+// The session of an initiative runs only its rights, and what every session
+// has: every other operation the server has is refused to it,
 // whatever it names.
 func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T) {
 	t.Parallel()
@@ -48,8 +48,8 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 		if slices.Contains([]string{OpHostQuiet, OpHostQuietEnd, OpHostQuietShow}, name) {
 			return true // its ID names a host
 		}
-		if sharedRead(name) {
-			return true // tried by role in access_test.go
+		if sharedRead(name) || slices.Contains(sharedWork, name) {
+			return true // tried by role in access_test.go and shared_work_test.go
 		}
 		return sessionRights[name] != nil && (id != other.ID && id != plan.ID || id == plan.ID && name == "say")
 	}
@@ -67,16 +67,21 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 			}
 		}
 	}
-	if len(sessionRights) != 27 {
+	if got := itemOf(t, s, in.ID); got.Version != before.Version || got.State != before.State {
+		t.Errorf("a refused operation changed the initiative: %+v", got)
+	}
+}
+
+func TestAnInitiativesSessionsRightsAreOperations(t *testing.T) {
+	t.Parallel()
+	served := servedOps(t)
+	if len(sessionRights) != 17 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {
 		if !slices.Contains(served, name) {
 			t.Errorf("the rights name %s, which is no operation", name)
 		}
-	}
-	if got := itemOf(t, s, in.ID); got.Version != before.Version || got.State != before.State {
-		t.Errorf("a refused operation changed the initiative: %+v", got)
 	}
 }
 
@@ -92,7 +97,7 @@ func TestAnInitiativesSessionKeepsItsOwnRecords(t *testing.T) {
 		t.Errorf("its brief: %+v", edited)
 	}
 	for field, r := range map[string]Request{
-		"title": {Set: []string{"title"}, Item: Item{Title: "Mine"}}, "host": {Set: []string{"host"}, Item: Item{Host: "mac"}},
+		"host": {Set: []string{"host"}, Item: Item{Host: "mac"}},
 		"both": {Set: []string{"body", "host"}, Item: Item{Body: "x", Host: "mac"}},
 	} {
 		r.Op, r.ID, r.Version = "edit", in.ID, edited.Version
@@ -128,7 +133,7 @@ func newPlanIn(t *testing.T, s Service, a Actor, in Item, idea bool) Item {
 	return *call(t, s, a, Request{Op: "create", Item: Item{Kind: "plan", Repo: in.Repo, Word: "next", Title: "Next", Body: "What it does", Initiative: &InitiativeLink{ID: in.ID, Idea: idea}}}).Item
 }
 
-func TestAnInitiativesSessionChangesOnlyItsOwnPlans(t *testing.T) {
+func TestAnInitiativesSessionPlansItsInitiative(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, foreign := repoPlan(t, s)
@@ -163,15 +168,10 @@ func TestAnInitiativesSessionChangesOnlyItsOwnPlans(t *testing.T) {
 	refuse("move a plan to another", link(plan.ID, InitiativeLink{ID: other.ID}, fieldInitiative))
 	refuse("take a plan in", link(foreign.ID, InitiativeLink{ID: in.ID}, fieldInitiative))
 	refuse("move a card", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"plan"}, Item: Item{Plan: foreign.ID}})
-	refuse("a plan of no initiative", Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Loose", Body: "x"}})
-	refuse("a plan of another", Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Loose", Body: "x", Initiative: &InitiativeLink{ID: other.ID}}})
-	refuse("a card elsewhere", Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: foreign.ID, Title: "Card", Body: "x"}})
-	refuse("an initiative", Request{Op: "create", Item: Item{Kind: KindInitiative, Repo: repo.ID, Title: "Mine"}})
 	refuse("an API key", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"api_key_name"}, Item: Item{APIKeyName: "k"}})
 	refuse("an API key, unnamed", Request{Op: "edit", ID: card.ID, Version: card.Version, Item: Item{Title: "Card", APIKeyName: "k"}})
 	refuse("no API key", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"api_key_name"}})
 	refuse("a pin", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"harness"}, Item: Item{Harness: "claude"}, PinReason: "I like it"})
-	refuse("a priority", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{}, Item: Item{Priority: "P0"}})
 	refuse("drop elsewhere", Request{Op: "drop", IDs: []string{idea.ID, foreign.ID}})
 	refuse("approve", Request{Op: "approve", ID: plan.ID, Version: plan.Version})
 	refuse("delete", Request{Op: "delete", ID: plan.ID})
@@ -213,9 +213,8 @@ func TestAnInitiativesSessionRecordsHowItsPlansEnded(t *testing.T) {
 	for _, p := range []Item{plan, theirs, foreign} {
 		call(t, s, op, Request{Op: "drop", ID: p.ID, Body: "Done another way"})
 	}
-	for _, id := range []string{theirs.ID, foreign.ID} {
-		reject(t, s, a, record(id), 403)
-	}
+	call(t, s, a, record(theirs.ID))
+	reject(t, s, a, record(foreign.ID), 409) // it is in no initiative
 	for what, change := range map[string]func(r *Request){
 		"the body":          func(r *Request) { r.Set, r.Item.Body = append(r.Set, "body"), "x" },
 		"its order":         func(r *Request) { r.Set, r.Item.Initiative.Order = append(r.Set, fieldOrder), 1 },
@@ -227,7 +226,7 @@ func TestAnInitiativesSessionRecordsHowItsPlansEnded(t *testing.T) {
 		r := record(plan.ID)
 		change(&r)
 		t.Log(what)
-		reject(t, s, a, r, 403)
+		reject(t, s, a, r, 409)
 	}
 	if got := call(t, s, a, record(plan.ID)).Item.Initiative; got.Result != outcome.Result || got.Lesson != outcome.Lesson {
 		t.Errorf("how it ended: %+v", got)
@@ -354,7 +353,7 @@ func TestCreationTakesNoFieldOfTheServers(t *testing.T) {
 	repo, _ := repoPlan(t, s)
 	in := newInitiative(t, s, repo.ID)
 	a, _ := openSession(t, s, in)
-	card := Item{Kind: "plan", Repo: repo.ID, Word: "x", Title: "X", Body: "x", Initiative: &InitiativeLink{ID: in.ID}}
+	card := Item{Kind: "plan", Repo: repo.ID, Word: "xx", Title: "X", Body: "x", Initiative: &InitiativeLink{ID: in.ID}}
 	for what, set := range map[string]func(*Item){
 		"stopped at": func(i *Item) { i.StoppedAt = s.now() }, "PR": func(i *Item) { i.PR = "https://example.test/1" },
 		"slug": func(i *Item) { i.Slug = "o/r" }, "remote": func(i *Item) { i.Remote = "x" },
@@ -362,12 +361,12 @@ func TestCreationTakesNoFieldOfTheServers(t *testing.T) {
 		i := card
 		set(&i)
 		t.Log(what)
-		reject(t, s, a, Request{Op: "create", Item: i}, 403)
+		reject(t, s, a, Request{Op: "create", Item: i}, 400)
 		reject(t, s, op, Request{Op: "create", Item: i}, 400)
 	}
 	for what, set := range map[string]func(*Item){
-		"priority": func(i *Item) { i.Priority = "P0" }, "harness": func(i *Item) { i.Harness = "claude" }, "key": func(i *Item) { i.APIKeyName = "k" },
-		"delivery": func(i *Item) { i.Delivery = "plan" }, "gates": func(i *Item) { i.Gates = &GateContract{} }, "one-shot": func(i *Item) { i.OneShot = true },
+		"harness": func(i *Item) { i.Harness = "claude" }, "key": func(i *Item) { i.APIKeyName = "k" },
+		"gates": func(i *Item) { i.Gates = &GateContract{} },
 	} {
 		i := card
 		set(&i)
@@ -412,8 +411,7 @@ func TestAPlansSessionDoesNotSeeTheInitiativesSession(t *testing.T) {
 	}
 }
 
-// Files and measurements are its own initiative's: it manages those, but only
-// the operator restores a hidden file.
+// It manages the files and measurements of its initiative and of another.
 func TestAnInitiativesSessionKeepsItsFilesAndMeasurements(t *testing.T) {
 	t.Parallel()
 	s := service(t)
@@ -430,14 +428,11 @@ func TestAnInitiativesSessionKeepsItsFilesAndMeasurements(t *testing.T) {
 	for _, r := range rights(in.ID) {
 		call(t, s, a, r)
 	}
-	for _, r := range rights(other.ID) {
-		if sharedRead(r.Op) {
-			call(t, s, a, r)
-			continue
-		}
-		reject(t, s, a, r, 403)
+	reject(t, s, a, rights(other.ID)[0], 409) // over what it has not read
+	for _, r := range rights(other.ID)[1:] {
+		call(t, s, a, r)
 	}
-	reject(t, s, a, Request{Op: OpFileRestore, ID: in.ID, File: &InitiativeFileRequest{Name: "theirs"}}, 403)
+	call(t, s, a, Request{Op: OpFileRestore, ID: other.ID, File: &InitiativeFileRequest{Name: "theirs"}})
 	if v := show(t, s, a, in.ID); v.FileBytes != 1 || len(v.Measures) != 1 || v.Kept == nil {
 		t.Errorf("it is shown %+v", v)
 	}

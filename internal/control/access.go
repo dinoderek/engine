@@ -10,8 +10,9 @@ const (
 	// accessRead is an ordinary read: any session's, of its repository
 	// (reach).
 	accessRead access = "read"
-	// accessWork is ordinary management of plans, tasks and initiatives. Its
-	// own check says which of it a session may change.
+	// accessWork is ordinary management of plans, tasks and initiatives: any
+	// session's, of its repository, for sharedWork, and for the others what its
+	// own check names.
 	accessWork access = "work"
 	// accessNarrow is a human decision, a destructive change or a host's
 	// hold, of which a session has at most the right its own check names.
@@ -29,17 +30,17 @@ var accessOps = map[access][]string{
 		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList},
 	accessWork: {"create", "edit", "priority", "conversion-preview", "delivery", "say", "reply",
 		"run", "stop", "task-stop", "task-resume", "task-move", "drop", "reopen", "cancel", "task-cancel",
-		OpPlanFinish, OpFinding, OpFindingClose, OpFilePut, OpFileRemove, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules},
+		OpFinding, OpFindingClose, OpFilePut, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules},
 	accessNarrow: {"approve", "delete", OpPlanningOpen, OpPlanningClose, OpHostQuiet, OpHostQuietEnd, OpHostQuietShow},
 	accessSelf: {KindStep, "state", "ask", "answered", "pane-input", "checkpoint", "task-wait", "follow-up", OpTaskFinish, "cleaned",
 		"merge-request", "merge-extend", "integrate-request", "final-wait", "final-turn", "final-extend", "final-release",
 		"review-submit", "review-dispose", "gate-submit", OpObservationSubmit, OpRoundSaved, OpRoundReady},
 	accessPrivileged: slices.Concat([]string{"inbox", "resolve", "decide", "decisions", "decisions-seen", "overturn", "unattended",
-		"merge-approve", KindOverride, "complete-external", "restore", "do", "claim", "attempt-reconcile",
+		"merge-approve", KindOverride, "complete-external", OpPlanFinish, "restore", "do", "claim", "attempt-reconcile",
 		"summary", "overview", "plan-detail", "session-view", OpDeleted, OpInitiatives, OpStatus, OpProgress, OpFleetQueue,
 		"gates", "repo-short", "repo-behind", "repo-follow-ups", "balance-show", "balance-change", OpReportSettings, OpReportSettingsChange,
 		OpInitiativeSettings, OpInitiativeSettingsChange, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound,
-		OpFileRestore, OpClose, OpInitiativeReopen, OpAssistStart, OpAssistClose, OpAssists,
+		OpClose, OpInitiativeReopen, OpAssistStart, OpAssistClose, OpAssists,
 		"archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpObservationRead,
 		"host-status", "host-log", "host-pause", "host-resume", "host-move", "recovery-status", "upgrade", "outage-report"},
 		TransitionOps, IncidentOps),

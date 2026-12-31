@@ -134,8 +134,8 @@ func TestAPrivilegedOperationIsRefusedToEverySession(t *testing.T) {
 	}
 }
 
-// Reading another group's work grants no change of it.
-func TestASharedReadGrantsNoWrite(t *testing.T) {
+// Changing the cards of another group's work grants no control of it.
+func TestSharedWorkGrantsNoControl(t *testing.T) {
 	t.Parallel()
 	w := newAccessWorld(t)
 	before := map[string]Item{}
@@ -146,7 +146,6 @@ func TestASharedReadGrantsNoWrite(t *testing.T) {
 	changes := func(kind string, a Actor, id string) {
 		v := before[id].Version
 		for _, r := range []Request{
-			{Op: "edit", Version: v, Set: []string{"title"}, Item: Item{Title: "Mine"}},
 			{Op: "drop", Version: v, Body: "x"}, {Op: "delete", Version: v}, {Op: "state", Version: v, State: "running"},
 			{Op: "task-stop", Body: "x"}, {Op: "cancel", Version: v}, {Op: KindStep, Body: "x"},
 		} {
@@ -161,9 +160,6 @@ func TestASharedReadGrantsNoWrite(t *testing.T) {
 			if a != w.main && a != w.planning || it.ID != w.near.ID { // a card of their own initiative
 				changes(kind, a, it.ID)
 			}
-		}
-		if got := refusedWith(t, w.s, a, Request{Op: OpFinding, ID: w.other.ID, Body: "x"}); got != 403 {
-			t.Errorf("the %s session records a finding on another initiative: HTTP %d", kind, got)
 		}
 	}
 	for id, was := range before {

@@ -96,10 +96,8 @@ func validFileName(name string) bool {
 }
 
 func (s Service) initiativeFile(tx *Tx, a Actor, r Request) (Response, error) {
-	if a.Role != "worker" || r.Op == OpFileRestore {
-		if err := operator(a); err != nil {
-			return Response{}, err
-		}
+	if err := manages(a); err != nil {
+		return Response{}, err
 	}
 	if r.Op == OpFileList {
 		files, next := tx.initiativeFiles(r.ID, r.recordCursor())

@@ -1,6 +1,9 @@
 package control
 
-import "strings"
+import (
+	"cmp"
+	"strings"
+)
 
 func validateCreation(tx *Tx, a Actor, item Item) error {
 	if item.Short != "" || item.OneShot {
@@ -9,8 +12,8 @@ func validateCreation(tx *Tx, a Actor, item Item) error {
 	if item.Word != "" && (item.Kind == "repo" || !wordPattern.MatchString(item.Word)) {
 		return problem(400, "invalid naming fields: word must be 2–16 lowercase letters or digits")
 	}
-	if item.Initiative != nil && (item.Kind != "plan" || directs(tx, a) != nil) {
-		return problem(400, "only the operator or its own session links to an initiative, and only a plan")
+	if item.Initiative != nil && (item.Kind != "plan" || manages(a) != nil) {
+		return problem(400, "only the operator or a session links to an initiative, and only a plan")
 	}
 	if item.Initiative != nil && item.Initiative.ID == "" {
 		return problem(400, "a plan's link names its initiative")
@@ -27,7 +30,7 @@ func validateCreation(tx *Tx, a Actor, item Item) error {
 			return problem(409, "repository slug already exists")
 		}
 	case "plan", "task":
-		return validateWork(tx, a, item)
+		return cmp.Or(validateWork(tx, item), sessionCreates(tx, a, item))
 	default:
 		return problem(400, "kind must be repo, initiative, plan or task")
 	}
@@ -35,9 +38,8 @@ func validateCreation(tx *Tx, a Actor, item Item) error {
 }
 
 // validateWork checks a new plan or task: a task belongs to an unfinished
-// plan in its repository, and a worker, its planner or one of its running
-// tasks (adder), creates only its own plan's tasks.
-func validateWork(tx *Tx, a Actor, item Item) error {
+// plan in its repository.
+func validateWork(tx *Tx, item Item) error {
 	repo, ok := tx.Item(item.Repo)
 	if !ok || repo.Kind != "repo" {
 		return problem(400, "unknown repository")
@@ -53,9 +55,6 @@ func validateWork(tx *Tx, a Actor, item Item) error {
 		if err := workable(tx, parent); err != nil {
 			return err
 		}
-	}
-	if _, own := planTask(tx, a, item.Plan); a.Role == "worker" && initiativeSession(tx, a).ID == "" && (item.Kind != "task" || !own && !workerItem(tx, a, item.Plan)) {
-		return problem(403, "worker can only create tasks in its own plan")
 	}
 	return nil
 }

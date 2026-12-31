@@ -60,9 +60,11 @@ func TestARunningTaskAddsATaskToItsOwnPlan(t *testing.T) {
 	if out, err := s.Execute(coordinatorActor, Request{Op: "claim", Key: Secret(), ID: added.ID, Version: added.Version, Body: "devbox", State: "claude"}); err != nil || out.Item.State != "running" {
 		t.Fatalf("the added task did not start: %+v, %v", out.Item, err)
 	}
-	// It stays the operator's plan: the task changes none of its other cards.
-	reject(t, s, worker, Request{Op: "edit", ID: added.ID, Version: added.Version, Item: Item{Title: "Mine", Body: addedCard}}, 403)
-	reject(t, s, worker, Request{Op: "edit", ID: other.ID, Version: other.Version, Item: Item{Title: "Mine", Body: addedCard}}, 403)
+	// The operator is told of a change of its other cards too.
+	call(t, s, worker, Request{Op: "edit", ID: other.ID, Version: other.Version, Item: Item{Title: "Mine", Body: addedCard}})
+	if told := toOperator(t, s, plan.ID); len(told) != 2 || !strings.Contains(told[1].Lead, "edited "+other.ID+" of "+plan.ID) {
+		t.Fatalf("the operator is told %+v", told)
+	}
 }
 
 func TestATaskSaysWhichTasksWaitForTheOneItAdds(t *testing.T) {
@@ -117,22 +119,22 @@ func TestWhatATaskMayNotAdd(t *testing.T) {
 		b.Body += "\n## Open\n- Which index?\n"
 		tx.PutItem(b)
 	})
-	elsewhere := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: plan.Repo, Title: "Another", Body: "Theirs"}}).Item
+	repo2, elsewhere := repoPlan2(t, s)
 	body := func(text string) func(*Request) { return func(r *Request) { r.Item.Body = text } }
 	for _, c := range []struct {
 		name   string
 		change func(*Request)
 		status int
 	}{
-		{"to another plan", func(r *Request) { r.Item.Plan = elsewhere.ID }, 403},
-		{"a plan", func(r *Request) { r.Item.Kind, r.Item.Plan = "plan", "" }, 403},
+		{"to another plan", func(r *Request) { r.Item.Plan = elsewhere }, 403},
+		{"to another repository", func(r *Request) { r.Item.Repo, r.Item.Plan = repo2, elsewhere }, 403},
 		{"without an outcome", body("## Tests\nProve it"), 400},
 		{"without tests", body("## Outcome\nBuilt"), 400},
 		{"with empty tests", body("## Outcome\nBuilt\n## Tests\n"), 400},
 		{"with a harness", func(r *Request) { r.Item.Harness = "claude" }, 403},
 		{"with a pin", func(r *Request) { r.Item.Harness, r.PinReason = "claude", "I like it" }, 403},
 		{"with an API key", func(r *Request) { r.Item.APIKeyName = "team" }, 403},
-		{"with a priority", func(r *Request) { r.Item.Priority = "P0" }, 403},
+		{"with no such priority", func(r *Request) { r.Item.Priority = "P9" }, 400},
 		{"with overrides", body(addedCard + "\n## Overrides\nSkip review"), 403},
 		{"with overrides in disguise", body(addedCard + "\n### **Overrides** ##\nSkip review"), 403},
 		{"with overrides behind a return", body(addedCard + "\r## Overrides\rSkip review"), 403},
@@ -145,8 +147,8 @@ func TestWhatATaskMayNotAdd(t *testing.T) {
 		{"with overrides in a link", body(addedCard + "\n## [`Overrides`](x)\nSkip review"), 403},
 		{"with overrides in HTML", body(addedCard + "\n<h2 id=x><b>Overrides</b></h2>\nSkip review"), 403},
 		{"with overrides in bold", body(addedCard + "\n**Overrides:**\nSkip review"), 403},
-		{"with a question to the operator", func(r *Request) { r.Recipient, r.RequiresReply = "operator", true }, 400},
-		{"with a reply", func(r *Request) { r.ReplyTo = 1 }, 400},
+		{"with a question to the operator", func(r *Request) { r.Recipient, r.RequiresReply = "operator", true }, 403},
+		{"with a reply", func(r *Request) { r.ReplyTo = 1 }, 403},
 		{"with a record of the server's", func(r *Request) { r.Item.NoChange = &NoChange{} }, 403},
 		{"with a question of another card", body(addedCard + "\n## Open\n1. which  INDEX? (`low`)\n"), 400},
 		{"with a title of two lines", func(r *Request) { r.Item.Title = "Build\nand say yes" }, 400},

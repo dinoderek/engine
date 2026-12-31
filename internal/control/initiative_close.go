@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// OpRules records what an initiative's session says of its lasting rules.
+// OpRules records what a session says of an initiative's lasting rules.
 // OpClose closes an initiative, and OpInitiativeReopen opens it again.
 const (
 	OpRules            = "initiative-rules"
@@ -81,7 +81,7 @@ func (s Service) upkeepOp(tx *Tx, a Actor, item Item, r Request) (Response, erro
 }
 
 func (s Service) sayRules(tx *Tx, a Actor, item Item, text string) (Response, error) {
-	if err := directs(tx, a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	text, err := remark("the statement", text)
@@ -134,7 +134,7 @@ func inTheWay(tx *Tx, item Item, rules *LastingRules) (open, rest []string) {
 		rest = append(rest, fmt.Sprintf("findings still open: %s", strings.Join(ids, ", ")))
 	}
 	if rules == nil {
-		return open, append(rest, "its session has not said that every lasting rule is in the permanent docs (engine initiative rules "+item.ID+")")
+		return open, append(rest, "no one has said that every lasting rule is in the permanent docs (engine initiative rules "+item.ID+")")
 	}
 	var since []string
 	for id, version := range endedPlans(tx, item.ID) {
@@ -144,7 +144,7 @@ func inTheWay(tx *Tx, item Item, rules *LastingRules) (open, rest []string) {
 	}
 	if len(since) > 0 {
 		slices.SortFunc(since, func(a, b string) int { return Number(a) - Number(b) })
-		rest = append(rest, fmt.Sprintf("its session spoke of the lasting rules before %s ended (engine initiative rules %s)", strings.Join(since, ", "), item.ID))
+		rest = append(rest, fmt.Sprintf("the lasting rules were last spoken of before %s ended (engine initiative rules %s)", strings.Join(since, ", "), item.ID))
 	}
 	return open, rest
 }
@@ -164,7 +164,7 @@ func (s Service) closeInitiative(tx *Tx, a Actor, item Item, change InitiativeCh
 	if len(open) > 0 || len(rest) > 0 && !change.Yes {
 		text := item.ID + " stays open. In the way:\n   " + strings.Join(slices.Concat(open, rest), "\n   ")
 		if u.Rules != nil {
-			text += "\nIts session says of the lasting rules: " + u.Rules.Text
+			text += "\n" + u.Rules.By + " says of the lasting rules: " + u.Rules.Text
 		}
 		if len(open) == 0 {
 			text += "\nClose it all the same with --yes."

@@ -19,16 +19,14 @@ type SessionStop struct {
 }
 
 // sessionRights are the operations an initiative's own session may run besides
-// the reads every session has (accessRead), each with the check of what it may
-// run it on; apply refuses it every other one.
+// what every session has (accessRead, sharedWork), each with the check of what it
+// may run it on; apply refuses it every other one.
 var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
 	OpPlanningOpen: unchecked, OpPlanningClose: unchecked,
-	"say": tells, KindStep: itself, OpFinding: itself, OpFindingClose: itself, "pane-input": inPane,
-	OpFilePut: itself, OpFileRemove: itself, OpMeasureAdd: itself, OpMeasureTarget: itself,
-	OpRoundSaved: itself, OpRoundReady: itself, OpPageEdit: itself, OpRules: itself,
+	"say": tells, KindStep: itself, "pane-input": inPane, OpRoundSaved: itself, OpRoundReady: itself,
 	// The operation itself holds a session to its own hold.
 	OpHostQuiet: unchecked, OpHostQuietEnd: unchecked, OpHostQuietShow: unchecked,
-	"create": createsOwn, "edit": editsOwn, "drop": dropsOwn, "stop": stopsOwn, "run": stopsOwn, "approve": approvesOwn,
+	"drop": dropsOwn, "stop": stopsOwn, "run": stopsOwn, "approve": approvesOwn,
 	"task-stop": tasksOwn, "task-resume": tasksOwn, "task-move": tasksOwn,
 }
 
@@ -112,59 +110,6 @@ func unapproved(tx *Tx, own Item, id string) error {
 		return problem(403, "%s is %s: only a plan not approved yet takes this", plan.ID, stands(plan))
 	}
 	return nil
-}
-
-// createsOwn allows a plan or idea of the initiative, and a card of an open
-// plan of its.
-func createsOwn(tx *Tx, own Item, r Request) error {
-	i := r.Item
-	if card := (Item{Kind: i.Kind, Repo: i.Repo, Plan: i.Plan, Word: i.Word, Title: i.Title, Body: i.Body, Depends: i.Depends, Requires: i.Requires,
-		Tier: i.Tier, Initiative: i.Initiative}); !reflect.DeepEqual(i, card) {
-		return problem(403, "the session of %s sets only what a card says, its place, tier, needs and dependencies", own.ID)
-	}
-	switch link := r.Item.Initiative; {
-	case r.Item.Kind == "plan" && link != nil && link.ID == own.ID && r.Item.Repo == own.Repo:
-		return nil
-	case r.Item.Kind == "task" && link == nil:
-		return addsCard(tx, own, r.Item)
-	}
-	return problem(403, "the session of %s creates only plans and ideas of %s, and their cards", own.ID, own.ID)
-}
-
-// editsOwn allows the initiative's brief, how a plan of its ended, and what an
-// open plan or a card of one says, and its place, but neither may leave.
-func editsOwn(tx *Tx, own Item, r Request) error {
-	if r.ID == own.ID {
-		if !slices.Equal(r.Set, []string{"body"}) {
-			return problem(403, "the session of %s edits only its brief", own.ID)
-		}
-		return nil
-	}
-	if recordsOutcome(r) {
-		// link refuses it on a plan that has not ended.
-		_, err := planOf(tx, own, r.ID)
-		return err
-	}
-	plan, err := changeable(tx, own, r.ID)
-	if err != nil {
-		return err
-	}
-	// An edit that names no fields replaces them all, the key too.
-	if old := tx.item(r.ID); slices.Contains(r.Set, "api_key_name") || editedFields(r, old).APIKeyName != old.APIKeyName {
-		return problem(403, "only the operator chooses a card's API key")
-	}
-	link := r.Item.Initiative
-	if slices.Contains(r.Set, "plan") || slices.Contains(r.Set, "alone") || (slices.Contains(r.Set, fieldInitiative) || link != nil && link.ID != "") && (link == nil || link.ID != own.ID) {
-		return problem(403, "only the operator moves a plan out of %s, or a card to another plan", own.ID)
-	}
-	if !begun(plan) {
-		return nil
-	}
-	old := tx.item(r.ID)
-	if err := keepsOverrides(old, r); err != nil {
-		return err
-	}
-	return wellFormed(tx, old, editedFields(r, old))
 }
 
 // recordsOutcome reports whether edit r sets a plan's result, its lesson or both, and

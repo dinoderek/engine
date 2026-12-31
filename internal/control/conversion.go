@@ -1,14 +1,16 @@
 package control
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
 )
 
-// Conversion is the operator's read-only projection of switching modes.
+// Conversion is a read-only projection of switching modes.
 type Conversion struct {
 	Versions         map[string]int          `json:"versions"`
 	Version          int                     `json:"version"`
@@ -32,42 +34,67 @@ type BranchStatus struct {
 	Problem string `json:"problem,omitempty"`
 }
 
-// checkConversion runs host reads outside the writer. Only an identical attempt
-// can reuse its result inside the transaction. Missing results fail closed.
-func (s *Service) checkConversion(request Request) {
-	id := WorkID(request.ID)
-	if id == "" {
-		id = request.ID
+// probes is what of a plan the hosts and origin are asked before a conversion:
+// its unfinished tasks' attempts, and its integration branch, if it has one that
+// nothing landed on.
+type probes struct {
+	attempts []Attempt
+	repo     Item
+	branch   string
+}
+
+// converts is what to probe for r, or why r is refused before any host is asked:
+// the write transaction decides again, on what stands then.
+func converts(tx *Tx, a Actor, r Request) (probes, error) {
+	if err := cmp.Or(authorizeExecution(tx, a), manages(a), resolveNames(tx, a, &r)); err != nil {
+		return probes{}, err
 	}
-	var repo Item
-	var branch, tip string
-	results := map[Attempt]BranchStatus{}
-	var attempts []Attempt
-	err := s.Store.Read(context.Background(), func(tx *Tx) error {
-		p, ok := tx.Item(id)
-		if !ok || p.Kind != "plan" {
-			return nil
+	if err := cmp.Or(initiativeField(tx, a, r), messageFields(a, r), deliveryFields(a, r)); err != nil {
+		return probes{}, err
+	}
+	if r.Op == "delivery" {
+		if _, err := takesDelivery(tx, r); err != nil {
+			return probes{}, err
 		}
-		// A successful delivery increments the plan version. Its retry goes
-		// straight to normal receipt replay without contacting hosts.
-		if request.Op == "delivery" && request.Version != p.Version {
-			return nil
+		if _, replayed := tx.Receipt(receiptID(a, r)); replayed || r.Key == "" || len(r.Key) > 200 {
+			return probes{}, problem(409, "a replay, or a request without a usable key, asks no host")
 		}
-		if in := p.Integration; in != nil && in.Base != "" && !in.Integrated() {
-			repo, branch = tx.item(p.Repo), in.Branch
-		}
-		attempts = remainingAttempts(tx, id)
-		return nil
+	}
+	plan := tx.item(r.ID)
+	if plan.Kind != "plan" {
+		return probes{}, problem(404, "unknown plan %s", r.ID)
+	}
+	out := probes{attempts: remainingAttempts(tx, plan.ID)}
+	if in := plan.Integration; in != nil && in.Base != "" && !in.Integrated() {
+		out.repo, out.branch = tx.item(plan.Repo), in.Branch
+	}
+	return out, nil
+}
+
+// checkConversion runs host reads outside the writer, once a may have them made
+// (converts). Only an identical attempt can reuse its result inside the
+// transaction. Missing results fail closed.
+func (s *Service) checkConversion(a Actor, request Request) {
+	var ask probes
+	err := s.Store.Read(context.Background(), func(tx *Tx) (err error) {
+		ask, err = converts(tx, a, request)
+		return err
 	})
-	if err == nil && s.CheckWork != nil {
-		for _, at := range attempts {
+	if err != nil {
+		ask = probes{}
+	}
+	var tip string
+	results := map[Attempt]BranchStatus{}
+	repo, branch := ask.repo, ask.branch
+	if s.CheckWork != nil {
+		for _, at := range ask.attempts {
 			if at.Reason != EndRefused {
 				results[at] = s.CheckWork(at)
 			}
 		}
 	}
 	s.CheckWork = func(at Attempt) BranchStatus { return results[at] }
-	if err == nil && branch != "" && s.BranchTip != nil {
+	if branch != "" && s.BranchTip != nil {
 		tip = s.BranchTip(repo, branch)
 	}
 	s.BranchTip = func(r Item, b string) string {
@@ -79,7 +106,7 @@ func (s *Service) checkConversion(request Request) {
 }
 
 func (s Service) preview(tx *Tx, a Actor, id string) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	plan, ok := tx.Item(id)
@@ -87,6 +114,10 @@ func (s Service) preview(tx *Tx, a Actor, id string) (Response, error) {
 		return Response{}, problem(404, "unknown plan %s", id)
 	}
 	c := s.conversion(tx, plan)
+	// The snapshot covers a wait through another repository's work, whose
+	// version is not shown to a session.
+	reads := reachOf(tx, a)
+	maps.DeleteFunc(c.Versions, func(id string, _ int) bool { return !reads.item(tx.item(id)) })
 	return Response{Conversion: &c}, nil
 }
 

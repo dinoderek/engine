@@ -18,7 +18,7 @@ its ID, so it is found by that.
 
 ## Who writes the file
 
-Only a task's session writes the page. The kickoff of the task that
+Any session sets the text; only a task's writes the file. The kickoff of the task that
 ends a plan says to (`pageDue`): in plan delivery the acceptance task, in task
 delivery the last task to start. If that last task is dropped afterwards, the
 next plan writes the page, or the close removes it.
@@ -45,7 +45,7 @@ replaces the file and a close removes it. One path has one page (`pathFree`).
 (`inTheWay`). `--yes` passes all of it but open plans, and the record keeps what
 it passed. Ideas are not in the way.
 
-The statement about lasting rules (`engine initiative rules`) is the session's
+The statement about lasting rules (`engine initiative rules`) is its author's
 word, not checked. It goes stale when a plan ends after it.
 
 A closed initiative answers `closedReads` and refuses every change, and no plan

@@ -253,28 +253,20 @@ func TestInitiativeFileAndMeasureRights(t *testing.T) {
 	for _, r := range []Request{putFileRequest(in.ID, "raw", nil), {Op: OpFileList}, {Op: OpFileGet, File: f}, {Op: OpMeasureAdd, Measure: m}, {Op: OpMeasureTarget, Measure: m}, {Op: OpMeasureList}, {Op: OpFileRemove, File: f}} {
 		r.ID = in.ID
 		reject(t, s, coordinatorActor, r, 403)
-		if !sharedRead(r.Op) {
-			reject(t, s, stranger, r, 403)
+		for i, a := range []Actor{worker, stranger, own} {
+			switch {
+			case r.Op == OpFilePut:
+				r = saveOver(r, i)
+			case r.Op == OpFileRemove && i > 0:
+				call(t, s, a, Request{Op: OpFileRestore, ID: in.ID, File: f})
+			}
+			call(t, s, a, r)
 		}
-		call(t, s, worker, r)
-		if sharedRead(r.Op) {
-			call(t, s, stranger, r)
-		}
-		if r.Op == OpFilePut {
-			r = saveOver(r, 1)
-		}
-		if r.Op == OpFileRemove {
-			call(t, s, op, Request{Op: OpFileRestore, ID: in.ID, File: f})
-		}
-		call(t, s, own, r)
 	}
 	undo := Request{Op: OpFileRestore, ID: in.ID, File: f}
-	reject(t, s, worker, undo, 403)
-	reject(t, s, own, undo, 403)
+	reject(t, s, coordinatorActor, undo, 403)
 	call(t, s, op, undo)
-	link(t, s, plan.ID, InitiativeLink{}, fieldInitiative)
-	call(t, s, worker, Request{Op: OpFileGet, ID: in.ID, File: f})
-	reject(t, s, worker, Request{Op: OpFileRemove, ID: in.ID, File: f}, 403)
+	reject(t, s, worker, undo, 404)
 	reject(t, s, op, Request{Op: OpFilePut, ID: in.ID}, 400)
 	reject(t, s, op, Request{Op: OpInitiative, ID: in.ID, File: f}, 400)
 	reject(t, s, op, Request{Op: OpInitiative, ID: in.ID, Measure: m}, 400)

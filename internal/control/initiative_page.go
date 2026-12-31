@@ -59,7 +59,7 @@ type pageText struct {
 }
 
 // upkeep is what an initiative has once, beside its item: its page's path,
-// what its session says of the lasting rules, and its last close.
+// what a session says of the lasting rules, and its last close.
 type upkeep struct {
 	Path   string        `json:"path,omitempty"`
 	Rules  *LastingRules `json:"rules,omitempty"`
@@ -136,7 +136,7 @@ func readPage(tx *Tx, item Item, version int) (Response, error) {
 // editPage sets the text of item's page, which takes the version it was read
 // at, its path or both.
 func (s Service) editPage(tx *Tx, a Actor, item Item, version int, change InitiativeChange) (Response, error) {
-	if err := directs(tx, a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	if change.Path == nil && change.Text == nil || change.Yes {

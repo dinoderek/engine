@@ -8,7 +8,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine serve --backup <path> [--db <path>] [--token-file <path>]\n" +
 	"engine serve --upgrade-hold <run> --commit <sha> --hosts <host>,… [--db <path>] [--token-file <path>]   (engine upgrade's own step)\n" +
 	"engine do --repo <repo> --word <word> --title <text> --body-file <path|-> [--tier <tier>] [--requires <caps>] [--priority P0|P1|P2] [--after <ids>] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
-	"engine repo short <repo> <name> --version <n>\n" +
+	"engine repo short <repo> <name> --version <n>   (operator only, as is every change of a repository)\n" +
 	"engine repo behind <repo> strict|relaxed [--rule-file <toml>] --version <n>\n" +
 	"engine repo follow-ups <repo> on|off --version <n>\n" +
 	"engine follow-up <task> --version <n> --title <title> --body-file <path|-> --fingerprint <key> [--blocking]\n" +
@@ -21,13 +21,13 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine plan|task edit <id> [--version <n>] [--title <text>] [--body-file <path|->] [--plan <plan>|--alone (task only)] [--depends <ids>] [--requires <caps>] [--tier <tier>] [--harness <name> --pin-reason <reason>] [--api-key-name <name>]\n" +
 	"  An edit changes only the fields it names; an empty value, as in --harness=, clears one.\n" +
 	"engine initiative …   (alias init; engine initiative --help for its usage)\n" +
-	"engine plan create|edit … [--initiative <initiative>] [--idea[=false]] [--order <n>] [--result <text>] [--lesson <text>]   (the plan's place in an initiative; an empty --initiative= leaves it)\n" +
-	"engine plan finish <idea> --pr <url> --result <text> --lesson <text>   (an idea done outside engine)\n" +
-	"engine plan preview <id>\n" +
+	"engine plan create|edit … [--initiative <initiative>] [--idea[=false]] [--order <n>] [--result <text>] [--lesson <text>]   (the plan's place in an initiative; only the operator changes the initiative of a plan there is, and an empty --initiative= leaves it)\n" +
+	"engine plan finish <idea> --pr <url> --result <text> --lesson <text>   (operator only: an idea done outside engine)\n" +
+	"engine plan preview <id>   (what switching its delivery takes: its blockers, and the version and snapshot to switch with)\n" +
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +
 	"engine task create --repo <repo> --word <word> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
-	"  A running task adds tasks to its own plan with it, without a priority, a pin or a key: [--depends <ids>] [--waiters <ids>|none]\n" +
+	"  Any session creates and edits plans and tasks of its repository. A pin, a key, a move and, once approved, an override are the operator's. A running task adding to its own plan also takes [--waiters <ids>|none].\n" +
 	"  --waiters names the plan's tasks that wait for the added one: by default each that waits for the task adding it.\n" +
 	"engine plan approve <plan> --quote <the operator's words>   (an initiative's session, for a plan of its initiative: approves and starts it)\n" +
 	"engine plan show|list|edit|approve|state <id> [--version <n>] [--state <state>]\n" +

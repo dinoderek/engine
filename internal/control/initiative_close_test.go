@@ -24,7 +24,7 @@ func TestWhatStandsInTheWayOfClosing(t *testing.T) {
 	plan, idea := c.plan(), newIdea(t, c.s, c.in, "Later")
 	finding := call(t, c.s, op, Request{Op: OpFinding, ID: c.in.ID, Body: "It is slow"}).Initiative.Findings[0]
 	all := refusal(t, c.s, closing(c.in.ID, false), 409)
-	for _, want := range []string{plan.ID + " is open (approved)", "findings still open: 1", "has not said that every lasting rule is in the permanent docs"} {
+	for _, want := range []string{plan.ID + " is open (approved)", "findings still open: 1", "no one has said that every lasting rule is in the permanent docs"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the refusal lacks %q:\n%s", want, all)
 		}
@@ -39,7 +39,7 @@ func TestWhatStandsInTheWayOfClosing(t *testing.T) {
 	call(t, c.s, c.a, Request{Op: OpRules, ID: c.in.ID, Body: "In docs/caching.md"})
 	finish(t, c.s, plan.ID)
 	rest := refusal(t, c.s, closing(c.in.ID, false), 409)
-	for _, want := range []string{plan.ID + " lacks a result and a lesson", "findings still open", "spoke of the lasting rules before " + plan.ID + " ended", "Its session says of the lasting rules: In docs/caching.md", "--yes"} {
+	for _, want := range []string{plan.ID + " lacks a result and a lesson", "findings still open", "the lasting rules were last spoken of before " + plan.ID + " ended", c.a.Name + " says of the lasting rules: In docs/caching.md", "--yes"} {
 		if !strings.Contains(rest, want) {
 			t.Errorf("the refusal lacks %q:\n%s", want, rest)
 		}

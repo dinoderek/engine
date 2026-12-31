@@ -96,8 +96,8 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	if !ok {
 		return Response{}, problem(404, "unknown item")
 	}
-	if !workerItem(tx, a, r.ID) {
-		return Response{}, problem(403, "cannot edit another execution's item")
+	if err := sessionEdits(tx, a, r, old); err != nil {
+		return Response{}, err
 	}
 	if old.Kind == KindInitiative {
 		return s.editInitiative(tx, a, r, old)
@@ -149,7 +149,7 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	tx.AppendUpdate(a, r, "edited", old.Body, s.now())
 	out := Response{Item: &old}
 	s.tellEdited(tx, a, Root(tx, old), was, old)
-	if plan := Root(tx, old); directs(tx, a) == nil && old.Kind == "task" && !slices.Equal(kept, old.Depends) {
+	if plan := Root(tx, old); manages(a) == nil && old.Kind == "task" && !slices.Equal(kept, old.Depends) {
 		out.Next = c.newFinal(plan)
 		if gap := planGap(plan, tx.ItemsOfPlan(plan.ID)); gap != "" {
 			out.Next = plan.ID + " " + gap + "."

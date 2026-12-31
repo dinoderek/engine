@@ -34,7 +34,7 @@ type InitiativeView struct {
 	// Round is its last round, due, being prepared, ready or over.
 	Round *Round `json:"round,omitempty"`
 	// Page is its page, without the text but in an OpPage's reply, Rules what
-	// its session says of the lasting rules, and Closed its close.
+	// a session says of the lasting rules, and Closed its close.
 	Page   *InitiativePage `json:"page,omitempty"`
 	Rules  *LastingRules   `json:"rules,omitempty"`
 	Closed *Closing        `json:"closed,omitempty"`

@@ -14,7 +14,7 @@ mkdir -p ~/.config/engine
 engine serve
 ```
 
-`engine serve` starts on that host, over SSH when remote. Attach with `tmux -L engine-server attach`. Logs: `~/.local/share/engine/server/serve.log`. The advertised URL uses the host's Tailscale name, port 7331. To restart, close its window and rerun.
+`engine serve` starts on that host, over SSH when remote. Attach: `tmux -L engine-server attach`. Logs: `~/.local/share/engine/server/serve.log`. The advertised URL uses the host's Tailscale name, port 7331. Restart: close its window and rerun.
 
 A `services` host starts through systemd alone, exiting 1 with its `journalctl --user -u` command on failure.
 
@@ -28,9 +28,9 @@ Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and
 
 **One-shots.** Operator-only `engine do --repo <repo> --word <word> --title <title> --body-file <card>` approves and starts a task with Outcome and Tests under a managed `one_shot` plan. Task delivery always applies. Dropping either drops both (`changing-work.md`).
 
-**Dispatch priority.** Operators set `--priority P0|P1|P2` on create or edit. Priority-only edits use `priority`. Launches block priority and ordinary edits. Plans default to P2 and tasks inherit. Dispatch order: `coordinator.md`.
+**Dispatch priority.** `--priority P0|P1|P2` goes on create or edit. Priority-only edits use `priority`. Launches block priority and ordinary edits. Plans default to P2 and tasks inherit. Dispatch order: `coordinator.md`.
 
-Sessions' card and workflow changes require the current `--version`. Operators may omit it to approve, run, stop, drop, reopen, or edit anything but a body. Ordinary edits preserve approval, state, waits and sessions. For plan moves load `changing-work.md`. Placement fields and dependencies apply at next dispatch. Planners edit only inactive cards. `set` names changed fields. Approve, run and stop persist coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` waits on those items, refusing unknown or dropped IDs and cycles. A run or stop drops the wait. `get`, `list`, `ps` and `plan-view` derive plan status (`execution-protocol.md`), task refusal status, and `progress`, `landed`, `delivery_wait` (`plan-delivery.md`). Lists beyond one plan and `overview` omit plan and task bodies. `get`, `list` and `summary` show why a ready task waits, and a keyed one's host and refusals.
+Sessions' card and workflow changes require the current `--version`. Operators may omit it to approve, run, stop, drop, reopen, or edit anything but a body. Ordinary edits preserve approval, state, waits and sessions. For plan moves load `changing-work.md`. Placement fields and dependencies apply at next dispatch. `set` names changed fields. Approve, run and stop persist coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` waits on those items, refusing unknown or dropped IDs and cycles. A run or stop drops the wait. `get`, `list`, `ps` and `plan-view` derive plan status (`execution-protocol.md`), task refusal status, and `progress`, `landed`, `delivery_wait` (`plan-delivery.md`). Lists beyond one plan and `overview` omit plan and task bodies. `get`, `list` and `summary` show why a ready task waits, and a keyed one's host and refusals.
 
 `engine lint <plan-id>` checks a plan's tasks. Delivery modes and acceptance: `plan-delivery.md`.
 
@@ -38,7 +38,7 @@ Sessions' card and workflow changes require the current `--version`. Operators m
 
 **Waiting.** Operator or current executor: `engine task wait <task> --after <id> --version <n>` atomically adds a same-repository dependency, releases queues and finalisation, ends the attempt `waiting` and sets `todo`. Dispatch resumes its branch after delivery (`plan-integration.md`). Failed, stopped or dropped dependencies leave it stuck.
 
-**Adding and finishing.** A running or in-review task may create tasks in its own open plan. Cards need Outcome and Tests, without pin, API key or overrides. `--waiters <ids>|none` names the unstarted tasks that wait for one, by default those waiting for its adder. The operator gets a notice each. `engine task finish <task> --result <line>`, from its own execution, sets a task `done` once its host confirms no change (`internal/hostops/unchanged.go`). Plan delivery: `plan-integration.md`.
+**Adding and finishing.** A running or in-review task's additions to its own open plan need Outcome and Tests. `--waiters <ids>|none` names the unstarted tasks that wait for one, by default those waiting for its adder. `engine task finish <task> --result <line>`, from its own execution, sets a task `done` once its host confirms no change (`internal/hostops/unchanged.go`). Plan delivery: `plan-integration.md`.
 
 **Repairs.** Operator-only `engine repo follow-ups <repo> on|off --version <n>` controls automatic repairs (default off). The operator or current executor can report with `engine follow-up` (engine skill). Each repository fingerprint reuses one unfinished repair, which runs alone under task delivery. Limits: `internal/control/follow_up.go`.
 
@@ -48,9 +48,9 @@ Sessions' card and workflow changes require the current `--version`. Operators m
 
 **Host controls.** Operator-only `engine host pause|resume <host>` blocks or restores placement without ending sessions. Resume lifts upgrade and quiet holds. `host move <host> [--harness <h>] [--yes]` pauses and moves matching tasks, skipping launches in flight until repeated. Unread hosts require confirmation. Operator actions take over recovery holds.
 
-**Refused launches.** Configuration refusals end task attempts uncounted, return running tasks to todo and notify once per host, harness and reason (`hosts-and-sessions.md`, "Placement").
+**Refused launches.** Configuration refusals end attempts uncounted, return running tasks to todo and notify once per host, harness and reason (`hosts-and-sessions.md`, "Placement").
 
-**Harness pins.** Only operators add, change or clear (empty) a pin, with `--harness` and `--pin-reason`.
+**Harness pins.** Operator-only `--harness` and `--pin-reason` set or clear (empty) one.
 
 **Task API keys.** `--api-key-name` selects a declared key compatible with the card's harness pin (`hosts-and-sessions.md`, "API keys"). Recovery keeps the attempt's snapshot.
 
@@ -74,7 +74,7 @@ The operator credential is an owner-only regular file. Each session has a creden
 
 ## Session access
 
-`accessOps` classifies every operation. Every session reads ordinary work of its repository (`reach`), initiatives and drop previews too. Another repository's is refused, left out or a bare ID. The operator inbox and private notices stay closed. A session's own item decides what it may change; privileged operations are refused.
+`accessOps` classifies every operation. Every session reads ordinary work of its repository (`reach`), initiatives and drop previews too. Another repository's is refused, left out or a bare ID. Every session also changes that work (`sharedWork`): plans, cards, priorities, delivery, initiatives. The operator hears of changes to approved plans (`tellDirected`) and keeps pins, API keys, agreed overrides, moves and repository settings (`sessionEdits`). A session's own item decides the rest. The operator inbox, private notices and privileged operations stay closed.
 
 The server log (on a `services` host, its journal) gets a `session-access` JSON line (`accessLine`) for each live session's request that reaches another group's work or is refused access. A write is `committed` only after its commit; its retry is `replayed`, with the same `request`. A moved item appears before (`item`) and after (`now`). To find changes across groups:
 

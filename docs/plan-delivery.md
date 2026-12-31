@@ -15,7 +15,9 @@ delivery fields on write.
 
 ## Commands
 
-Operator only. Changes require `--version` (409 if stale).
+Changes require `--version` (409 if stale). The operator alone changes a
+repository. A session may do the rest in its own (`control-server.md`,
+"Session access").
 
 | Command | Does |
 | --- | --- |
@@ -27,14 +29,12 @@ Operator only. Changes require `--version` (409 if stale).
 `plan show` returns the plan's `delivery`, `gates` and `integration`, so the
 operator sees them before approving it.
 
-A request carrying a mode, a gate contract or an integration branch from a
-worker or the coordinator is a 403. One from the operator anywhere but these
-commands is a 400, and so is any integration branch.
+A mode or a gate contract anywhere but in these commands is refused, and so is
+any integration branch.
 
 ## Changing a plan's mode
 
-Run `engine plan preview <plan>` as operator. This read previews the
-opposite mode. Inspect delivered and remaining tasks, stale instructions,
+Run `engine plan preview <plan>`. This read previews the opposite mode. Inspect delivered and remaining tasks, stale instructions,
 approval, acceptance, gates, branch and blockers. Stop active dispatch with
 `engine plan stop <plan>` and let sessions finish. A waiting plan already
 has dispatch off. Stopping it clears its waits.
@@ -49,7 +49,8 @@ and identical branch tip on origin. Open or merged branch PRs and missing eviden
 Preview again. Apply with `engine plan delivery <plan> --delivery plan
 --version <version> --snapshot <snapshot> --request-key <key>`. The server
 rechecks hosts and validates the preview against current records in one
-write. A stale snapshot returns 409. Use the same procedure with
+write. It asks no host for a request it refuses anyway (`converts`). A stale
+snapshot returns 409. Use the same procedure with
 `--delivery task` to revert before integration. The snapshot is optional
 for revert and empty unplanned plans. Completion or integration fixes the
 mode. A provisioned branch must still be at its recorded base on origin, even if no integration was acknowledged.
@@ -148,8 +149,7 @@ plan has a single final task again.
 
 Adding or moving a task into a planned plan requires Outcome and Tests.
 A task depending on the acceptance task becomes the new acceptance task.
-Otherwise an addition by the operator, or by a running task of the plan,
-becomes a prerequisite of the acceptance task and its session is told. A queued request or finalisation turn is
+Otherwise an addition becomes a prerequisite of the acceptance task and its session is told. A queued request or finalisation turn is
 withdrawn and the session ends waiting. Dispatch resumes its branch when
 ready. A final merge in flight refuses the addition, and the acceptance task
 adds none while it delivers.

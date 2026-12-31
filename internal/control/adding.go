@@ -10,8 +10,7 @@ import (
 // operator's notice.
 const addedTitle = 200
 
-// planTask is the task whose session a is, when it is one of plan's. Such a
-// session adds tasks to its plan, and changes none of the others.
+// planTask is the task whose session a is, when it is one of plan's.
 func planTask(tx *Tx, a Actor, plan string) (Item, bool) {
 	if a.Role != "worker" || plan == "" {
 		return Item{}, false
@@ -31,8 +30,7 @@ func waitersField(r Request) error {
 
 // adder is the task whose session adds r's card to its plan, or none for
 // anyone else's creation. The plan was approved without the card, so the task
-// has to be at work and the card complete, and what only the operator grants
-// stays the operator's: a pin, an API key and an override.
+// has to be at work and the card complete, and an override stays the operator's.
 func adder(tx *Tx, a Actor, r Request) (Item, error) {
 	item := r.Item
 	own, ok := planTask(tx, a, item.Plan)
@@ -52,10 +50,6 @@ func adder(tx *Tx, a Actor, r Request) (Item, error) {
 		return Item{}, problem(409, "%s is %s: only a running task adds one", own.ID, StateWord(own.State))
 	case own.Dropped != nil || own.PlanMove != nil:
 		return Item{}, problem(409, "%s is about to be dropped or moved, so it adds nothing", own.ID)
-	case item.Harness != "" || r.PinReason != "" || item.APIKeyName != "":
-		return Item{}, problem(403, "only the operator pins a harness or selects an API key: add the task without")
-	case r.Recipient != "" || r.RequiresReply || r.ReplyTo != 0:
-		return Item{}, problem(400, "a new task carries no message: ask or tell on %s", own.ID)
 	case len(item.Body) > MaxRepairBody || strings.ContainsRune(item.Body, 0):
 		return Item{}, problem(400, "a card is at most %d bytes of text", MaxRepairBody)
 	case overridesLine(item.Body) != "":
@@ -143,14 +137,15 @@ func unstarted(tx *Tx, t Item) bool {
 	return (t.State == "todo" || t.State == "failed") && !active(tx, t) && t.Dropped == nil && t.PlanMove == nil
 }
 
-// tellAdded tells the operator that own, or the session of the plan's
-// initiative, added a task to their approved plan, on the plan's thread, which
-// its other tasks read too. It returns what the adding session is told:
-// nothing, when anyone else added it.
+// tellAdded tells the operator that own, or another session but the plan's
+// planner, added a task to their approved plan, on the plan's thread, which its
+// other tasks read too. It returns what the adding session is told: nothing,
+// when anyone else added it.
 func (s Service) tellAdded(tx *Tx, a Actor, own, added Item) string {
 	who := own.ID
 	if who == "" {
-		if added.Kind != "task" || initiativeSession(tx, a).ID == "" || !begun(tx.item(added.Plan)) {
+		plan := tx.item(added.Plan)
+		if added.Kind != "task" || a.Role != "worker" || !begun(plan) || plansItself(tx, a, plan) {
 			return ""
 		}
 		who = "The session of " + sessionName(tx, a)

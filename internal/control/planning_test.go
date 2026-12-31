@@ -82,7 +82,6 @@ func TestPlanningScopeAndLifetime(t *testing.T) {
 	p := newIdea(t, c.s, c.in, "First")
 	a := startPlanning(t, c.s, op, c.in, p)
 	reject(t, c.s, a, Request{Op: OpRoundSaved, ID: c.in.ID}, 403)
-	reject(t, c.s, a, Request{Op: OpFinding, ID: other.ID, Body: "no"}, 403)
 	if err := c.s.Store.Read(bg, func(tx *Tx) error { storeListsLeaveOut(t, tx, c.in, a.Attempt); return tx.Err() }); err != nil {
 		t.Fatal(err)
 	}
