@@ -23,7 +23,7 @@ nothing unasked.
 
 ## One-shot
 
-For `do <ask>`, read the affected code and docs. Propose a plan if it needs several. Ask first only about open product questions. Write a full card as `references/cards.md` says. Run `engine do --repo <repo> --word <word> --title <title> --body-file <card> --request-key <key>` as operator. This approves and starts the work. Report the task name.
+For `do <ask>`, read the affected code and docs. Propose a plan if it needs several PRs. Ask first only open product questions. Write a full card as `references/cards.md` says. Run `engine do --repo <repo> --word <word> --title <title> --body-file <card> --request-key <key>` as operator. This approves and starts the work. Report the task name.
 
 ## Modes
 
