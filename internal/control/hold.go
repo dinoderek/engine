@@ -1,6 +1,7 @@
 package control
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -9,7 +10,7 @@ import (
 // session (directing), whom they are told of, in one
 // transaction (halt): r.Body, when given, says why. A task with no execution
 // to end, such as a todo or finished one, or whose dispatch is in flight or
-// unresolved, is refused.
+// unresolved, is refused, but the operator takes over a session's hold.
 func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 	item, err := heldTarget(tx, a, r)
 	if err != nil {
@@ -18,6 +19,9 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 	why, err := stopWhy(r)
 	if err != nil {
 		return Response{}, err
+	}
+	if a.Role == "operator" && item.Held && slices.Contains([]string{HeldByInitiative, HeldByAsked, HeldBySession}, item.HeldBy) {
+		return s.keepHeld(tx, a, item, why), nil
 	}
 	at, ok := tx.Attempt(item.Attempt)
 	if !ok || at.State == "ended" || item.State == "done" || item.State == "failed" || at.Ending == EndStopped {
@@ -32,10 +36,22 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 	by.who = directorText(by.director) + " stopped the task"
 	if by.director != "" {
 		by.heldBy = HeldByInitiative
+		if s.asked(tx, a) {
+			by.heldBy = HeldByAsked
+		}
 	}
 	out := s.halt(tx, a, item, at, by)
 	s.tellDirected(tx, a, tx.item(item.Plan), Parts{Lead: "stopped " + item.ID + " of " + item.Plan, Detail: "Why: " + why, Next: "engine task resume " + item.ID})
 	return out, nil
+}
+
+// keepHeld makes the hold of item, which a session stopped, the operator's own.
+func (s Service) keepHeld(tx *Tx, a Actor, item Item, why string) Response {
+	item.HeldBy = ""
+	item.Version++
+	tx.PutItem(item)
+	u := tx.AppendUpdate(a, Request{ID: item.ID}, "held", because("the operator took over the hold: only they resume the task", why), s.now())
+	return Response{Item: &item, Updates: []Update{u}}
 }
 
 // stopWhy is the reason a stop gives, trimmed, empty when it gives none.

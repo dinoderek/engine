@@ -48,6 +48,9 @@ func (s Service) startSingle(tx *Tx, a Actor, p *Item, id string, after []string
 	case p.OneShot:
 		note = "Operator approved one-shot "
 	}
+	if a.Role == "worker" {
+		p.SessionAfter = p.After
+	}
 	p.Version++
 	tx.PutItem(*p)
 	tx.AppendUpdate(a, Request{ID: p.ID}, "approve", note+id, s.now())

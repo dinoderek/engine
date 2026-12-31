@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -58,7 +59,7 @@ func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	var updates []Update
 	asked := operatorSpokeOf(tx, task, at, s.now())
 	if r.Op == "stop" {
-		stop := s.stoppedBy(a, plan)
+		stop := cmp.Or(plan.SessionStop, s.stoppedBy(a, plan)) // the first keeps the waits
 		if asked || operatorHalted(tx, plan) {
 			stop = nil
 		}
@@ -101,20 +102,24 @@ const askedWithin = 30 * time.Minute
 // ask a session to stop: a run, an edit or a new priority does not.
 var spoken = []string{"say", "ask", "reply", "resolved"}
 
-// operatorSpokeOf reports whether the operator lately typed in task's session,
-// or wrote on the task or its plan: a session stops at their word, or on its
-// own judgement, and does not say which.
+// operatorSpokeOf reports whether the operator lately typed in the session at of
+// task, or wrote on the task or its plan: a session stops at their word, or on
+// its own judgement, and does not say which. For an initiative, whose thread
+// also has what they typed in its other sessions, that does not count.
 func operatorSpokeOf(tx *Tx, task Item, at Attempt, now time.Time) bool {
 	from := now.Add(-askedWithin)
 	if at.OperatorSpoke.After(from) {
 		return true
 	}
 	for _, id := range []string{task.ID, task.Plan} {
+		if id == "" {
+			continue
+		}
 		for u := range tx.UpdatesAboutNewestFirst(id) {
 			if u.At.Before(from) {
 				break
 			}
-			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || u.Kind == KindPaneMessage || u.Kind == KindPaneAnswer {
+			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || (u.Kind == KindPaneMessage || u.Kind == KindPaneAnswer) && task.Kind != KindInitiative {
 				return true
 			}
 		}

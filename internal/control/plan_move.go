@@ -174,9 +174,18 @@ func (c *changing) destination(task *Item, from Item, r Request) error {
 
 // A wait on the managed plan follows its only task.
 func (c *changing) removeSingle(from Item, id string) {
-	for _, p := range c.tx.WaitingPlans() {
-		if i := slices.Index(p.After, from.ID); i >= 0 {
-			p.After[i] = id
+	for _, p := range append(c.tx.WaitingPlans(), c.tx.stoppedWaiting()...) {
+		lists := [][]string{p.After, p.SessionAfter}
+		if p.SessionStop != nil {
+			lists = append(lists, p.SessionStop.After, p.SessionStop.SessionAfter)
+		}
+		found := false
+		for _, list := range lists {
+			if i := slices.Index(list, from.ID); i >= 0 {
+				list[i], found = id, true
+			}
+		}
+		if found {
 			p.Version++
 			c.tx.PutItem(p)
 		}

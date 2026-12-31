@@ -12,7 +12,7 @@ const (
 	approvalsShown = 7 * 24 * time.Hour
 	approvalsMax   = 10
 	// planLeft is what a plan that is not approved keeps of a card that moved
-	// to another.
+	// to another, or of its own move between initiatives by a session.
 	planLeft = "card-left"
 )
 
@@ -43,10 +43,9 @@ type SessionApproval struct {
 
 // planChanged is the last update that changed what plan or a card of it says:
 // a card that was dropped, deleted or moved away counts too, and so does a
-// priority or a place in an initiative that a session gave: words typed in one
-// initiative's session are about no plan that came to it since.
+// priority that a session gave.
 func (t *Tx) planChanged(plan string) Update {
-	u, _ := fetch[Update](t, "SELECT data FROM updates WHERE item IN (SELECT id FROM items WHERE id=?1 OR plan=?1) AND (kind NOT IN ("+unchanging+") OR kind IN ('priority','initiative') AND author<>?2) ORDER BY id DESC LIMIT 1", plan, operatorActor.Name)
+	u, _ := fetch[Update](t, "SELECT data FROM updates WHERE item IN (SELECT id FROM items WHERE id=?1 OR plan=?1) AND (kind NOT IN ("+unchanging+") OR kind='priority' AND author<>?2) ORDER BY id DESC LIMIT 1", plan, operatorActor.Name)
 	return u
 }
 

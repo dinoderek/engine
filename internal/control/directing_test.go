@@ -246,6 +246,58 @@ func TestAStopAtTheOperatorsWordIsTheirs(t *testing.T) {
 	}
 }
 
+// What a session stopped or dropped just after the operator spoke to it, they
+// or that session bring back, and what the operator took over, only they.
+func TestWhatASessionDoesAtTheOperatorsWordIsNotOthersToUndo(t *testing.T) {
+	t.Parallel()
+	for _, spoke := range []bool{false, true} {
+		w := fleetWorld(t)
+		runPlan(t, w.s, w.cross.ID)
+		working(t, w.s, w.strange)
+		runPlan(t, w.s, w.sibling.ID)
+		if spoke {
+			storeWrite(t, w.s, func(tx *Tx) {
+				changeAttempt(tx, w.main.Attempt, func(at *Attempt) { at.OperatorSpoke = w.s.now() })
+			})
+		}
+		for _, r := range []Request{{Op: "task-stop", ID: w.strange.ID, Body: "x"}, stopPlan(w.cross.ID), stopPlan(w.sibling.ID), {Op: "drop", ID: w.single.ID, Body: "x"}} {
+			call(t, w.s, w.main, r)
+		}
+		undo := []Request{{Op: "task-resume", ID: w.strange.ID}, {Op: "run", ID: w.cross.ID}, w.moves(t, w.near.ID, w.alone.ID), {Op: "run", ID: w.sibling.ID}, {Op: "reopen", ID: w.single.ID}}
+		for _, r := range undo {
+			want := 0
+			if spoke {
+				want = 403
+			}
+			if got := refusedWith(t, w.s, w.planning, r); got != want {
+				t.Errorf("spoke %v: %s by another session gives HTTP %d", spoke, r.Op, got)
+			}
+			if spoke {
+				call(t, w.s, w.main, r)
+			}
+		}
+	}
+	w := fleetWorld(t)
+	runPlan(t, w.s, w.cross.ID)
+	working(t, w.s, w.strange)
+	call(t, w.s, w.main, Request{Op: "task-stop", ID: w.strange.ID, Body: "x"})
+	call(t, w.s, op, Request{Op: "task-stop", ID: w.strange.ID, Body: "Leave it"})
+	reject(t, w.s, w.main, Request{Op: "task-resume", ID: w.strange.ID}, 403)
+	reject(t, w.s, op, Request{Op: "task-stop", ID: w.strange.ID}, 409)
+}
+
+// Two sessions' stops of one plan leave what the operator had it wait on.
+func TestASecondStopKeepsTheWaits(t *testing.T) {
+	t.Parallel()
+	w := fleetWorld(t)
+	runPlan(t, w.s, w.plan.ID, w.strange.ID)
+	call(t, w.s, w.main, stopPlan(w.plan.ID))
+	call(t, w.s, w.executor, stopPlan(w.plan.ID))
+	if got := call(t, w.s, w.planner, Request{Op: "run", ID: w.plan.ID}).Item; got.Coordinating || !slices.Equal(got.After, []string{w.strange.ID}) {
+		t.Errorf("run: %+v", got)
+	}
+}
+
 // A question to the operator, and a hard stop, outlive every session's change
 // of the task that waits on it, in a batch and with its plan too.
 func TestNoSessionLosesAQuestion(t *testing.T) {
@@ -346,6 +398,14 @@ func TestNoSessionEndsItselfByAccident(t *testing.T) {
 	})
 	call(t, w.s, w.executor, stopPlan(w.cross.ID))
 	w.alive(t)
+	changeItemOf := func(state string, version int) {
+		storeWrite(t, w.s, func(tx *Tx) {
+			changeItem(tx, w.idea.ID, func(p *Item) { p.State, p.ApprovedVersion = state, version })
+		})
+	}
+	changeItemOf("approved", 1)
+	reject(t, w.s, w.planning, Request{Op: "drop", ID: w.idea.ID, Body: "x"}, 409)
+	changeItemOf("prepare", 0)
 	call(t, w.s, w.main, Request{Op: "drop", ID: w.idea.ID}) // its initiative's session may
 	reject(t, w.s, w.planning, Request{Op: "get", ID: w.idea.ID}, 403)
 }

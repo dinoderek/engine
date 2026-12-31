@@ -14,9 +14,12 @@ type Drop struct {
 	State string `json:"state,omitempty"`
 	By    string `json:"by"`
 	// Director is the item whose session asked for it (DirectedBy).
-	Director string    `json:"director,omitempty"`
-	Why      string    `json:"why,omitempty"`
-	At       time.Time `json:"at"`
+	Director string `json:"director,omitempty"`
+	// Asked is set when the operator had just spoken to that session: only
+	// they, or that session, reopen the item.
+	Asked bool      `json:"asked,omitempty"`
+	Why   string    `json:"why,omitempty"`
+	At    time.Time `json:"at"`
 	// Plan is the plan a task was dropped with: reopening that plan brings
 	// the task back, and no task dropped by itself.
 	Plan string `json:"plan,omitempty"`
@@ -46,7 +49,7 @@ func (s Service) drop(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	c := s.changing(tx, a)
-	d := Drop{By: a.Name, Director: tx.director(a.Name), Why: why, At: c.now}
+	d := Drop{By: a.Name, Director: tx.director(a.Name), Asked: s.asked(tx, a), Why: why, At: c.now}
 	if err := c.each(r, c.droppable, func(item Item) { c.drop(item, d) }); err != nil {
 		return Response{}, err
 	}
@@ -133,7 +136,7 @@ func (c *changing) dropPlan(plan Item, d Drop) {
 		c.tx.dropCauses(plan.ID)
 	}
 	if d.Director != "" && plan.SessionStop == nil && approved(c.tx, plan) && !operatorHalted(c.tx, plan) {
-		plan.SessionStop = &SessionStop{By: d.By, At: c.now, After: plan.After, SessionAfter: plan.SessionAfter}
+		plan.SessionStop = &SessionStop{By: d.By, At: c.now, After: plan.After, SessionAfter: plan.SessionAfter, Asked: d.Asked}
 	}
 	plan.Coordinating, plan.After, plan.SessionAfter = false, nil, nil
 	c.close(plan, d, notes, d.because("dropped"))

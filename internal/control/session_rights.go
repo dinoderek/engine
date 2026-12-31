@@ -17,6 +17,9 @@ type SessionStop struct {
 	At           time.Time `json:"at"`
 	After        []string  `json:"after,omitempty"`
 	SessionAfter []string  `json:"session_after,omitempty"`
+	// Asked is set when the operator had just spoken to the session: only
+	// they, or that session, run the plan again.
+	Asked bool `json:"asked,omitempty"`
 }
 
 // sessionRights are the operations an initiative's own session may run besides
@@ -155,6 +158,7 @@ func (s Service) sessionIntent(tx *Tx, a Actor, plan *Item, r Request) (string, 
 		return "", problem(409, "%s is not running", plan.ID)
 	}
 	stop := s.stoppedBy(a, *plan)
+	stop.Asked = s.asked(tx, a)
 	if err := s.coordinate(tx, plan, r.Op, r.Item.After); err != nil {
 		return "", err
 	}
@@ -179,7 +183,7 @@ func (s Service) sessionRuns(tx *Tx, a Actor, plan *Item, after []string) error 
 	if len(after) == 0 && stopped && len(plan.After) == 0 {
 		after = all
 	}
-	if err := startable(tx, *plan, after); err != nil {
+	if err := startable(tx, a, *plan, after); err != nil {
 		return err
 	}
 	if err := s.coordinate(tx, plan, "run", after); err != nil {

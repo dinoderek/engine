@@ -170,26 +170,106 @@ func asksStill(t *testing.T, s Service, id string) (open bool) {
 	return open
 }
 
-// A session's drop that waited is called off when its task asked the operator
-// something meanwhile.
+// A session's drop that waited, of a task or its plan, is called off with all
+// that went with it when a task asked the operator something meanwhile.
 func TestAPendingDropLeavesALaterQuestion(t *testing.T) {
 	t.Parallel()
 	for _, asks := range []bool{false, true} {
+		for _, whole := range []bool{false, true} {
+			w := fleetWorld(t)
+			dropped, beside := w.strange, newTask(t, w.s, w.plan.Repo, w.cross.ID)
+			if whole {
+				dropped = w.cross
+			}
+			worker, out := dispatch(t, w.s, w.strange)
+			call(t, w.s, w.executor, Request{Op: "drop", ID: dropped.ID, Body: "Not needed"})
+			launched(t, w.s, out.Attempt.ID)
+			if asks {
+				call(t, w.s, worker, Request{Op: "ask", ID: w.strange.ID, Body: "Which way?"})
+			}
+			applyDrops(t, w.s)
+			got := itemOf(t, w.s, dropped.ID)
+			if (got.State == StateCancelled) == asks || (got.Dropped == nil) != asks || asksStill(t, w.s, w.strange.ID) != asks {
+				t.Errorf("asks %v: %+v", asks, got)
+			}
+			if other := itemOf(t, w.s, beside.ID); (other.State == StateCancelled) != (whole && !asks) {
+				t.Errorf("asks %v, whole %v: its sibling is %+v", asks, whole, other)
+			}
+			if told := toOperator(t, w.s, dropped.ID); asks && !strings.Contains(told[len(told)-1].Lead, "was not dropped, as the session of "+w.own.ID) {
+				t.Errorf("the operator is told %+v", told)
+			}
+		}
+	}
+}
+
+// A card starts nowhere while a question on its plan holds it, nor once the
+// operator took the plan's approval back.
+func TestATransferStartsNothingHeldBack(t *testing.T) {
+	t.Parallel()
+	w := fleetWorld(t)
+	_, worker := working(t, w.s, w.strange)
+	idle := newTask(t, w.s, w.plan.Repo, w.cross.ID)
+	asked := call(t, w.s, worker, Request{Op: "ask", ID: w.cross.ID, Body: "Which way?"}).Updates[0]
+	reject(t, w.s, w.executor, w.moves(t, idle.ID, ""), 409)
+	reject(t, w.s, w.executor, w.moves(t, idle.ID, w.alone.ID), 409)
+	call(t, w.s, op, Request{Op: "resolve", ReplyTo: asked.ID, Body: "This one"})
+	call(t, w.s, w.executor, w.moves(t, idle.ID, w.alone.ID))
+	call(t, w.s, op, overrideTo(w.alone.ID, "prepare"))
+	reject(t, w.s, w.executor, w.moves(t, idle.ID, ""), 403)
+}
+
+// The waits of a one-shot that a session made, or had a plan wait on, are
+// sessions' to lift, also once its card is in a plan again.
+func TestASessionsWaitsStayTheirs(t *testing.T) {
+	t.Parallel()
+	w := fleetWorld(t)
+	card := *call(t, w.s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: w.plan.Repo, Plan: w.cross.ID, Title: "Last", Body: addedCard, Depends: []string{w.strange.ID}}}).Item
+	own := call(t, w.s, w.executor, w.moves(t, card.ID, "")).Item.Plan
+	if got := itemOf(t, w.s, own); !slices.Equal(got.After, []string{w.strange.ID}) || !slices.Equal(got.SessionAfter, got.After) {
+		t.Fatalf("alone: %+v", got)
+	}
+	for _, id := range []string{w.sibling.ID, w.alone.ID} {
+		call(t, w.s, w.executor, Request{Op: "run", ID: id, Item: Item{After: []string{own}}})
+	}
+	call(t, w.s, w.executor, stopPlan(w.alone.ID))
+	call(t, w.s, w.planner, w.moves(t, card.ID, w.cross.ID))
+	stop := itemOf(t, w.s, w.alone.ID).SessionStop
+	for _, waits := range [][]string{itemOf(t, w.s, w.sibling.ID).After, itemOf(t, w.s, w.sibling.ID).SessionAfter, stop.After, stop.SessionAfter} {
+		if !slices.Equal(waits, []string{card.ID}) {
+			t.Errorf("a wait on the one-shot is now %v", waits)
+		}
+	}
+	call(t, w.s, w.planner, Request{Op: "run", ID: w.sibling.ID})
+}
+
+// No change of plan or initiative gives another initiative's sessions the
+// right to undo recovery's hold or the operator's move.
+func TestNoTransferGivesAnInitiativesRights(t *testing.T) {
+	t.Parallel()
+	for what, hold := range map[string]func(*accessWorld){
+		"recovery's hold": func(w *accessWorld) {
+			storeWrite(t, w.s, func(tx *Tx) {
+				changeItem(tx, w.strange.ID, func(it *Item) { it.Held, it.HeldBy = true, HeldByRecovery })
+			})
+		},
+		"the operator's move": func(w *accessWorld) {
+			working(t, w.s, w.strange)
+			call(t, w.s, op, Request{Op: "task-move", ID: w.strange.ID, Move: &MoveRequest{Host: "spare"}})
+			storeWrite(t, w.s, func(tx *Tx) {
+				changeAttempt(tx, itemOf(t, w.s, w.strange.ID).Attempt, func(at *Attempt) { at.State, at.Reason, at.MoveHost = "running", "", "" })
+			})
+		},
+	} {
 		w := fleetWorld(t)
-		worker, out := dispatch(t, w.s, w.strange)
-		call(t, w.s, w.executor, Request{Op: "drop", ID: w.strange.ID, Body: "Not needed"})
-		launched(t, w.s, out.Attempt.ID)
-		if asks {
-			call(t, w.s, worker, Request{Op: "ask", ID: w.strange.ID, Body: "Which way?"})
+		hold(w)
+		for kind, a := range w.sessions() {
+			for _, r := range []Request{w.links(t, w.cross.ID, w.in.ID), w.moves(t, w.strange.ID, w.sibling.ID)} {
+				if got := refusedWith(t, w.s, a, r); got != 403 {
+					t.Errorf("%s, by the %s session: HTTP %d", what, kind, got)
+				}
+			}
 		}
-		applyDrops(t, w.s)
-		got := itemOf(t, w.s, w.strange.ID)
-		if (got.State == StateCancelled) == asks || (got.Dropped == nil) != asks || asksStill(t, w.s, w.strange.ID) != asks {
-			t.Errorf("asks %v: %+v", asks, got)
-		}
-		if told := toOperator(t, w.s, w.strange.ID); asks && !strings.Contains(told[len(told)-1].Lead, "was not dropped, as the session of "+w.own.ID) {
-			t.Errorf("the operator is told %+v", told)
-		}
+		call(t, w.s, w.executor, w.moves(t, w.strange.ID, w.alone.ID)) // to no initiative
 	}
 }
 
@@ -221,6 +301,10 @@ func TestARelinkGrantsNothingElse(t *testing.T) {
 	reject(t, c.s, c.a, ok, 409)
 	c.pass(time.Minute)
 	c.say("Yes, start it", *c.now)
+	c.pass(time.Minute)
+	order := linking(draft.ID, InitiativeLink{Order: 1}, fieldOrder)
+	order.Version = itemOf(t, c.s, draft.ID).Version
+	call(t, c.s, other, order) // says nothing else than it did
 	if got := call(t, c.s, c.a, ok).Item; got.ApprovedVersion == 0 {
 		t.Errorf("approved: %+v", got)
 	}

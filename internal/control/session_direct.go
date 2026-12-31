@@ -11,6 +11,16 @@ import (
 // task, such as that of its initiative, and not by the task's own.
 const HeldByInitiative = "initiative"
 
+// HeldByAsked is Item.HeldBy for such a stop when the operator had just spoken
+// to the session (asked): they, or that session (Attempt.Director), resume it.
+const HeldByAsked = "asked"
+
+// asked reports whether the operator lately spoke to the session a, which may
+// then be doing what they said.
+func (s Service) asked(tx *Tx, a Actor) bool {
+	return a.Role == "worker" && operatorSpokeOf(tx, executionOwner(tx, a), tx.attempt(a.Attempt), s.now())
+}
+
 // tells allows a message on any initiative, plan or task of the repository.
 func tells(tx *Tx, own Item, r Request) error {
 	item, _ := tx.Item(r.ID)

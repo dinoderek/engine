@@ -13,6 +13,12 @@ func (t *Tx) WaitingPlans() []Item {
 	return fetchAll[Item](t, "SELECT data FROM items WHERE "+waiting+byNumber)
 }
 
+// stoppedWaiting are the plans that wait on nothing now, but did when a session
+// stopped them (SessionStop.After), and will again.
+func (t *Tx) stoppedWaiting() []Item {
+	return fetchAll[Item](t, "SELECT data FROM items WHERE kind='plan' AND json_extract(data, '$.session_stop.after') IS NOT NULL AND NOT "+waiting+byNumber)
+}
+
 // setAfter makes plan wait on the plans and tasks after names: a later pass
 // starts it once every one is done (StartWaiting). It refuses a plan that
 // already runs, an unknown ID, a dropped one (deadEnd), and a

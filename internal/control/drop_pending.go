@@ -146,20 +146,29 @@ func (c *changing) apply(item Item) {
 	}
 }
 
-// lapses calls off the drop of a task by a session when the task came to wait
-// on the operator meanwhile (resettable), and tells them.
-func (c *changing) lapses(task Item) bool {
-	d := *task.Dropped
-	if task.Kind != "task" || d.Director == "" || d.Plan != "" || c.inFlight(task) != "" {
+// lapses calls off a session's drop when item, or, for one that its plan's drop
+// takes, any other work of the plan, came to wait on the operator meanwhile
+// (resettable), and tells them.
+func (c *changing) lapses(item Item) bool {
+	d := *item.Dropped
+	if d.Plan != "" {
+		item = c.tx.item(d.Plan)
+	}
+	if d.Director == "" || item.Kind == "task" && c.inFlight(item) != "" {
 		return false
 	}
-	err := resettable(c.tx, task)
-	if err != nil {
-		c.callOff(task, err.Error())
-		c.tx.AppendMessage(coordinatorActor, Request{ID: task.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-			fmt.Sprintf("%s was not dropped, as %s asked.", task.ID, d.DirectedBy()), err.Error(), ""), c.now)
+	check := resettable
+	if item.Kind == "plan" {
+		check = resettablePlan
 	}
-	return err != nil
+	err := check(c.tx, item)
+	if err == nil {
+		return false
+	}
+	c.reopen(item, err.Error())
+	c.tx.AppendMessage(coordinatorActor, Request{ID: item.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
+		fmt.Sprintf("%s was not dropped, as %s asked.", item.ID, d.DirectedBy()), err.Error(), ""), c.now)
+	return true
 }
 
 // completes reports whether item is a plan with nothing left to drop: every

@@ -19,8 +19,8 @@ Only the main session uses the item’s attempt pointer, receives comment
 pointers and handles rounds and restarts. Each planning record holds its
 own current attempt, clear boundary and worktree name. Quiet holds belong
 to the individual session across resumes and conversation loss. Any
-session runs again a plan that another stopped, unless the operator asked
-for the stop. Task and planner credentials see
+session runs again a plan that another stopped, unless the operator had
+just spoken to that session. Task and planner credentials see
 neither the kept windows nor their operator notices.
 
 After approval the session can still save findings, documents and the brief.

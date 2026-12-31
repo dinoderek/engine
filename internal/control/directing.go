@@ -85,6 +85,8 @@ func resumable(tx *Tx, a Actor, task Item) error {
 	switch {
 	case task.Held && task.HeldBy == "":
 		return problem(403, "the operator stopped %s, or had its session stop it: only they resume it", task.ID)
+	case task.Held && task.HeldBy == HeldByAsked && tx.attempt(task.Attempt).Director != tx.director(a.Name):
+		return problem(403, "the operator had just spoken to the session that stopped %s: only they, or that session, resume it", task.ID)
 	case task.Held && task.HeldBy == HeldByRecovery && !ofItsOwn(tx, a, Root(tx, task)):
 		return problem(403, "recovery holds %s: only the operator, or the session of its initiative, resumes it", task.ID)
 	}
@@ -164,6 +166,8 @@ func dropsWork(tx *Tx, a Actor, item Item, r Request) error {
 	switch {
 	case item.ID == owner.ID || whole && (plan.ID == owner.ID || plan.ID == owner.Plan):
 		return problem(409, "dropping %s would end this session: engine task stop %s stops its own task", item.ID, owner.ID)
+	case whole && begun(plan) && plan.ID == tx.attempt(a.Attempt).Planning:
+		return problem(409, "dropping %s would end this session: engine plan session close ends it first", item.ID)
 	case begun(plan) && strings.TrimSpace(r.Body) == "":
 		return problem(400, "say why with --why: the operator is told")
 	case !whole:
@@ -173,6 +177,11 @@ func dropsWork(tx *Tx, a Actor, item Item, r Request) error {
 			return err
 		}
 	}
+	return resettablePlan(tx, plan)
+}
+
+// resettablePlan is resettable for plan and each open task of it.
+func resettablePlan(tx *Tx, plan Item) error {
 	if OwnQuestion(tx, plan.ID) > 0 {
 		return problem(409, "%s waits on the operator's answer: this would lose the question", plan.ID)
 	}
@@ -196,13 +205,20 @@ func unattendedPlan(tx *Tx, plan Item) error {
 	return nil
 }
 
-// reopensWork leaves what the operator dropped for them to bring back.
-func reopensWork(tx *Tx, _ Actor, item Item, _ Request) error {
+// reopensWork leaves what the operator dropped for them to bring back, and what
+// a session dropped at their word for them or that session.
+func reopensWork(tx *Tx, a Actor, item Item, _ Request) error {
 	if plan := Root(tx, item); plan.OneShot {
 		item = plan
 	}
-	if item.Deleted == nil && (item.State == StateCancelled || item.Dropped != nil) && (item.Dropped == nil || item.Dropped.Director == "") {
+	d := item.Dropped
+	switch {
+	case item.Deleted != nil || item.State != StateCancelled && d == nil:
+		return nil // the operation refuses it
+	case d == nil || d.Director == "":
 		return problem(403, "the operator dropped %s: only they reopen it", item.ID)
+	case d.Asked && d.Director != tx.director(a.Name):
+		return problem(403, "the operator had just spoken to the session that dropped %s: only they, or that session, reopen it", item.ID)
 	}
 	return nil
 }
@@ -235,8 +251,11 @@ func without(ids, others []string) []string {
 }
 
 // startable refuses a session to start work of plan that the operator stopped,
-// or has wait on more than after names.
-func startable(tx *Tx, plan Item, after []string) error {
+// or had another session stop, or has wait on more than after names.
+func startable(tx *Tx, a Actor, plan Item, after []string) error {
+	if stop := plan.SessionStop; stop != nil && stop.Asked && tx.director(stop.By) != tx.director(a.Name) {
+		return problem(403, "the operator had just spoken to the session that stopped %s: only they, or that session, start its work", plan.ID)
+	}
 	if operatorHalted(tx, plan) {
 		return problem(403, "%s was stopped at the operator's word: only they start its work", plan.ID)
 	}
@@ -262,20 +281,23 @@ func transferable(tx *Tx, a Actor, r Request, task Item) error {
 	switch {
 	case task.ID == executionOwner(tx, a).ID:
 		return problem(409, "moving %s to another plan would end this session: another session, or the operator, moves it", task.ID)
-	case alone && !begun(from):
+	case alone && !approved(tx, from):
 		return problem(403, "%s is not approved, so %s cannot start on its own: only the operator approves it", from.ID, task.ID)
 	case line != "" && (begun(from) || starts) && (!agreed || !starts):
 		return problem(403, "only the operator moves a card with overrides, as %q opens, unless they agreed it and the other plan is approved too", line)
 	case line != "" && starts && now.Body != task.Body:
 		return keepsOverrides(task, r)
 	}
-	if err := cmp.Or(openWork(tx, a, task), resettable(tx, task), startable(tx, from, nil)); err != nil {
+	if q := NewStartHold(tx, task.ID); q > 0 {
+		return problem(409, "%s waits on the answer to question %d, on its plan", task.ID, q)
+	}
+	if err := cmp.Or(openWork(tx, a, task), resettable(tx, task), startable(tx, a, from, nil)); err != nil {
 		return err
 	}
 	if alone {
 		return nil
 	}
-	if err := openWork(tx, a, to); err != nil || !starts {
+	if err := cmp.Or(openWork(tx, a, to), keepsInitiative(tx, task, from, to)); err != nil || !starts {
 		return err
 	}
 	return wellFormed(tx, Item{ID: task.ID, Kind: "task", Plan: to.ID}, now)
@@ -283,9 +305,7 @@ func transferable(tx *Tx, a Actor, r Request, task Item) error {
 
 // sessionRelinks allows a session to change the initiative of a plan, but not
 // of its own, as that decides what private records it reads, nor of one with
-// an open planning conversation, which the change would close. A session takes
-// no plan into its own initiative that has a hold or a move only a session of
-// that initiative may undo.
+// an open planning conversation, which the change would close.
 func sessionRelinks(tx *Tx, a Actor, r Request, plan Item) error {
 	owner := executionOwner(tx, a)
 	if plan.ID == owner.ID || plan.ID == owner.Plan {
@@ -294,13 +314,27 @@ func sessionRelinks(tx *Tx, a Actor, r Request, plan Item) error {
 	if err := unattendedPlan(tx, plan); err != nil {
 		return err
 	}
-	if r.Item.Initiative == nil || r.Item.Initiative.ID != owner.ID {
+	to := plan
+	to.Initiative = r.Item.Initiative
+	for _, t := range tx.ItemsOfPlan(plan.ID) {
+		if err := keepsInitiative(tx, t, plan, to); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// keepsInitiative refuses a session to take task, by a change of its plan or
+// of its plan's initiative, into another initiative, whose sessions could then
+// undo a hold of recovery's or a move of the operator's that none could before
+// (ofItsOwn).
+func keepsInitiative(tx *Tx, task, from, to Item) error {
+	in := initiativeOf(tx, to)
+	if in == "" || in == initiativeOf(tx, from) || Closed(task.State) {
 		return nil
 	}
-	for _, t := range tx.ItemsOfPlan(plan.ID) {
-		if !Closed(t.State) && (t.Held && t.HeldBy == HeldByRecovery || operatorMovedLast(tx, t)) {
-			return problem(403, "%s is held by recovery, or was moved by the operator: only they take %s into this initiative", t.ID, plan.ID)
-		}
+	if task.Held && task.HeldBy == HeldByRecovery || operatorMovedLast(tx, task) {
+		return problem(403, "%s is held by recovery, or was moved by the operator: only they take it into %s", task.ID, in)
 	}
 	return nil
 }
