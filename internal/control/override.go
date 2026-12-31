@@ -306,7 +306,7 @@ func (c *changing) overridePlan(plan Item, r Request, why string) {
 // brought back from done, starts nothing until it is run, so that no pass acts
 // on it before the operator has corrected its tasks.
 func (c *changing) openPlan(plan Item, want, was string) (Item, []string) {
-	plan.NoChange = nil
+	plan.NoChange, plan.SessionStop = nil, nil // it stands as the operator says now
 	if was == "done" {
 		plan.Initiative = plan.Initiative.reopened()
 	}

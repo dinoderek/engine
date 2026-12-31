@@ -201,6 +201,12 @@ func TestNoSessionUndoesWhatTheOperatorHolds(t *testing.T) {
 			}
 		})
 	}
+	// Nor does a session's stop from before what they set by hand open it.
+	runPlan(t, w.s, w.plan.ID)
+	call(t, w.s, w.main, stopPlan(w.plan.ID))
+	call(t, w.s, op, overrideTo(w.plan.ID, "prepare"))
+	call(t, w.s, op, overrideTo(w.plan.ID, "planned"))
+	reject(t, w.s, w.planner, Request{Op: "run", ID: w.plan.ID}, 403)
 	// Dropped and brought back, by sessions, their holds still stand.
 	for _, plan := range []Item{w.cross, w.sibling} {
 		call(t, w.s, w.executor, Request{Op: "drop", ID: plan.ID, Body: "x"})
