@@ -139,8 +139,13 @@ func replyCommand(tx *Tx, a Actor, r Request) (Request, string, error) {
 			return r, "", err
 		}
 	}
-	if a.Role == "worker" && tx.item(parent.Item).Deleted != nil {
-		return r, "", problem(409, "%s is deleted", parent.Item)
+	if on := tx.item(parent.Item); a.Role == "worker" {
+		switch {
+		case on.ID == "" || on.Kind == "repo":
+			return r, "", problem(403, "a session writes on an initiative, a plan or a task")
+		case on.Deleted != nil:
+			return r, "", problem(409, "%s is deleted", on.ID)
+		}
 	}
 	r.ID = parent.Item
 	kind := r.Op

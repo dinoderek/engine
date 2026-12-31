@@ -468,6 +468,8 @@ func TestASessionTalksAsItself(t *testing.T) {
 		}
 		mine := call(t, w.s, op, Request{Op: "say", ID: far.ID, Body: "Elsewhere"}).Updates[0]
 		reject(t, w.s, a, Request{Op: "reply", ReplyTo: mine.ID, Body: "x"}, 403)
+		shared := call(t, w.s, op, Request{Op: "say", ID: w.plan.Repo, Body: "To all"}).Updates[0]
+		reject(t, w.s, a, Request{Op: "reply", ReplyTo: shared.ID, Body: "x"}, 403)
 		reject(t, w.s, a, Request{Op: "reply", ReplyTo: mine.ID, Body: "x", Recipient: "operator"}, 403)
 		reject(t, w.s, a, Request{Op: "ask", ID: w.strange.ID, Body: "May I?"}, 403)
 	}
