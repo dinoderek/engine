@@ -31,7 +31,7 @@ whose absence would skip tests, and require Chromium.
 | `versions` | the version pins agree | `docs/versions.md` |
 | `docs-check` | the doc rules below | `scripts/doc-budgets.tsv` |
 | `harness-names` | no string literal or identifier names a harness outside the adapters | `scripts/lanes.tsv` (flags) |
-| `race` (extra) | the tests pass under the race detector: nightly on every package, locally by explicit selection for complex concurrency (`change-gates.md`) | `scripts/lanes.tsv` (`-timeout`) |
+| `race` (extra) | Race detection one package at a time to avoid CPU contention. Tests stay parallel within packages. Local selection in `change-gates.md`. | `scripts/lanes.tsv` (`-p`, `-timeout`) |
 
 `imports` checks only layers (the compiler rejects cycles), on non-test
 imports of files built on the host OS. A rule whose importer or target matches no package fails the lane.
