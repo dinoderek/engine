@@ -50,18 +50,17 @@ list's Deleted.
 
 ## Who may do what
 
-The operator does everything, and alone closes, reopens, finishes an idea,
-chooses the session's host and moves a plan in or out. Every session of the
-repository creates initiatives and changes their records, page, plans and cards
-(`control-server.md`, "Session access"). It reads them less rounds' records and
+The operator does everything, and alone closes, reopens, finishes an idea and
+chooses the session's host. Every session of the repository creates initiatives,
+changes their records and page, directs their plans and cards, and moves a plan
+other than its own in or out (`control-server.md`, "Session access"). It reads them less rounds' records and
 documents, private notices and typed conversation, save an approval's quote.
 
 The initiative's main and planning sessions (`initiative-sessions.md`) also have
-the rights in `sessionRights`: a plan stop it may undo, its tasks' stop, resume
-and move, dropping its cards and unapproved plans, approval on the operator's
-words, a quiet hold per session, and telling any plan or task of its repository.
-The operator alone resumes what they stopped. Only the main session handles
-rounds. A session of one of its plans tells it.
+the rights in `sessionRights`, such as approval on the operator's words and a
+quiet hold per session. In their initiative they alone, beside the operator,
+lift recovery's holds, redirect the operator's moves and drop a plan with an open
+planning session (`directing.go`). Only the main session handles rounds.
 
 ## When you add an operation or a list
 

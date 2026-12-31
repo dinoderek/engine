@@ -261,8 +261,13 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Incident != nil {
 		return s.incident(tx, r)
 	}
-	if a.Role == "worker" && (r.Op == "stop" || r.Op == "task-stop") && initiativeSession(tx, a).ID == "" {
-		return s.stopOwn(tx, a, r)
+	if a.Role == "worker" {
+		if stopsItself(tx, a, r) {
+			return s.stopOwn(tx, a, r)
+		}
+		if err := s.directing(tx, a, r); err != nil {
+			return Response{}, err
+		}
 	}
 	switch r.Op {
 	case "unattended", "unattended-show":

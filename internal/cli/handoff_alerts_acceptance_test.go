@@ -76,9 +76,19 @@ func (r *handoff) tap(m message, data string) string {
 	done := make(chan struct{})
 	go func() { defer close(done); r.loop.Run(ctx) }()
 	defer func() { cancel(); <-done }()
-	eventually(r.t, "both taps' answers", func() bool { return len(r.bot.sent("answerCallbackQuery")) >= before+2 })
-	toast, _ := r.bot.sent("answerCallbackQuery")[before].Body["text"].(string)
-	return toast
+	// A tap whose answer was out before the loop last ended comes again: only
+	// the answers to these count.
+	toasts := func() (out []string) {
+		for _, m := range r.bot.sent("answerCallbackQuery")[before:] {
+			if id, _ := m.Body["callback_query_id"].(string); strings.HasPrefix(id, fmt.Sprintf("tap-%d-", before)) {
+				text, _ := m.Body["text"].(string)
+				out = append(out, text)
+			}
+		}
+		return out
+	}
+	eventually(r.t, "both taps' answers", func() bool { return len(toasts()) >= 2 })
+	return toasts()[0]
 }
 
 // helpers has the helpers' loop look, and the bot after it.

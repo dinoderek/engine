@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -166,6 +167,13 @@ func (s Service) editLink(tx *Tx, a Actor, r Request, old Item) (Response, error
 		return Response{}, err
 	}
 	out.Item = &item
+	if was, now := initiativeOf(tx, old), initiativeOf(tx, item); was != now {
+		if a.Role == "worker" && item.ApprovedVersion == 0 {
+			// Words typed in one initiative's session are about no plan that came to it since.
+			tx.AppendUpdate(a, Request{ID: item.ID}, planLeft, fmt.Sprintf("moved from %s to %s", cmp.Or(was, "no initiative"), cmp.Or(now, "no initiative")), s.now())
+		}
+		s.tellDirected(tx, a, item, Parts{Lead: fmt.Sprintf("moved %s from %s to %s", item.ID, cmp.Or(was, "no initiative"), cmp.Or(now, "no initiative")), Next: "engine plan show " + item.ID})
+	}
 	return out, nil
 }
 

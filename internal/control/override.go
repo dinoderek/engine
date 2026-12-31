@@ -278,7 +278,7 @@ func (c *changing) overridePlan(plan Item, r Request, why string) {
 		if r.Item.PR != "" {
 			plan.PR = r.Item.PR
 		}
-		plan.After, plan.AfterNotice, plan.AfterSince, plan.SessionStop = nil, "", time.Time{}, nil
+		plan.After, plan.SessionAfter, plan.AfterNotice, plan.AfterSince, plan.SessionStop = nil, nil, "", time.Time{}, nil
 		if in := plan.Integration; in != nil && plan.Delivered == nil {
 			notes = append(notes, fmt.Sprintf("No delivery is recorded, so engine keeps its branch %s and its tasks' worktrees: remove them yourself.", in.Branch))
 		}
@@ -306,7 +306,7 @@ func (c *changing) overridePlan(plan Item, r Request, why string) {
 // brought back from done, starts nothing until it is run, so that no pass acts
 // on it before the operator has corrected its tasks.
 func (c *changing) openPlan(plan Item, want, was string) (Item, []string) {
-	plan.NoChange = nil
+	plan.NoChange, plan.SessionStop = nil, nil // it stands as the operator says now
 	if was == "done" {
 		plan.Initiative = plan.Initiative.reopened()
 	}
@@ -315,7 +315,7 @@ func (c *changing) openPlan(plan Item, want, was string) (Item, []string) {
 		c.tx.dropCauses(plan.ID)
 	}
 	if want == "prepare" {
-		plan.After, plan.AfterNotice, plan.AfterSince = nil, "", time.Time{}
+		plan.After, plan.SessionAfter, plan.AfterNotice, plan.AfterSince = nil, nil, "", time.Time{}
 		return plan, []string{"It awaits approval. Sessions already running go on: engine task stop ends one."}
 	}
 	if plan.ApprovedVersion == 0 {

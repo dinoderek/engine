@@ -37,7 +37,7 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 	case "run", "stop":
 		var err error
-		if why, err = s.operatorIntent(tx, a, &item, r); err != nil {
+		if why, err = s.intent(tx, a, &item, r); err != nil {
 			return Response{}, err
 		}
 	case "state":
@@ -52,6 +52,9 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 		state += " (waiting on " + strings.Join(item.After, ", ") + ")"
 	}
 	tx.AppendUpdate(a, r, r.Op, because(fmt.Sprintf("%s (version %d)", state, item.Version), why), s.now())
+	if retries(r) {
+		s.tellDirected(tx, a, Root(tx, item), Parts{Lead: "retried " + item.ID + " of " + item.Plan, Next: "engine task stop " + item.ID})
+	}
 	if r.Op == "state" && item.State == "done" {
 		s.planEnded(tx, item)
 	}
@@ -60,7 +63,12 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 
 // moveState moves item to the state r gives, and its PR.
 func moveState(tx *Tx, a Actor, item *Item, r Request, now time.Time) error {
-	if !workerItem(tx, a, item.ID) {
+	switch {
+	case a.Role == "worker" && item.State == "failed" && retries(r):
+		if err := retryable(tx, a, *item, r); err != nil {
+			return err
+		}
+	case a.Role == "worker" && item.ID != executionOwner(tx, a).ID:
 		return problem(403, "cannot change another execution's state")
 	}
 	if err := stateChange(tx, a, *item, r.State); err != nil {
@@ -93,12 +101,11 @@ func approvePlan(a Actor, plan *Item) error {
 	return nil
 }
 
-// operatorIntent is the operator's run or stop of a plan (coordinate), or its
-// initiative's session's (sessionIntent), and the reason a stop gives, when it
-// gives one.
-func (s Service) operatorIntent(tx *Tx, a Actor, item *Item, r Request) (why string, err error) {
-	if own := initiativeSession(tx, a); own.ID != "" {
-		return s.sessionIntent(tx, a, own, item, r)
+// intent is the operator's run or stop of a plan (coordinate), or a session's
+// (sessionIntent), and the reason a stop gives, when it gives one.
+func (s Service) intent(tx *Tx, a Actor, item *Item, r Request) (why string, err error) {
+	if a.Role == "worker" {
+		return s.sessionIntent(tx, a, item, r)
 	}
 	if err = operator(a); err != nil {
 		return "", err
@@ -125,7 +132,7 @@ func (s Service) coordinate(tx *Tx, item *Item, op string, after []string) error
 		if op != "run" {
 			return problem(400, "only run takes --after")
 		}
-		item.SessionStop = nil
+		item.SessionStop, item.SessionAfter = nil, nil
 		return setAfter(tx, item, after)
 	}
 	if op == "stop" && item.Coordinating {
@@ -136,7 +143,7 @@ func (s Service) coordinate(tx *Tx, item *Item, op string, after []string) error
 		tx.dropCauses(item.ID)
 	}
 	item.Coordinating, item.SessionStop = op == "run", nil
-	item.After, item.AfterNotice, item.AfterSince = nil, "", time.Time{}
+	item.After, item.SessionAfter, item.AfterNotice, item.AfterSince = nil, nil, "", time.Time{}
 	return nil
 }
 
@@ -174,8 +181,8 @@ func stateChange(tx *Tx, a Actor, item Item, want string) error {
 	if !slices.Contains(allowed[item.State], want) {
 		return problem(409, "cannot move %s to %s", StateWord(item.State), want)
 	}
-	if item.State == "failed" && a.Role != "operator" {
-		return problem(403, "only operator can retry a failed task")
+	if item.State == "failed" && a.Role == "coordinator" {
+		return problem(403, "only the operator or a session retries a failed task")
 	}
 	if item.State == "needs-human" && a.Role != "operator" && a.Role != "coordinator" {
 		return problem(403, "operator must resolve the hard stop")

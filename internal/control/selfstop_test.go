@@ -67,7 +67,7 @@ func TestASessionStopsItsPlanAndItsOwnTaskTogether(t *testing.T) {
 	}
 }
 
-func TestASessionStopsNothingElse(t *testing.T) {
+func TestASessionsStopOfItsOwnIsChecked(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	task, worker, idle := repairing(t, s)
@@ -90,10 +90,9 @@ func TestASessionStopsNothingElse(t *testing.T) {
 		r      Request
 		status int
 	}{
-		"another task of its plan":       {worker, stopSelf(sibling.ID), 403},
-		"a todo task of its plan":        {worker, stopSelf(idle.ID), 403},
+		"a todo task of its plan":        {worker, stopSelf(idle.ID), 409},
 		"an unknown task":                {worker, stopSelf("t999"), 403},
-		"another plan":                   {worker, stopPlan(other.ID), 403},
+		"a plan that does not run":       {worker, stopPlan(other.ID), 409},
 		"a plan's stop on its task":      {worker, stopPlan(task.ID), 403},
 		"a task's stop on its plan":      {worker, stopSelf(task.Plan), 403},
 		"a planner's plan":               {planner, stopPlan(drafted.ID), 403},
@@ -103,8 +102,7 @@ func TestASessionStopsNothingElse(t *testing.T) {
 		"an attempt the operator ended":  {endedBy, stopSelf(ended.ID), 403},
 		"the coordinator, a task":        {coordinatorActor, stopSelf(task.ID), 403},
 		"the coordinator, a plan":        {coordinatorActor, stopPlan(task.Plan), 403},
-		"a session's resume":             {worker, Request{Op: "task-resume", ID: task.ID}, 403},
-		"a session's run":                {worker, Request{Op: "run", ID: task.Plan}, 403},
+		"a session's resume":             {worker, Request{Op: "task-resume", ID: task.ID}, 409},
 		"no reason for the task":         {worker, Request{Op: "task-stop", ID: task.ID, Body: " \n"}, 400},
 		"no reason for the plan":         {worker, Request{Op: "stop", ID: task.Plan}, 400},
 		"a reason too long":              {worker, Request{Op: "task-stop", ID: task.ID, Body: strings.Repeat("é", DetailRunes+1)}, 400},

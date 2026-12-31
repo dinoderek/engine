@@ -94,6 +94,9 @@ func messageTarget(tx *Tx, a Actor, r Request) error {
 		if a.Role == "worker" && target.Repo != executionOwner(tx, a).Repo {
 			return problem(403, "cannot message another repository")
 		}
+		if a.Role == "worker" && target.Deleted != nil {
+			return problem(409, "%s is deleted", target.ID)
+		}
 	}
 	if r.Item.Plan != "" {
 		return problem(400, "a message takes no plan; ask on the plan itself")
@@ -127,13 +130,22 @@ func replyCommand(tx *Tx, a Actor, r Request) (Request, string, error) {
 	if !ok {
 		return r, "", problem(404, "unknown update")
 	}
+	// A session answers, as itself, what it reads and is not the operator's to answer.
+	if !reachOf(tx, a).update(tx, parent) {
+		return r, "", problem(403, "cannot reply for another execution")
+	}
 	if parent.Recipient == "operator" {
 		if err := operator(a); err != nil {
 			return r, "", err
 		}
 	}
-	if parent.Item != "" && !workerItem(tx, a, parent.Item) {
-		return r, "", problem(403, "cannot reply for another execution")
+	if on := tx.item(parent.Item); a.Role == "worker" {
+		switch {
+		case on.ID == "" || on.Kind == "repo":
+			return r, "", problem(403, "a session writes on an initiative, a plan or a task")
+		case on.Deleted != nil:
+			return r, "", problem(409, "%s is deleted", on.ID)
+		}
 	}
 	r.ID = parent.Item
 	kind := r.Op

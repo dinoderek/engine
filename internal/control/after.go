@@ -13,6 +13,12 @@ func (t *Tx) WaitingPlans() []Item {
 	return fetchAll[Item](t, "SELECT data FROM items WHERE "+waiting+byNumber)
 }
 
+// stoppedWaiting are the plans that wait on nothing now, but did when a session
+// stopped them (SessionStop.After), and will again.
+func (t *Tx) stoppedWaiting() []Item {
+	return fetchAll[Item](t, "SELECT data FROM items WHERE kind='plan' AND json_extract(data, '$.session_stop.after') IS NOT NULL AND NOT "+waiting+byNumber)
+}
+
 // setAfter makes plan wait on the plans and tasks after names: a later pass
 // starts it once every one is done (StartWaiting). It refuses a plan that
 // already runs, an unknown ID, a dropped one (deadEnd), and a
@@ -73,7 +79,7 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 	pending, stuck, _ := waitingOn(tx, plan.ID, after)
 	if !pending && approved(tx, plan) && plan.State != "done" {
 		body := fmt.Sprintf("started: %s done", strings.Join(plan.After, ", "))
-		plan.After, plan.AfterNotice, plan.AfterSince, plan.Coordinating = nil, "", time.Time{}, true
+		plan.After, plan.SessionAfter, plan.AfterNotice, plan.AfterSince, plan.Coordinating = nil, nil, "", time.Time{}, true
 		plan.Version++
 		tx.PutItem(plan)
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, "run", fmt.Sprintf("%s (version %d)", body, plan.Version), s.now())

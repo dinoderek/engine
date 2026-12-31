@@ -52,7 +52,7 @@ A closed initiative answers `closedReads` and refuses every change, and no plan
 of it can be opened (`workable`), save while it is deleted: a restore names those. An ended one may still get its result and
 lesson. Its session closes and its open round
 is called off. A page is removed by a one-shot that waits for the operator's
-approval, since only the operator starts work.
+approval, which starts it.
 
 `engine initiative reopen` drops that one-shot unless it was approved, and says
 what became of the page. It does not open the session.

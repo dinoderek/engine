@@ -1,16 +1,27 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 )
 
+// stopsItself reports whether r, by the session a, stops its own item, or the
+// plan of its own task.
+func stopsItself(tx *Tx, a Actor, r Request) bool {
+	if r.Op != "stop" && r.Op != "task-stop" {
+		return false
+	}
+	owner := executionOwner(tx, a)
+	return owner.Kind != KindInitiative && (r.ID == owner.ID || r.Op == "stop" && owner.Kind == "task" && r.ID == owner.Plan)
+}
+
 // stopOwn is a session's stop of its own task (task-stop), or of its task's
 // plan with that task (stop), in one transaction: the plan's coordination
 // stops as the operator's stop does, and the task is held as theirs is
-// (halt). A session stops nothing else, resumes nothing and must say why. It
+// (halt). It must say why. It
 // is refused while a merge or an integration is under way whose result it
 // must hear; an open question refuses nothing, and is withdrawn. The
 // operator gets one notice of what stopped, what still runs and how to
@@ -20,9 +31,9 @@ func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	task, target := executionOwner(tx, a), r.ID
 	switch {
 	case task.Kind != "task":
-		return Response{}, problem(403, "a planner cannot stop its plan: only the operator or a session running one of its tasks can")
+		return Response{}, problem(403, "a planner does not stop the plan it writes: the operator or another session can")
 	case r.Op == "task-stop" && target != task.ID, r.Op == "stop" && target != task.Plan:
-		return Response{}, problem(403, "a session stops only its own task, %s, or that task's plan, %s: anything else requires the operator", task.ID, task.Plan)
+		return Response{}, problem(403, "%s is a task: engine task stop stops it, and engine plan stop its plan, %s, with it", task.ID, task.Plan)
 	}
 	if v := tx.item(target).Version; r.Version != 0 && r.Version != v {
 		return Response{}, problem(409, "version is %d", v)
@@ -46,17 +57,23 @@ func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	plan := tx.item(task.Plan)
 	var updates []Update
+	asked := operatorSpokeOf(tx, task, at, s.now())
 	if r.Op == "stop" {
+		stop := cmp.Or(plan.SessionStop, s.stoppedBy(a, plan)) // the first keeps the waits
+		if asked || operatorHalted(tx, plan) {
+			stop = nil
+		}
 		if err := s.coordinate(tx, &plan, r.Op, r.Item.After); err != nil {
 			return Response{}, err
 		}
+		plan.SessionStop = stop
 		plan.Version++
 		tx.PutItem(plan)
 		updates = append(updates, tx.AppendUpdate(a, Request{ID: plan.ID}, r.Op,
 			because(fmt.Sprintf("%s (version %d): %s's session stopped the plan and its own task", plan.State, plan.Version, task.ID), why), s.now()))
 	}
 	kind, heldBy := NoticeSession, ""
-	if !operatorSpokeOf(tx, task, at, s.now()) {
+	if !asked {
 		kind, heldBy = NoticeStuck, HeldBySession
 	}
 	out := s.halt(tx, a, task, at, cause{who: "its own session stopped the task", why: why, heldBy: heldBy})
@@ -73,7 +90,7 @@ func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	notice := tx.AppendMessage(coordinatorActor, Request{ID: target, Recipient: "operator"}, "say",
 		NoticeOf(kind, lead, Paragraphs("Why: "+why, running, "Its work is kept: engine pushes the branch, closes the session and keeps the worktree."), resume), s.now())
 	out.Updates = append(append(updates, out.Updates...), notice)
-	out.Next = Paragraphs(fmt.Sprintf("%s is held and this session's credential has ended. End your turn: the coordinator pushes the branch and closes the window, keeping the worktree. The operator, or its initiative's session, resumes it with `%s`.", task.ID, resume), running)
+	out.Next = Paragraphs(fmt.Sprintf("%s is held and this session's credential has ended. End your turn: the coordinator pushes the branch and closes the window, keeping the worktree. The operator, or a session unless they asked for this stop, resumes it with `%s`.", task.ID, resume), running)
 	return out, nil
 }
 
@@ -85,20 +102,24 @@ const askedWithin = 30 * time.Minute
 // ask a session to stop: a run, an edit or a new priority does not.
 var spoken = []string{"say", "ask", "reply", "resolved"}
 
-// operatorSpokeOf reports whether the operator lately typed in task's session,
-// or wrote on the task or its plan: a session stops at their word, or on its
-// own judgement, and does not say which.
+// operatorSpokeOf reports whether the operator lately typed in the session at of
+// task, or wrote on the task, its plan or the one it prepares: a session stops at their word, or on
+// its own judgement, and does not say which. For an initiative, whose thread
+// also has what they typed in its other sessions, that does not count.
 func operatorSpokeOf(tx *Tx, task Item, at Attempt, now time.Time) bool {
 	from := now.Add(-askedWithin)
 	if at.OperatorSpoke.After(from) {
 		return true
 	}
-	for _, id := range []string{task.ID, task.Plan} {
+	for _, id := range []string{task.ID, task.Plan, at.Planning} {
+		if id == "" {
+			continue
+		}
 		for u := range tx.UpdatesAboutNewestFirst(id) {
 			if u.At.Before(from) {
 				break
 			}
-			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || u.Kind == KindPaneMessage || u.Kind == KindPaneAnswer {
+			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || (u.Kind == KindPaneMessage || u.Kind == KindPaneAnswer) && task.Kind != KindInitiative {
 				return true
 			}
 		}

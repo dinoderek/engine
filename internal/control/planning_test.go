@@ -174,7 +174,7 @@ func TestPlanningEndCannotBeUndoneByImmediateReopen(t *testing.T) {
 	}
 }
 
-func TestOnlyTheStoppingSessionCanRestartWork(t *testing.T) {
+func TestAnySessionRestartsWhatAnotherStopped(t *testing.T) {
 	t.Parallel()
 	c := newRoundCase(t)
 	p := c.plan()
@@ -183,13 +183,13 @@ func TestOnlyTheStoppingSessionCanRestartWork(t *testing.T) {
 	second := startPlanning(t, c.s, c.a, c.in, newIdea(t, c.s, c.in, "Two"))
 	for _, by := range []Actor{c.a, first, second} {
 		call(t, c.s, by, Request{Op: "stop", ID: p.ID, Body: "Pause to measure"})
-		run := Request{Op: "run", ID: p.ID}
-		for _, other := range []Actor{c.a, first, second} {
-			if other != by {
-				reject(t, c.s, other, run, 403)
-			}
+		other := first
+		if by == first {
+			other = second
 		}
-		call(t, c.s, by, run)
+		if got := call(t, c.s, other, Request{Op: "run", ID: p.ID}).Item; !got.Coordinating || got.SessionStop != nil {
+			t.Errorf("restarted: %+v", got)
+		}
 	}
 }
 

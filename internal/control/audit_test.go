@@ -91,8 +91,8 @@ func TestALineSaysWhoseWorkASessionTouched(t *testing.T) {
 			{Request{Op: "delete", ID: w.single.ID, Version: 1}, single, accessRefused, 403},
 			{Request{Op: "overturn", ID: w.strange.ID}, strange, accessRefused, 403},
 			// Refused before its name is resolved.
-			{Request{Op: "reopen", ID: itemOf(t, w.s, w.strange.ID).Name}, strange, accessRefused, 403},
-			{Request{Op: "cancel", ID: strings.ToUpper(w.strange.ID)}, strange, accessRefused, 403},
+			{Request{Op: "restore", ID: itemOf(t, w.s, w.strange.ID).Name}, strange, accessRefused, 403},
+			{Request{Op: "restore", ID: strings.ToUpper(w.strange.ID)}, strange, accessRefused, 403},
 		} {
 			if role == KindInitiative && c.target == near {
 				continue // its own
@@ -167,7 +167,7 @@ func TestAWriteIsLoggedByWhatItCameTo(t *testing.T) {
 	if got := l.one(t, send(other)); got.Result != accessRefused || got.Status != 409 || got.Request != first.Request {
 		t.Errorf("the key used again: %+v", got)
 	}
-	if got := l.one(t, send(Request{Op: "task-stop", ID: w.single.ID, Body: "x", Key: "k2"})); got.Result != accessRefused || got.Status != 403 {
+	if got := l.one(t, send(Request{Op: "task-stop", ID: w.single.ID, Body: "x", Key: "k2"})); got.Result != accessRefused || got.Status != 409 {
 		t.Errorf("a refused stop: %+v", got)
 	}
 	if now := call(t, w.s, op, Request{Op: "updates", ID: w.single.ID}).Updates; len(now) != len(thread) {
@@ -205,8 +205,7 @@ func TestAWriteThatRollsBackIsLoggedAsFailed(t *testing.T) {
 	}
 }
 
-// A move is logged with where the item was and where it is. Only the operator
-// moves a card between plans, so the change is made here as that would be.
+// A move is logged with where the item was and where it is.
 func TestAMoveIsLoggedWithBothItsEnds(t *testing.T) {
 	t.Parallel()
 	w, l := auditedWorld(t)
@@ -214,21 +213,23 @@ func TestAMoveIsLoggedWithBothItsEnds(t *testing.T) {
 	was := accessTarget{"item", w.next.ID, w.plan.ID, w.in.ID, relationSame}
 	to := accessTarget{"to", w.alone.ID, w.alone.ID, "", relationUngrouped}
 	now := accessTarget{"now", w.next.ID, w.alone.ID, "", relationUngrouped}
-	if got := l.one(t, func() { reject(t, w.s, w.main, r, 403) }); got.Result != accessRefused || !slices.Equal(got.Targets, []accessTarget{was, to}) {
+	stale := r
+	stale.Version--
+	if got := l.one(t, func() { reject(t, w.s, w.main, stale, 409) }); got.Result != accessRefused || !slices.Equal(got.Targets, []accessTarget{was, to}) {
 		t.Errorf("a refused move: %s", Encode(got))
 	}
-	got := l.one(t, func() {
-		moved := w.s.trailOf(w.main, r)
-		storeWrite(t, w.s, func(tx *Tx) {
-			moved.names(tx, r)
-			changeItem(tx, w.next.ID, func(it *Item) { it.Plan = w.alone.ID })
-			it := tx.item(w.next.ID)
-			moved.did(tx, r, Response{Item: &it})
-		})
-		moved.log(nil)
-	})
-	if got.Result != accessCommitted || !slices.Equal(got.Targets, []accessTarget{was, to, now}) {
-		t.Errorf("a move: %s", Encode(got))
+	for _, result := range []string{accessCommitted, accessReplayed} {
+		got := l.one(t, func() { call(t, w.s, w.main, r) })
+		if targets := []accessTarget{was, to, now}; result == accessCommitted && !slices.Equal(got.Targets, targets) || got.Result != result {
+			t.Errorf("a move, %s: %s", result, Encode(got))
+		}
+	}
+	// A plan taken to another initiative is logged with both of them.
+	r = linking(w.sibling.ID, InitiativeLink{ID: w.other.ID}, fieldInitiative)
+	r.Version = itemOf(t, w.s, w.sibling.ID).Version
+	want := []accessTarget{{"item", w.sibling.ID, w.sibling.ID, w.in.ID, relationPlan}, {"to", w.other.ID, "", w.other.ID, relationInitiative}, {"now", w.sibling.ID, w.sibling.ID, w.other.ID, relationInitiative}}
+	if got := l.one(t, func() { call(t, w.s, w.executor, r) }); !slices.Equal(got.Targets, want) {
+		t.Errorf("a plan's move: %s", Encode(got))
 	}
 }
 
@@ -299,7 +300,7 @@ func TestABroadReadIsOneBoundedLine(t *testing.T) {
 	for i := range accessNamed + 7 {
 		ids = append(ids, fmt.Sprintf("t%d", 1000+i))
 	}
-	got = l.one(t, func() { refusedWith(t, w.s, w.executor, Request{Op: "drop", IDs: ids, Body: "x"}) })
+	got = l.one(t, func() { refusedWith(t, w.s, w.executor, Request{Op: "reopen", IDs: ids, Body: "x"}) })
 	if len(got.Targets) != accessNamed || got.More != 7 || got.Result != accessRefused {
 		t.Errorf("many names: %d targets, %d more, %s", len(got.Targets), got.More, got.Result)
 	}
@@ -319,7 +320,7 @@ func TestEveryKindOfAnswerIsCounted(t *testing.T) {
 			t.Errorf("%s: %s", r.Op, Encode(got))
 		}
 	}
-	got := l.one(t, func() { reject(t, w.s, w.executor, Request{Op: "reply", ReplyTo: said.ID, Body: "x"}, 403) })
+	got := l.one(t, func() { call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: said.ID, Body: "x"}) })
 	if want := (accessTarget{"reply", strange.ID, w.cross.ID, w.other.ID, relationInitiative}); !slices.Contains(got.Targets, want) {
 		t.Errorf("the reply: %s", Encode(got))
 	}

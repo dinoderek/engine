@@ -10,9 +10,9 @@ const (
 	// accessRead is an ordinary read: any session's, of its repository
 	// (reach).
 	accessRead access = "read"
-	// accessWork is ordinary management of plans, tasks and initiatives: any
-	// session's, of its repository, for sharedWork, and for the others what its
-	// own check names.
+	// accessWork is ordinary management and coordination of plans, tasks and
+	// initiatives: any session's, of its repository (sharedScope), but what
+	// directing keeps of a human's decision or another's execution.
 	accessWork access = "work"
 	// accessNarrow is a human decision, a destructive change or a host's
 	// hold, of which a session has at most the right its own check names.
@@ -29,10 +29,10 @@ var accessOps = map[access][]string{
 		"reviews", "review-metrics", "review-export", "timeline", "timeline-floor", "timeline-export",
 		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList},
 	accessWork: {"create", "edit", "priority", "conversion-preview", "delivery", "say", "reply",
-		"run", "stop", "task-stop", "task-resume", "task-move", "drop", "reopen", "cancel", "task-cancel",
+		"run", "stop", "task-stop", "task-resume", "task-move", "task-wait", "drop", "reopen", "cancel", "task-cancel",
 		OpFinding, OpFindingClose, OpFilePut, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules},
 	accessNarrow: {"approve", "delete", OpPlanningOpen, OpPlanningClose, OpHostQuiet, OpHostQuietEnd, OpHostQuietShow},
-	accessSelf: {KindStep, "state", "ask", "answered", "pane-input", "checkpoint", "task-wait", "follow-up", OpTaskFinish, "cleaned",
+	accessSelf: {KindStep, "state", "ask", "answered", "pane-input", "checkpoint", "follow-up", OpTaskFinish, "cleaned",
 		"merge-request", "merge-extend", "integrate-request", "final-wait", "final-turn", "final-extend", "final-release",
 		"review-submit", "review-dispose", "gate-submit", OpObservationSubmit, OpRoundSaved, OpRoundReady},
 	accessPrivileged: slices.Concat([]string{"inbox", "resolve", "decide", "decisions", "decisions-seen", "overturn", "unattended",
@@ -64,6 +64,10 @@ func privileged(a Actor, op string) error {
 	}
 	return nil
 }
+
+// retries reports whether r tries a failed task again, which is work that every
+// session coordinates, though every other change of state is its own execution's.
+func retries(r Request) bool { return r.Op == "state" && r.State == "todo" }
 
 // sharedRead reports whether op is a read that every session has alike.
 func sharedRead(op string) bool { return accessByOp[op] == accessRead }

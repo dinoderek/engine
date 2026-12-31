@@ -12,7 +12,7 @@ const (
 	approvalsShown = 7 * 24 * time.Hour
 	approvalsMax   = 10
 	// planLeft is what a plan that is not approved keeps of a card that moved
-	// to another.
+	// to another, or of its own move between initiatives by a session.
 	planLeft = "card-left"
 )
 

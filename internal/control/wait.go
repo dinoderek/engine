@@ -7,15 +7,16 @@ import (
 )
 
 // waitTask suspends a running task until the one task r.Item.After names is
-// delivered (suspend). The operator may ask it, and the task's own current
-// execution; an open question is never a way to wait on a task.
+// delivered (suspend). The operator may ask it, the task's own current
+// execution, and any other session (directing), whom they are told of; an open
+// question is never a way to wait on a task.
 func (s Service) waitTask(tx *Tx, a Actor, r Request) (Response, error) {
 	item, ok := tx.Item(r.ID)
 	if !ok || item.Kind != "task" {
 		return Response{}, problem(404, "unknown task")
 	}
-	if a.Role != "operator" && (a.Role != "worker" || a.Attempt != item.Attempt) {
-		return Response{}, problem(403, "only the operator or %s's own execution can make it wait", item.ID)
+	if err := manages(a); err != nil {
+		return Response{}, err
 	}
 	if r.Version != item.Version {
 		return Response{}, problem(409, "version is %d", item.Version)
@@ -23,7 +24,12 @@ func (s Service) waitTask(tx *Tx, a Actor, r Request) (Response, error) {
 	if len(r.Item.After) != 1 || r.Item.After[0] == "" {
 		return Response{}, problem(400, "wait names one task with --after")
 	}
-	return s.suspend(tx, a, r, item, r.Item.After[0])
+	out, err := s.suspend(tx, a, r, item, r.Item.After[0])
+	if err == nil && out.Attempt.State == "ended" && a.Attempt != item.Attempt {
+		s.tellDirected(tx, a, Root(tx, item), Parts{Lead: "made " + item.ID + " of " + item.Plan + " wait on " + r.Item.After[0],
+			Detail: "Its branch is kept, and it resumes once that is delivered.", Next: "engine task show " + item.ID})
+	}
+	return out, err
 }
 
 // suspend makes item, a task with a running execution, depend on the task

@@ -81,7 +81,7 @@ func leavable(tx *Tx, task Item, at Attempt) error {
 		return err
 	}
 	if plan := Root(tx, task); !plan.Coordinating {
-		return problem(409, "plan %s is stopped, so nothing would start the task again: only the operator runs it", plan.ID)
+		return problem(409, "plan %s is stopped, so nothing would start the task again until it is run", plan.ID)
 	}
 	return nil
 }
@@ -153,7 +153,7 @@ func (s Service) placeable(tx *Tx, pinned string) (func(harness string) bool, er
 // the task ran on that host before, however it left, so that two hosts never
 // pass a task back and forth: the word must then follow the dispatch that last
 // changed its host, so that one permits one move back. It does too when no
-// session moved the task since the operator, or its initiative's session, did,
+// session moved the task since the operator, or another session, did,
 // and must then follow that.
 func overruled(tx *Tx, task Item, host string) (since time.Time, why string) {
 	var own, operators, changed time.Time

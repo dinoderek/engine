@@ -51,7 +51,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 		if sharedRead(name) || slices.Contains(sharedWork, name) {
 			return true // tried by role in access_test.go and shared_work_test.go
 		}
-		return sessionRights[name] != nil && (id != other.ID && id != plan.ID || id == plan.ID && name == "say")
+		return sessionRights[name] != nil && (id != other.ID && id != plan.ID || name == "say")
 	}
 	for _, name := range served {
 		for _, id := range []string{"", in.ID, other.ID, plan.ID, mine.ID, repo.ID} {
@@ -75,7 +75,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 func TestAnInitiativesSessionsRightsAreOperations(t *testing.T) {
 	t.Parallel()
 	served := servedOps(t)
-	if len(sessionRights) != 17 {
+	if len(sessionRights) != 12 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {
@@ -136,7 +136,8 @@ func newPlanIn(t *testing.T, s Service, a Actor, in Item, idea bool) Item {
 func TestAnInitiativesSessionPlansItsInitiative(t *testing.T) {
 	t.Parallel()
 	s := service(t)
-	repo, foreign := repoPlan(t, s)
+	repo, _ := repoPlan(t, s)
+	_, elsewhere := repoPlan2(t, s)
 	in, other := newInitiative(t, s, repo.ID), newInitiative(t, s, repo.ID)
 	a, _ := openSession(t, s, in)
 
@@ -164,29 +165,27 @@ func TestAnInitiativesSessionPlansItsInitiative(t *testing.T) {
 		t.Log(what)
 		reject(t, s, a, r, 403)
 	}
-	refuse("move a plan out", link(plan.ID, InitiativeLink{}, fieldInitiative))
-	refuse("move a plan to another", link(plan.ID, InitiativeLink{ID: other.ID}, fieldInitiative))
-	refuse("take a plan in", link(foreign.ID, InitiativeLink{ID: in.ID}, fieldInitiative))
-	refuse("move a card", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"plan"}, Item: Item{Plan: foreign.ID}})
+	for _, to := range []string{other.ID, "", in.ID} {
+		if got := call(t, s, a, link(plan.ID, InitiativeLink{ID: to}, fieldInitiative)).Item; to == "" && got.Initiative != nil || to != "" && got.Initiative.ID != to {
+			t.Errorf("the plan moved to %q: %+v", to, got.Initiative)
+		}
+	}
 	refuse("an API key", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"api_key_name"}, Item: Item{APIKeyName: "k"}})
 	refuse("an API key, unnamed", Request{Op: "edit", ID: card.ID, Version: card.Version, Item: Item{Title: "Card", APIKeyName: "k"}})
 	refuse("no API key", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"api_key_name"}})
 	refuse("a pin", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"harness"}, Item: Item{Harness: "claude"}, PinReason: "I like it"})
-	refuse("drop elsewhere", Request{Op: "drop", IDs: []string{idea.ID, foreign.ID}})
+	refuse("drop elsewhere", Request{Op: "drop", IDs: []string{idea.ID, elsewhere}})
 	refuse("approve", Request{Op: "approve", ID: plan.ID, Version: plan.Version})
 	refuse("delete", Request{Op: "delete", ID: plan.ID})
 
 	asked := call(t, s, op, Request{Op: "ask", ID: idea.ID, Body: "Is it worth it?"}).Updates[0]
+	reject(t, s, a, Request{Op: "drop", ID: idea.ID}, 409) // it would lose the question
+	call(t, s, op, Request{Op: "resolve", ReplyTo: asked.ID, Body: "No"})
 	call(t, s, a, Request{Op: "drop", ID: idea.ID})
-	if got := call(t, s, op, Request{Op: "updates", ID: idea.ID}).Updates; !slices.ContainsFunc(got, func(u Update) bool {
-		return u.ReplyTo == asked.ID && strings.Contains(u.Body, "the session of "+in.ID+" dropped the plan")
-	}) {
-		t.Errorf("who dropped it: %+v", got)
-	}
 	if got := itemOf(t, s, idea.ID); got.State != StateCancelled || got.Dropped.By != a.Name {
 		t.Errorf("the dropped idea: %+v", got)
 	}
-	refuse("reopen", Request{Op: "reopen", ID: idea.ID})
+	call(t, s, a, Request{Op: "reopen", ID: idea.ID})
 
 	if got := toOperator(t, s, plan.ID); len(got) != 0 {
 		t.Errorf("the operator is told of what they have yet to approve: %+v", got)
@@ -233,9 +232,9 @@ func TestAnInitiativesSessionRecordsHowItsPlansEnded(t *testing.T) {
 	}
 }
 
-// The session stops its approved plans, and runs only one it stopped, which
-// then waits on what it waited on before.
-func TestAnInitiativesSessionResumesOnlyThePlanItStopped(t *testing.T) {
+// The session stops and runs approved plans. One that waited when it was
+// stopped then waits on the same again, and the operator's stop is theirs.
+func TestAnInitiativesSessionRunsNoPlanTheOperatorStopped(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, foreign := repoPlan(t, s)
@@ -246,11 +245,9 @@ func TestAnInitiativesSessionResumesOnlyThePlanItStopped(t *testing.T) {
 	approve(t, s, plan)
 	run, stop := Request{Op: "run", ID: plan.ID}, Request{Op: "stop", ID: plan.ID, Body: "The approach is wrong"}
 
-	reject(t, s, a, run, 403) // the operator has not run it
 	reject(t, s, a, stop, 409)
 	runPlan(t, s, plan.ID)
 	reject(t, s, a, Request{Op: "stop", ID: plan.ID}, 400) // it says why
-	reject(t, s, a, Request{Op: "stop", ID: foreign.ID, Body: "x"}, 403)
 	call(t, s, a, stop)
 	told := func() (n int) {
 		for _, u := range call(t, s, op, Request{Op: "updates", ID: plan.ID}).Updates {
@@ -263,7 +260,6 @@ func TestAnInitiativesSessionResumesOnlyThePlanItStopped(t *testing.T) {
 	if got := itemOf(t, s, plan.ID); got.Coordinating || got.SessionStop == nil || told() != 1 {
 		t.Errorf("stopped: %+v, told %d times", got, told())
 	}
-	reject(t, s, a, Request{Op: "run", ID: plan.ID, Item: Item{After: []string{foreign.ID}}}, 403)
 	call(t, s, a, run)
 	if got := itemOf(t, s, plan.ID); !got.Coordinating || got.SessionStop != nil {
 		t.Errorf("running again: %+v", got)

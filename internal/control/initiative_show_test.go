@@ -52,13 +52,15 @@ func TestASessionReadsAnInitiativeAndRecordsOnIt(t *testing.T) {
 		} else {
 			r.ID = in.ID
 		}
-		if sharedRead(r.Op) || r.Op == OpFinding {
+		if sharedRead(r.Op) || r.Op == OpFinding || r.Op == "say" || r.Op == "reply" {
 			call(t, s, outsider, r)
 			continue
 		}
 		reject(t, s, outsider, r, 403)
 	}
-	reject(t, s, executor, Request{Op: "reply", ReplyTo: said.ID, Body: "Yes"}, 403)
+	if got := call(t, s, executor, Request{Op: "reply", ReplyTo: said.ID, Body: "Yes"}).Updates[0]; got.Item != in.ID || got.Author != executor.Name {
+		t.Errorf("the reply: %+v", got)
+	}
 	if got := call(t, s, outsider, Request{Op: "list", State: KindInitiative}).Items; !slices.Equal(idsOf(got), []string{in.ID}) {
 		t.Errorf("a session of another plan lists %v", idsOf(got))
 	}
@@ -66,13 +68,17 @@ func TestASessionReadsAnInitiativeAndRecordsOnIt(t *testing.T) {
 		reject(t, s, a, Request{Op: "attempts", ID: in.ID}, 400)
 	}
 
-	// A session moves no plan into an initiative, though it may create one there, and what it may say ends with the link.
-	reject(t, s, outsider, linking(stranger.ID, InitiativeLink{ID: in.ID}, fieldInitiative), 403)
+	// A session does not choose the initiative of its own plan, whose records it would then read.
+	own := linking(stranger.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
+	own.Version = itemOf(t, s, stranger.ID).Version
+	reject(t, s, outsider, own, 403)
 	call(t, s, planner, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "T", Initiative: &InitiativeLink{ID: in.ID, Idea: true}}})
 	link(t, s, plan.ID, InitiativeLink{}, fieldInitiative)
 	call(t, s, executor, Request{Op: OpInitiative, ID: in.ID})
-	reject(t, s, executor, Request{Op: "say", ID: in.ID, Body: "Late"}, 403)
+	call(t, s, executor, Request{Op: "say", ID: in.ID, Body: "From outside"})
 	call(t, s, op, Request{Op: "delete", ID: in.ID})
+	reject(t, s, planner, Request{Op: "say", ID: in.ID, Body: "Late"}, 409)
+	reject(t, s, planner, Request{Op: "reply", ReplyTo: said.ID, Body: "Late"}, 409)
 	reject(t, s, planner, Request{Op: OpFinding, ID: in.ID, Body: "Late"}, 409)
 }
 

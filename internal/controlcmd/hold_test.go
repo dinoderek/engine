@@ -43,7 +43,7 @@ func TestAStopsReasonIsItsBody(t *testing.T) {
 	}
 }
 
-func TestASessionStopsItsTaskWithAReasonAndNeverResumesIt(t *testing.T) {
+func TestASessionStopsItsTaskWithAReason(t *testing.T) {
 	e, svc := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
 	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
@@ -64,7 +64,7 @@ func TestASessionStopsItsTaskWithAReasonAndNeverResumesIt(t *testing.T) {
 	worker := e
 	worker.Client = &control.Client{URL: e.Client.URL, Token: out.Credential}
 	worker.Out, worker.Err = &bytes.Buffer{}, &bytes.Buffer{}
-	for verb, want := range map[string]string{"stop": "say why with --why", "resume": "requires the operator"} {
+	for verb, want := range map[string]string{"stop": "say why with --why", "resume": "is not held"} {
 		if code := Main([]string{"task", verb, task.ID}, worker); code != 1 || !strings.Contains(worker.Err.(*bytes.Buffer).String(), want) {
 			t.Errorf("a worker's task %s exited %d: %s", verb, code, worker.Err)
 		}

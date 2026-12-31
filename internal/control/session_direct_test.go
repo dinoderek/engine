@@ -50,15 +50,15 @@ func TestAnInitiativesSessionTellsAnyWorkOfItsRepository(t *testing.T) {
 	d := newDirected(t)
 	stranger := approvedPlan(t, d.s, d.plan.Repo, "Of no initiative")
 	card := newTask(t, d.s, d.plan.Repo, stranger.ID)
-	for _, id := range []string{d.in.ID, d.plan.ID, d.research.ID, stranger.ID, card.ID} {
+	other := newInitiative(t, d.s, d.plan.Repo)
+	for _, id := range []string{d.in.ID, other.ID, d.plan.ID, d.research.ID, stranger.ID, card.ID} {
 		if u := call(t, d.s, d.session, Request{Op: "say", ID: id, Body: "Use the new parser"}).Updates[0]; u.Item != id || u.Author != d.session.Name || u.Recipient != "" {
 			t.Errorf("told %s: %+v", id, u)
 		}
 	}
-	other := newInitiative(t, d.s, d.plan.Repo)
 	_, elsewhere := repoPlan2(t, d.s)
 	call(t, d.s, op, Request{Op: "delete", ID: card.ID})
-	for _, id := range []string{"", other.ID, elsewhere, d.plan.Repo, card.ID} {
+	for _, id := range []string{"", elsewhere, d.plan.Repo, card.ID} {
 		reject(t, d.s, d.session, Request{Op: "say", ID: id, Body: "Hello"}, 403)
 	}
 	reject(t, d.s, d.session, Request{Op: "ask", ID: d.research.ID, Body: "May I?"}, 403)
@@ -102,15 +102,11 @@ func TestAnInitiativesSessionChangesTheCardsOfItsApprovedPlans(t *testing.T) {
 	}
 
 	for what, r := range map[string]Request{
-		"drop the plan":  {Op: "drop", ID: d.plan.ID, Body: "x"},
-		"drop both":      {Op: "drop", IDs: []string{d.build.ID, d.plan.ID}, Body: "x"},
 		"an API key":     d.edit(t, d.build.ID, Item{APIKeyName: "k"}, "api_key_name"),
 		"a harness":      d.edit(t, d.build.ID, Item{Title: "x", Harness: "claude"}, "harness"),
-		"a move":         d.edit(t, d.build.ID, Item{}, "alone"),
 		"a pinned card":  adds(d.plan, func(r *Request) { r.Item.Harness = "claude" }),
 		"approve again":  {Op: "approve", ID: d.plan.ID, Version: d.plan.Version},
 		"set the status": {Op: KindOverride, ID: d.build.ID, State: "done", Body: "x"},
-		"reopen":         {Op: "reopen", ID: d.other.ID},
 	} {
 		t.Log(what)
 		reject(t, d.s, d.session, r, 403)
@@ -406,10 +402,6 @@ func TestAnInitiativesSessionStopsAndResumesATask(t *testing.T) {
 			continue
 		}
 		call(t, d.s, d.session, resume)
-	}
-	stranger := newTask(t, d.s, d.plan.Repo, approvedPlan(t, d.s, d.plan.Repo, "Of no initiative").ID)
-	for _, name := range []string{"task-stop", "task-resume", "task-move"} {
-		reject(t, d.s, d.session, Request{Op: name, ID: stranger.ID, Body: "x"}, 403)
 	}
 }
 

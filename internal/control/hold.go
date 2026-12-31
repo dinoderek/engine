@@ -1,15 +1,16 @@
 package control
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
 
-// stopTask is the stop of a task's execution by the operator, or by the
-// session of its initiative, whom they are told of, in one
+// stopTask is the stop of a task's execution by the operator, or by another
+// session (directing), whom they are told of, in one
 // transaction (halt): r.Body, when given, says why. A task with no execution
 // to end, such as a todo or finished one, or whose dispatch is in flight or
-// unresolved, is refused.
+// unresolved, is refused, but the operator takes over a session's hold.
 func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 	item, err := heldTarget(tx, a, r)
 	if err != nil {
@@ -18,6 +19,9 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 	why, err := stopWhy(r)
 	if err != nil {
 		return Response{}, err
+	}
+	if a.Role == "operator" && item.Held && slices.Contains([]string{HeldByInitiative, HeldByAsked, HeldBySession}, item.HeldBy) {
+		return s.keepHeld(tx, a, item, why), nil
 	}
 	at, ok := tx.Attempt(item.Attempt)
 	if !ok || at.State == "ended" || item.State == "done" || item.State == "failed" || at.Ending == EndStopped {
@@ -32,10 +36,22 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 	by.who = directorText(by.director) + " stopped the task"
 	if by.director != "" {
 		by.heldBy = HeldByInitiative
+		if s.asked(tx, a) {
+			by.heldBy = HeldByAsked
+		}
 	}
 	out := s.halt(tx, a, item, at, by)
 	s.tellDirected(tx, a, tx.item(item.Plan), Parts{Lead: "stopped " + item.ID + " of " + item.Plan, Detail: "Why: " + why, Next: "engine task resume " + item.ID})
 	return out, nil
+}
+
+// keepHeld makes the hold of item, which a session stopped, the operator's own.
+func (s Service) keepHeld(tx *Tx, a Actor, item Item, why string) Response {
+	item.HeldBy = ""
+	item.Version++
+	tx.PutItem(item)
+	u := tx.AppendUpdate(a, Request{ID: item.ID}, "held", because("the operator took over the hold: only they resume the task", why), s.now())
+	return Response{Item: &item, Updates: []Update{u}}
 }
 
 // stopWhy is the reason a stop gives, trimmed, empty when it gives none.
@@ -48,8 +64,8 @@ func stopWhy(r Request) (string, error) {
 }
 
 // cause is who stopped an item, as its updates say it, why, when told, and
-// the hold it leaves (Item.HeldBy). A drop leaves none. director is the
-// initiative whose session it was (Attempt.Director).
+// the hold it leaves (Item.HeldBy). A drop leaves none. director is the item
+// whose session it was (Attempt.Director).
 type cause struct {
 	who, why, heldBy, director string
 	dropped                    bool
@@ -154,12 +170,12 @@ func (s Service) resumeTask(tx *Tx, a Actor, r Request) (Response, error) {
 	return Response{Item: &item}, nil
 }
 
-// heldTarget is the task that a stop, resume or move by the operator or the
-// session of its initiative names, checked:
+// heldTarget is the task that a stop, resume or move by the operator or
+// another session names, checked:
 // a version, when given, must be the task's current one, and a dropped task
 // is refused.
 func heldTarget(tx *Tx, a Actor, r Request) (Item, error) {
-	if err := directs(tx, a); err != nil {
+	if err := manages(a); err != nil {
 		return Item{}, err
 	}
 	item, ok := tx.Item(r.ID)

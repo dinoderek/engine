@@ -18,9 +18,9 @@ the plan ID for a planning session. Both own attempts on the initiative.
 Only the main session uses the item’s attempt pointer, receives comment
 pointers and handles rounds and restarts. Each planning record holds its
 own current attempt, clear boundary and worktree name. Quiet holds belong
-to the individual session across resumes and conversation loss. Only the
-session that stopped a plan can undo that stop on its own. A stop without a
-planning ID belongs to the main session. Task and planner credentials see
+to the individual session across resumes and conversation loss. Any
+session runs again a plan that another stopped, unless the operator had
+just spoken to that session. Task and planner credentials see
 neither the kept windows nor their operator notices.
 
 After approval the session can still save findings, documents and the brief.
@@ -71,7 +71,7 @@ it has saved, and as a new conversation. A copy never moves.
 through the adapter, not from the shell. It replaces the session there is.
 
 **Comments** are messages on the initiative (`initiative say`, `engine tell`) by
-the operator or a session of one of its plans. Once the session is idle the loop
+the operator or any session of the repository. Once the session is idle the loop
 types a line that says which of them wrote and how to read it, never the text.
 
 ## Approval in the session

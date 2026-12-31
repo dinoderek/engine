@@ -42,8 +42,14 @@ func (s Service) startSingle(tx *Tx, a Actor, p *Item, id string, after []string
 	p.State, p.ApprovedVersion, p.Coordinating = "approved", p.Version, len(p.After) == 0
 
 	note := "Repository follow-ups enabled, coordinating repair "
-	if p.OneShot {
+	switch {
+	case p.OneShot && a.Role == "worker":
+		note = "Approved in its former plan, now a one-shot: "
+	case p.OneShot:
 		note = "Operator approved one-shot "
+	}
+	if a.Role == "worker" {
+		p.SessionAfter = p.After
 	}
 	p.Version++
 	tx.PutItem(*p)

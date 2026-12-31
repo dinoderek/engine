@@ -90,9 +90,8 @@ func TestStopAndResumeRefuseWhatTheyCannotDo(t *testing.T) {
 	launched(t, s, out.Attempt.ID)
 	coordinator := Actor{Name: "coordinator", Role: "coordinator"}
 	reject(t, s, coordinator, Request{Op: "task-stop", ID: idle.ID}, 403)
-	for _, a := range []Actor{worker, coordinator} {
-		reject(t, s, a, Request{Op: "task-resume", ID: idle.ID}, 403)
-	}
+	reject(t, s, coordinator, Request{Op: "task-resume", ID: idle.ID}, 403)
+	reject(t, s, worker, Request{Op: "task-resume", ID: idle.ID}, 409)
 	reject(t, s, op, Request{Op: "task-stop", ID: idle.ID, Version: 1}, 409)
 	call(t, s, op, Request{Op: "task-stop", ID: idle.ID, Version: out.Item.Version})
 	reject(t, s, op, Request{Op: "task-stop", ID: idle.ID}, 409)

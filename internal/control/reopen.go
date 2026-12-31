@@ -10,7 +10,7 @@ import (
 // and starts nothing until it is run. A task returns to todo, and its next
 // session resumes its branch. A drop still waiting to apply is called off.
 func (s Service) reopen(tx *Tx, a Actor, r Request) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	why, err := stopWhy(r)
@@ -22,6 +22,7 @@ func (s Service) reopen(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	c.incomplete()
+	c.tellChanged(why, "engine drop")
 	return c.response(r), nil
 }
 

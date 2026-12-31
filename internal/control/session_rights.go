@@ -8,14 +8,18 @@ import (
 	"time"
 )
 
-// SessionStop is an approved plan's stop by its initiative's session, which
-// alone lets that session run it again. Any other run or stop ends it. After
-// are the plans and tasks the plan then waited on, which it waits on again.
+// SessionStop is an approved plan's stop, or its drop, by a session on its own
+// judgement, after which any session may run it again. The operator's run,
+// stop or drop ends it. After and SessionAfter are the plan's from before,
+// which it waits on again.
 type SessionStop struct {
-	Planning   string    `json:"planning,omitempty"`
-	Initiative string    `json:"initiative"`
-	At         time.Time `json:"at"`
-	After      []string  `json:"after,omitempty"`
+	By           string    `json:"by,omitempty"`
+	At           time.Time `json:"at"`
+	After        []string  `json:"after,omitempty"`
+	SessionAfter []string  `json:"session_after,omitempty"`
+	// Asked is set when the operator had just spoken to the session: only
+	// they, or that session, run the plan again.
+	Asked bool `json:"asked,omitempty"`
 }
 
 // sessionRights are the operations an initiative's own session may run besides
@@ -23,11 +27,10 @@ type SessionStop struct {
 // may run it on; apply refuses it every other one.
 var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
 	OpPlanningOpen: unchecked, OpPlanningClose: unchecked,
-	"say": tells, KindStep: itself, "pane-input": inPane, OpRoundSaved: itself, OpRoundReady: itself,
+	"say": tells, "reply": unchecked, KindStep: itself, "pane-input": inPane, OpRoundSaved: itself, OpRoundReady: itself,
 	// The operation itself holds a session to its own hold.
 	OpHostQuiet: unchecked, OpHostQuietEnd: unchecked, OpHostQuietShow: unchecked,
-	"drop": dropsOwn, "stop": stopsOwn, "run": stopsOwn, "approve": approvesOwn,
-	"task-stop": tasksOwn, "task-resume": tasksOwn, "task-move": tasksOwn,
+	"approve": approvesOwn,
 }
 
 // initiativeSession is the initiative whose own session a is, or no item.
@@ -42,7 +45,8 @@ func initiativeSession(tx *Tx, a Actor) Item {
 }
 
 // directs refuses anyone but the operator and the session of an initiative,
-// which ownSession let run this very request.
+// which ownSession let run this very request: a host's hold and a planning
+// conversation are theirs alone.
 func directs(tx *Tx, a Actor) error {
 	if initiativeSession(tx, a).ID != "" {
 		return nil
@@ -61,9 +65,12 @@ func ownSession(tx *Tx, a Actor, own Item, r Request) error {
 		return problem(403, "the session of an initiative cannot %s", r.Op)
 	}
 	for _, id := range namedItems(tx, a, r) {
-		if initiativeRef.MatchString(id) && id != own.ID {
+		if initiativeRef.MatchString(id) && id != own.ID && r.Op != "say" { // tells
 			return problem(403, "%s is outside this execution's scope", id)
 		}
+	}
+	if r.Op == "reply" {
+		r.ReplyTo = 0 // the update it answers is checked as it is read
 	}
 	if r.Op != "say" && (r.Recipient != "" || r.ReplyTo != 0 || r.RequiresReply || r.Parts != (Parts{})) {
 		return problem(403, "the session of an initiative writes to no one with %s: only say takes a recipient", r.Op)
@@ -124,28 +131,6 @@ func recordsOutcome(r Request) bool {
 		!slices.ContainsFunc(r.Set, func(f string) bool { return f != fieldResult && f != fieldLesson })
 }
 
-// dropsOwn allows what is not approved yet, and, with a reason, a card of an
-// approved plan, but not that plan.
-func dropsOwn(tx *Tx, own Item, r Request) error {
-	for _, id := range append(slices.Clone(r.IDs), r.ID) {
-		if id == "" {
-			continue
-		}
-		plan, err := changeable(tx, own, id)
-		switch {
-		case err != nil:
-			return err
-		case !begun(plan):
-			continue
-		case id == plan.ID || plan.OneShot:
-			return problem(403, "%s is %s: only the operator drops an approved plan, and engine plan stop stops it", plan.ID, stands(plan))
-		case strings.TrimSpace(r.Body) == "":
-			return problem(400, "say why with --why: the operator is told")
-		}
-	}
-	return nil
-}
-
 // approvesOwn allows a plan of its that is not approved, whose approval rests
 // on the operator's words (approveQuoted).
 func approvesOwn(tx *Tx, own Item, r Request) error {
@@ -155,29 +140,12 @@ func approvesOwn(tx *Tx, own Item, r Request) error {
 	return unapproved(tx, own, r.ID)
 }
 
-func stopsOwn(tx *Tx, own Item, r Request) error {
-	plan, err := planOf(tx, own, r.ID)
-	if err != nil {
-		return err
-	}
-	if plan.ID != r.ID || !reflect.DeepEqual(r.Item, Item{Kind: r.Item.Kind}) {
-		return problem(403, "the session of %s stops a plan, or runs one it stopped, and nothing else with it", own.ID)
-	}
-	return nil
-}
-
-// sessionIntent is the stop of an approved plan by its initiative's session,
-// whose reason the operator is told, or its run of a plan that it stopped
-// itself, which goes on as it was. It never starts a plan that anyone else
-// stopped, or that the operator has not run.
-func (s Service) sessionIntent(tx *Tx, a Actor, own Item, plan *Item, r Request) (string, error) {
-	at := tx.attempt(a.Attempt)
+// sessionIntent is a session's stop of an approved plan, whose reason the
+// operator is told, or its run of one. Neither ends or starts an execution of
+// the session's own.
+func (s Service) sessionIntent(tx *Tx, a Actor, plan *Item, r Request) (string, error) {
 	if r.Op == "run" {
-		stop := plan.SessionStop
-		if stop == nil || stop.Initiative != own.ID || stop.Planning != at.Planning {
-			return "", problem(403, "%s was not stopped by this session: only the operator runs it", plan.ID)
-		}
-		return "", s.coordinate(tx, plan, r.Op, stop.After)
+		return "", s.sessionRuns(tx, a, plan, r.Item.After)
 	}
 	why, err := stopWhy(r)
 	if err != nil {
@@ -189,8 +157,9 @@ func (s Service) sessionIntent(tx *Tx, a Actor, own Item, plan *Item, r Request)
 	if !plan.Coordinating && len(plan.After) == 0 {
 		return "", problem(409, "%s is not running", plan.ID)
 	}
-	stop := &SessionStop{Planning: at.Planning, Initiative: own.ID, At: s.now(), After: plan.After}
-	if err := s.coordinate(tx, plan, r.Op, nil); err != nil {
+	stop := s.stoppedBy(a, *plan)
+	stop.Asked = s.asked(tx, a)
+	if err := s.coordinate(tx, plan, r.Op, r.Item.After); err != nil {
 		return "", err
 	}
 	plan.SessionStop = stop
@@ -198,4 +167,36 @@ func (s Service) sessionIntent(tx *Tx, a Actor, own Item, plan *Item, r Request)
 		fmt.Sprintf("The session of %s stopped plan %s.", sessionName(tx, a), plan.ID),
 		Paragraphs("Why: "+strings.TrimSpace(why), stillRunning(tx, plan.ID)), "engine run "+plan.ID), s.now())
 	return why, nil
+}
+
+// stoppedBy is the record of plan's stop by the session a, as plan is before.
+func (s Service) stoppedBy(a Actor, plan Item) *SessionStop {
+	return &SessionStop{By: a.Name, At: s.now(), After: plan.After, SessionAfter: plan.SessionAfter}
+}
+
+// sessionRuns runs an approved plan for a session, unless the operator stopped
+// it (startable). One that a session stopped goes on as it was. With after, or
+// while the plan waits, what the operator has it wait on stays.
+func (s Service) sessionRuns(tx *Tx, a Actor, plan *Item, after []string) error {
+	stopped, was := plan.SessionStop != nil, plan.Coordinating
+	all, theirs := waitsOf(*plan)
+	if len(after) == 0 && stopped && len(plan.After) == 0 {
+		after = all
+	}
+	if err := startable(tx, a, *plan, after); err != nil {
+		return err
+	}
+	if err := s.coordinate(tx, plan, "run", after); err != nil {
+		return err
+	}
+	plan.SessionAfter = without(plan.After, theirs)
+	if stopped || was {
+		return nil
+	}
+	did := Parts{Lead: "ran " + plan.ID, Next: "engine plan stop " + plan.ID}
+	if len(plan.After) > 0 {
+		did.Detail = "It starts once these are done: " + strings.Join(plan.After, ", ") + "."
+	}
+	s.tellDirected(tx, a, *plan, did)
+	return nil
 }

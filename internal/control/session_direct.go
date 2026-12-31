@@ -7,36 +7,32 @@ import (
 	"strings"
 )
 
-// HeldByInitiative is Item.HeldBy for a stop by the session of the task's
-// initiative, which resumes it, as the operator does.
+// HeldByInitiative is Item.HeldBy for a stop by a session that directs the
+// task, such as that of its initiative, and not by the task's own.
 const HeldByInitiative = "initiative"
 
-// tells allows a message on the initiative, and on any plan or task of its
-// repository.
+// HeldByAsked is Item.HeldBy for such a stop when the operator had just spoken
+// to the session (asked): they, or that session (Attempt.Director), resume it.
+const HeldByAsked = "asked"
+
+// asked reports whether the operator lately spoke to the session a, which may
+// then be doing what they said.
+func (s Service) asked(tx *Tx, a Actor) bool {
+	return a.Role == "worker" && operatorSpokeOf(tx, executionOwner(tx, a), tx.attempt(a.Attempt), s.now())
+}
+
+// tells allows a message on any initiative, plan or task of the repository.
 func tells(tx *Tx, own Item, r Request) error {
 	item, _ := tx.Item(r.ID)
-	if item.ID == own.ID || (item.Kind == "plan" || item.Kind == "task") && item.Repo == own.Repo && item.Deleted == nil {
+	if item.ID != "" && item.Kind != "repo" && item.Repo == own.Repo && item.Deleted == nil {
 		return nil
 	}
-	return problem(403, "the session of %s tells %s, or a plan or task of its repository", own.ID, own.ID)
+	return problem(403, "the session of %s writes on an initiative, a plan or a task of its repository", own.ID)
 }
 
 // begun reports whether plan was approved, so that a change of it takes
 // effect with no further approval.
 func begun(plan Item) bool { return plan.State != "prepare" || plan.ApprovedVersion != 0 }
-
-// changeable is the plan of id, an open plan or idea of the initiative own or
-// a card of one, approved or not.
-func changeable(tx *Tx, own Item, id string) (Item, error) {
-	plan, err := planOf(tx, own, id)
-	if err != nil {
-		return Item{}, err
-	}
-	if Closed(plan.State) || plan.Dropped != nil {
-		return Item{}, problem(403, "%s is %s: the session of an initiative changes only an open plan", plan.ID, stands(plan))
-	}
-	return plan, nil
-}
 
 // wellFormed checks what of now, the title and text old gets in a begun plan,
 // differs: nobody reads it before it takes effect.
@@ -68,34 +64,8 @@ func keepsOverrides(old Item, r Request) error {
 	return nil
 }
 
-// tasksOwn allows a stop, a resume or a move of a task of a plan of the
-// initiative own. It must say why it stops or moves one, a hold of the
-// operator's stays theirs to lift, and so do a harness and a move off a host
-// that cannot be read.
-func tasksOwn(tx *Tx, own Item, r Request) error {
-	if _, err := planOf(tx, own, r.ID); err != nil {
-		return err
-	}
-	task := tx.item(r.ID)
-	switch {
-	case task.Kind != "task":
-		return problem(403, "%s is no task", r.ID)
-	case r.Op == "task-resume" && task.Held && task.HeldBy == "":
-		return problem(403, "the operator stopped %s, or had its session stop it: only they resume it", task.ID)
-	case r.Move != nil && (r.Move.Harness != "" || r.Move.Confirm):
-		return problem(403, "the session of %s moves a task with --host and --why only: --harness and --yes require the operator", own.ID)
-	case r.Op != "task-resume" && strings.TrimSpace(r.Body) == "":
-		return problem(400, "say why with --why: the operator is told")
-	case r.Op == "task-stop":
-		if at := pendingMove(tx, task); at.ID != "" && (at.Director == "" || at.MoveHarness != "") {
-			return problem(409, "the operator moved %s, and it has not started there yet: a stop would lose where they sent it", task.ID)
-		}
-	}
-	return nil
-}
-
-// pendingMove is the attempt of task whose move, by the operator or the
-// session of its initiative, no session has started from yet, or none.
+// pendingMove is the attempt of task whose move, by the operator or a session
+// that directs it, no session has started from yet, or none.
 func pendingMove(tx *Tx, task Item) Attempt {
 	for _, at := range slices.Backward(tx.AttemptsFor(task.ID)) {
 		switch {
@@ -111,21 +81,17 @@ func pendingMove(tx *Tx, task Item) Attempt {
 	return Attempt{}
 }
 
-// director is the initiative whose session the actor named name is, or "".
-func (t *Tx) director(name string) string {
-	if item := t.item(t.attempt(name).Item); item.Kind == KindInitiative {
-		return item.ID
-	}
-	return ""
-}
+// director is the task, plan or initiative whose session the actor named name
+// is, or "" for the operator and the coordinator.
+func (t *Tx) director(name string) string { return t.attempt(name).sessionKey() }
 
-// directorText names who directs work, as updates say it: the session of an
-// initiative, or, for none, the operator.
-func directorText(initiative string) string {
-	if initiative == "" {
+// directorText names who directs work, as updates say it: the session of the
+// item id, or, for none, the operator.
+func directorText(id string) string {
+	if id == "" {
 		return "the operator"
 	}
-	return "the session of " + initiative
+	return "the session of " + id
 }
 
 // DirectedBy is who stopped, dropped or moved the task of attempt at, but its
@@ -176,19 +142,26 @@ func (s Service) tellEdited(tx *Tx, a Actor, plan, old, now Item) {
 	s.tellDirected(tx, a, plan, Parts{Lead: what, Detail: "Changed: " + strings.Join(fields, ", ") + ". It takes effect without another approval.", Next: "engine " + now.Kind + " show " + now.ID})
 }
 
-// tellDropped tells the operator of each card of a begun plan that c, a drop
-// by the session of its initiative, took. A plan it dropped was never approved.
-func (c *changing) tellDropped(why string) {
+// tellChanged tells the operator of each approved plan, and each card of a
+// begun one, that c, a session's drop or reopening, changed by itself: a card
+// that goes with its plan is told of with it. next undoes the change.
+func (c *changing) tellChanged(why, next string) {
 	for _, id := range c.order {
 		item := c.tx.item(id)
-		plan := c.tx.item(item.Plan)
-		if item.Kind != "task" || plan.Dropped != nil {
+		plan, on := Root(c.tx, item), id
+		switch {
+		case item.Kind == "plan" && item.ApprovedVersion == 0, item.Kind == "task" && c.changed(plan.ID):
 			continue
+		case item.Kind == "task":
+			on += " of " + plan.ID
 		}
-		did := "dropped "
-		if c.state[id] == "dropping" {
+		did, detail := c.state[id]+" ", ""
+		if did == "dropping " {
 			did = "is dropping "
 		}
-		c.s.tellDirected(c.tx, c.a, plan, Parts{Lead: did + id + " of " + item.Plan, Detail: "Why: " + why, Next: "engine reopen " + id})
+		if why != "" {
+			detail = "Why: " + why
+		}
+		c.s.tellDirected(c.tx, c.a, plan, Parts{Lead: did + on, Detail: detail, Next: next + " " + id})
 	}
 }

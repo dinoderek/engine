@@ -65,8 +65,9 @@ type Item struct {
 	// operator's stop, or a planner's second death without a task.
 	StoppedAt time.Time `json:"stopped_at,omitzero"`
 	// Held is a todo task that was stopped, by the operator unless HeldBy is
-	// HeldBySession or HeldByInitiative, or that recovery held (HeldByRecovery): no pass places
-	// it until the operator, or its initiative's session, resumes it.
+	// HeldBySession, HeldByInitiative or HeldByAsked, or that recovery held
+	// (HeldByRecovery): no pass places it until the operator or, unless they
+	// stopped it, a session resumes it.
 	Held   bool   `json:"held,omitempty"`
 	HeldBy string `json:"held_by,omitempty"`
 	// After are the plans and tasks an approved plan waits on: a pass
@@ -109,8 +110,12 @@ type Item struct {
 	// Host is where an initiative keeps its session, when not on the host the
 	// server's setting names (InitiativeSettings).
 	Host string `json:"host,omitempty"`
-	// SessionStop is set while a plan is stopped by its initiative's session.
+	// SessionStop is set while a plan is stopped by a session, or was when one
+	// dropped it.
 	SessionStop *SessionStop `json:"session_stop,omitempty"`
+	// SessionAfter are those of After that a session named, and may take back:
+	// the others are the operator's.
+	SessionAfter []string `json:"session_after,omitempty"`
 	// Progress is a plan in plan delivery's derived facts, and Landed and
 	// DeliveryWait a task's of such a plan, in read responses (withDelivery).
 	// None is ever stored.
