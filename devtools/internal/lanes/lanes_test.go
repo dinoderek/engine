@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,6 +68,9 @@ func TestRepositoryRegistry(t *testing.T) {
 	gates := map[string]string{}
 	for _, l := range lanes {
 		gates[l.Name] = l.Gate
+		if l.Name == "race" && !slices.Contains(l.Command, "-p=1") {
+			t.Errorf("race must run one package at a time, got %q", l.Command)
+		}
 	}
 	if gates["unit"] != "required" || gates["race"] != "extra" {
 		t.Errorf("unit is %q and race %q; want required and extra", gates["unit"], gates["race"])
