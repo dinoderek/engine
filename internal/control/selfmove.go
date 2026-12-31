@@ -10,8 +10,8 @@ import (
 // moveOwn is a session's move of its own task to another host, in one
 // transaction, as the operator's move does it (moveTask): the execution ends
 // EndMoved, the task keeps its state and merge queue place, and it is
-// dispatched again there as a resume once its old window is released. A
-// session moves nothing else, names the host and must say why. The harness,
+// dispatched again there as a resume once its old window is released. Another
+// task goes through moveTask. The session names the host and must say why. The harness,
 // and a move off a host that cannot be read, stay the operator's. It is
 // refused where its result, or an answer, would reach no session (leavable),
 // and where the host could not take the task now (takes): the session then
