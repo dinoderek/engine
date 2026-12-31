@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -114,6 +115,7 @@ func launchBrowser(t *testing.T, path string, extra ...string) *browser {
 	b.cmd.Env = browserEnv(t.TempDir())
 	b.cmd.ExtraFiles = []*os.File{toBrowser, toTest}
 	b.cmd.Stdout, b.cmd.Stderr = b.stderr, b.stderr
+	b.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // for end
 	if err = b.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -413,14 +415,47 @@ func (b *browser) version() string {
 
 func (b *browser) close() {
 	_ = b.call(true, "Browser.close", nil, nil)
+	b.end(10 * time.Second)
+}
+
+// end waits for the browser to go, and after grace kills its process group:
+// a child that outlived it would hold its output open, and Wait with it.
+func (b *browser) end(grace time.Duration) {
 	select {
 	case <-b.done:
-	case <-time.After(10 * time.Second):
-		_ = b.cmd.Process.Kill()
+	case <-time.After(grace):
+		_ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL)
 	}
 	_ = b.send.Close()
 	if err := b.cmd.Wait(); err != nil && !errors.As(err, new(*exec.ExitError)) {
 		b.t.Errorf("browser: %v", err)
+	}
+}
+
+// A browser that hangs is ended with the children that hold its output open.
+func TestAHungBrowserEndsWithItsChildren(t *testing.T) {
+	t.Parallel()
+	b := &browser{t: t, stderr: &syncBuffer{}, done: make(chan struct{})}
+	b.cmd = exec.Command("sh", "-c", "sleep 600 & wait")
+	b.cmd.Stdout, b.cmd.Stderr = b.stderr, b.stderr
+	b.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var err error
+	if b.send, err = b.cmd.StdinPipe(); err != nil {
+		t.Fatal(err)
+	}
+	if err = b.cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		b.end(50 * time.Millisecond)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(30 * time.Second):
+		_ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL)
+		t.Fatal("the end of a hung browser waited for its child")
 	}
 }
 
