@@ -114,11 +114,7 @@ func launchBrowser(t *testing.T, path string, extra ...string) *browser {
 	b.cmd = exec.Command(path, append(args, "about:blank")...)
 	b.cmd.Env = browserEnv(t.TempDir())
 	b.cmd.ExtraFiles = []*os.File{toBrowser, toTest}
-	b.cmd.Stdout, b.cmd.Stderr = b.stderr, b.stderr
-	b.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // for end
-	if err = b.cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
+	b.start()
 	_ = toBrowser.Close()
 	_ = toTest.Close()
 	go b.read(fromBrowser)
@@ -129,6 +125,16 @@ func launchBrowser(t *testing.T, path string, extra ...string) *browser {
 	t.Cleanup(b.finish)
 	b.attach()
 	return b
+}
+
+// start runs the browser in a process group of its own, which end can kill.
+func (b *browser) start() {
+	b.t.Helper()
+	b.cmd.Stdout, b.cmd.Stderr = b.stderr, b.stderr
+	b.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := b.cmd.Start(); err != nil {
+		b.t.Fatal(err)
+	}
 }
 
 // browserSlots caps the browsers the package's parallel tests run at once,
@@ -437,15 +443,11 @@ func TestAHungBrowserEndsWithItsChildren(t *testing.T) {
 	t.Parallel()
 	b := &browser{t: t, stderr: &syncBuffer{}, done: make(chan struct{})}
 	b.cmd = exec.Command("sh", "-c", "sleep 600 & wait")
-	b.cmd.Stdout, b.cmd.Stderr = b.stderr, b.stderr
-	b.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var err error
 	if b.send, err = b.cmd.StdinPipe(); err != nil {
 		t.Fatal(err)
 	}
-	if err = b.cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
+	b.start()
 	ended := make(chan struct{})
 	go func() {
 		defer close(ended)
