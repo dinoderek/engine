@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -58,6 +59,9 @@ func captureScript(t *testing.T, path, script string) {
 type captureWorld struct {
 	root, bin, helper string
 	env               []string
+	// held is open in every process the world started, and in what those
+	// leave running behind them.
+	held *os.File
 }
 
 func newCaptureWorld(t *testing.T) captureWorld {
@@ -71,13 +75,34 @@ func newCaptureWorld(t *testing.T) captureWorld {
 	writeFile(t, filepath.Join(w.root, "AGENTS.md"), "Engine capture: after gate\n")
 	w.env = []string{"HOME=" + t.TempDir(), "PATH=" + w.bin + ":/usr/bin:/bin", "STATUS=17", "RESULT=FAIL",
 		"STARTED=" + time.Now().UTC().Add(-12*time.Second).Format(time.RFC3339Nano)}
+	w.held = ended(t)
 	return w
+}
+
+// ended is a file for the processes of a test to inherit. The test's cleanup
+// waits until the last of them has ended, before its directories go: the
+// helper writes its gate's last word after it has returned.
+func ended(t *testing.T) *os.File {
+	t.Helper()
+	all, held, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = held.Close()
+		_ = all.SetReadDeadline(time.Now().Add(45 * time.Second))
+		if _, err := io.Copy(io.Discard, all); err != nil {
+			t.Errorf("a process of the test still runs: %v", err)
+		}
+		_ = all.Close()
+	})
+	return held
 }
 
 func (w captureWorld) command(t *testing.T, name string, args ...string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), name, args...)
-	cmd.Dir, cmd.Env = w.root, w.env
+	cmd.Dir, cmd.Env, cmd.ExtraFiles = w.root, w.env, []*os.File{w.held}
 	return cmd
 }
 

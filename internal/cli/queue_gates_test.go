@@ -61,7 +61,7 @@ func TestQueueFollowsAGateFromItsWorktree(t *testing.T) {
 
 	bin := t.TempDir()
 	captureScript(t, filepath.Join(bin, "engine"), "#!/bin/sh\nexit 0\n")
-	w := captureWorld{root: s.worktree, bin: bin}
+	w := captureWorld{root: s.worktree, bin: bin, held: ended(t)}
 	w.env = []string{"HOME=" + t.TempDir(), "PATH=" + bin + ":/usr/bin:/bin", session.RunDirVar + "=" + s.dir}
 	writeFile(t, filepath.Join(w.root, "AGENTS.md"), "Engine capture: after gate\n")
 	writeFile(t, filepath.Join(w.root, "go.mod"), "module m\n")
