@@ -75,6 +75,10 @@ func TestQueueFollowsAGateFromItsWorktree(t *testing.T) {
 		t.Fatalf("before any gate: %+v", got)
 	}
 	cmd := w.command(t, "sh", helper, "--full", dev, "test")
+	t.Cleanup(func() { // ends the lanes of a test that failed
+		_ = os.Remove(filepath.Join(w.root, "lint.on"))
+		_ = os.Remove(filepath.Join(w.root, "unit.on"))
+	})
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

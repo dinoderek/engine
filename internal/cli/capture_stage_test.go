@@ -50,14 +50,16 @@ func (w captureWorld) shown(t *testing.T, states ...string) []session.TestStage 
 }
 
 // blocked is a gate that says it began, in the file name.on, and then waits
-// for name.off, or for the end of the test, which removes both.
+// for name.off, or for the end of the test, which removes name.on (begun).
 func blocked(name string) string {
 	return "touch " + name + ".on; until [ -e " + name + ".off ] || [ ! -e " + name + ".on ]; do /bin/sleep 0.02; done"
 }
 
 func (w captureWorld) begun(t *testing.T, name string) {
 	t.Helper()
-	eventually(t, name, func() bool { _, err := os.Stat(filepath.Join(w.root, name+".on")); return err == nil })
+	on := filepath.Join(w.root, name+".on")
+	t.Cleanup(func() { _ = os.Remove(on) })
+	eventually(t, name, func() bool { _, err := os.Stat(on); return err == nil })
 }
 
 func (w captureWorld) release(t *testing.T, name string) {

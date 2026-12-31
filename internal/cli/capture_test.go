@@ -103,6 +103,9 @@ func (w captureWorld) command(t *testing.T, name string, args ...string) *exec.C
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), name, args...)
 	cmd.Dir, cmd.Env, cmd.ExtraFiles = w.root, w.env, []*os.File{w.held}
+	// A test that failed may not have waited for it, and the helper's watcher
+	// takes a process that no one waited for as alive.
+	t.Cleanup(func() { _ = cmd.Wait() })
 	return cmd
 }
 
