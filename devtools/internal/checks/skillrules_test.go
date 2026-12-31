@@ -130,7 +130,7 @@ var skillRules = []skillRule{
 	{movingRef, "Commit everything and push your branch. Uncommitted work stays behind."},
 	// Other work of the repository: any session's to change, with care, but for
 	// what the operator decided and what an execution says of itself.
-	{engineSkill, "Your mode is your job, not a limit on access."},
+	{engineSkill, "Your mode is your job, not a limit on access. Every session may read, edit and coordinate the ordinary work of its repository, in any plan or initiative or none, with the usual commands."},
 	{engineSkill, "Crossing a group adds no approval, reason or flag. Do your assignment first."},
 	{engineSkill, "Save over the version you read. On a conflict, keep the other change too."},
 	{engineSkill, "If it affects a session at work, `engine tell <id> <text>`."},

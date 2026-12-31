@@ -31,7 +31,7 @@ For `do <ask>`, read the affected code and docs. Propose a plan if it needs seve
 | --- | --- | --- |
 | `plan <ask>` | Preparing a plan and its cards with the operator | `references/plan.md`, then `references/cards.md` and `references/server.md` ("Read and write", "Two passes") |
 | `server planner <plan>` | Alone, after approval, writing a plan's missing cards | `references/cards.md`, `references/server.md` |
-| `server executor <task>` | The executor of one task | the `build` skill (`../build/SKILL.md`, `../build/references/hard-stops.md`), then `references/server.md` |
+| `server executor <task>` | Executing one task | the `build` skill (`../build/SKILL.md`, `../build/references/hard-stops.md`), then `references/server.md` |
 | `initiative <name>` | The initiative's own session | `references/initiative.md` |
 | `planning <plan>` | Drafting one plan with the operator, before approval | `references/planning.md` |
 | `load <name>` | Any session that needs an initiative's context | `references/documents.md` |
@@ -41,8 +41,8 @@ A kickoff's "server plan-source reference" is `references/server.md`.
 ## Work beyond your assignment
 
 Your mode is your job, not a limit on access. Every session may read, edit
-and coordinate the ordinary work of its repository, in any plan or initiative,
-with the usual commands. Crossing a group adds no approval, reason or
+and coordinate the ordinary work of its repository, in any plan or
+initiative or none, with the usual commands. Crossing a group adds no approval, reason or
 flag. Do your assignment first. Before changing other work:
 
 1. Read its latest card and thread (`engine updates <id>`).
