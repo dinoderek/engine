@@ -99,7 +99,7 @@ func (r *StatusReport) readNext(tx *Tx, waits []StatusWait, asked map[string]int
 	}
 }
 
-func (p SummaryPlan) readyFor(tx *Tx, t Item) bool { return !p.dependencies(tx, t.Depends) }
+func (p SummaryPlan) readyFor(tx *Tx, t Item) bool { return !p.dependencies(tx, t.Depends, everything) }
 
 func (r *StatusReport) readHosts(tx *Tx, p StatusPass) {
 	r.HostsAt = p.Fleet.At

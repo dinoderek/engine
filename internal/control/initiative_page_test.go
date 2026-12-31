@@ -203,7 +203,7 @@ func TestWhoMayReadAndSetAPage(t *testing.T) {
 	call(t, s, session, Request{Op: OpRules, ID: in.ID, Body: "All in docs/speed.md"})
 	reject(t, s, session, setPage(other.ID, 0, "docs/other.md", ""), 403)
 	reject(t, s, session, Request{Op: OpRules, ID: other.ID, Body: "None"}, 403)
-	reject(t, s, session, Request{Op: OpPage, ID: other.ID}, 403)
+	call(t, s, session, Request{Op: OpPage, ID: other.ID})
 	for _, name := range []string{OpClose, OpInitiativeReopen} {
 		r := Request{Op: name, ID: in.ID}
 		if name == OpClose {
@@ -222,5 +222,5 @@ func TestWhoMayReadAndSetAPage(t *testing.T) {
 	for _, r := range []Request{setPage(in.ID, 1, "", "Mine"), {Op: OpRules, ID: in.ID, Body: "None"}, {Op: OpClose, ID: in.ID, Change: &InitiativeChange{Yes: true}}, {Op: OpInitiativeReopen, ID: in.ID}} {
 		reject(t, s, worker, r, 403)
 	}
-	reject(t, s, worker, Request{Op: OpPage, ID: other.ID}, 403)
+	call(t, s, worker, Request{Op: OpPage, ID: other.ID})
 }

@@ -230,7 +230,7 @@ func (s Service) session(tx *Tx, a Actor, r Request) (Response, error) {
 			r.Closed = true
 			tx.putRound(*r)
 		}
-		return s.showInitiative(tx, item, nil), nil
+		return s.showInitiative(tx, item, nil, everything), nil
 	}
 	if item.Deleted != nil || item.State != InitiativeOpen {
 		return Response{}, problem(409, "%s is %s: only an open initiative keeps a session", item.ID, stands(item))
@@ -239,7 +239,7 @@ func (s Service) session(tx *Tx, a Actor, r Request) (Response, error) {
 		if err := s.restartSession(tx, a, item, k); err != nil {
 			return Response{}, err
 		}
-		return s.showInitiative(tx, item, nil), nil
+		return s.showInitiative(tx, item, nil, everything), nil
 	}
 	if r.Op == OpSessionAttach {
 		if err := s.sourceFits(*r.Session); err != nil {
@@ -254,7 +254,7 @@ func (s Service) session(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	k.Rehost = k.Open && r.Op == OpSessionOpen
 	keepOpen(tx, item, k, 0)
-	return s.showInitiative(tx, item, nil), nil
+	return s.showInitiative(tx, item, nil, everything), nil
 }
 
 // keepOpen has the loop open the session k of item, and keep it open: for the

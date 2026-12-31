@@ -33,7 +33,7 @@ func TestPlanViewIncludesTransitiveExternalDependencies(t *testing.T) {
 	reject(t, s, op, Request{Op: "plan-view", ID: "p999"}, 404)
 }
 
-func TestPlanViewWorkerScope(t *testing.T) {
+func TestEverySessionOfTheRepositoryReadsAWholePlanView(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
@@ -42,7 +42,13 @@ func TestPlanViewWorkerScope(t *testing.T) {
 	approve(t, s, plan)
 	planner, _ := dispatch(t, s, plan)
 	call(t, s, planner, Request{Op: "plan-view", ID: plan.ID})
-	reject(t, s, planner, Request{Op: "plan-view", ID: otherPlan.ID}, 403)
 	worker, _ := dispatch(t, s, own)
-	reject(t, s, worker, Request{Op: "plan-view", ID: plan.ID}, 403)
+	_, elsewhere := repoPlan2(t, s)
+	for _, a := range []Actor{planner, worker} {
+		call(t, s, a, Request{Op: "plan-view", ID: otherPlan.ID})
+		if got := idsOf(call(t, s, a, Request{Op: "plan-view", ID: plan.ID}).Items); !slices.Contains(got, own.ID) {
+			t.Errorf("%s views %v", a.Name, got)
+		}
+		reject(t, s, a, Request{Op: "plan-view", ID: elsewhere}, 403)
+	}
 }

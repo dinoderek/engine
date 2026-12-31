@@ -61,7 +61,7 @@ func TestQueueFollowsAGateFromItsWorktree(t *testing.T) {
 
 	bin := t.TempDir()
 	captureScript(t, filepath.Join(bin, "engine"), "#!/bin/sh\nexit 0\n")
-	w := captureWorld{root: s.worktree, bin: bin}
+	w := captureWorld{root: s.worktree, bin: bin, held: ended(t)}
 	w.env = []string{"HOME=" + t.TempDir(), "PATH=" + bin + ":/usr/bin:/bin", session.RunDirVar + "=" + s.dir}
 	writeFile(t, filepath.Join(w.root, "AGENTS.md"), "Engine capture: after gate\n")
 	writeFile(t, filepath.Join(w.root, "go.mod"), "module m\n")
@@ -75,6 +75,10 @@ func TestQueueFollowsAGateFromItsWorktree(t *testing.T) {
 		t.Fatalf("before any gate: %+v", got)
 	}
 	cmd := w.command(t, "sh", helper, "--full", dev, "test")
+	t.Cleanup(func() { // ends the lanes of a test that failed
+		_ = os.Remove(filepath.Join(w.root, "lint.on"))
+		_ = os.Remove(filepath.Join(w.root, "unit.on"))
+	})
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

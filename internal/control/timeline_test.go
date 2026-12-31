@@ -228,13 +228,18 @@ func TestAnAppendedEventIsStoredOnceAndNeverChanged(t *testing.T) {
 	}
 }
 
-func TestTheTimelineReadIsScopedLikeTheTasksOtherReads(t *testing.T) {
+func TestTheTimelineReadIsScopedToTheRepository(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task, _, _ := inReview(t, s, repo, plan)
 	other, b, _ := inReview(t, s, repo, *call(t, s, op, Request{Op: "get", ID: plan.ID}).Item)
-	reject(t, s, b, Request{Op: "timeline", ID: task.ID}, 403)
+	if tl := call(t, s, b, Request{Op: "timeline", ID: task.ID}).Timeline; tl == nil || tl.Task != task.ID || len(tl.Events) == 0 {
+		t.Fatalf("a sibling's timeline %+v", tl)
+	}
+	_, elsewhere := repoPlan2(t, s)
+	far := itemOf(t, s, elsewhere)
+	reject(t, s, b, Request{Op: "timeline", ID: newTask(t, s, far.Repo, far.ID).ID}, 403)
 	if tl := call(t, s, b, Request{Op: "timeline", ID: other.ID}).Timeline; tl == nil || tl.Task != other.ID || len(tl.Events) == 0 {
 		t.Fatalf("own timeline %+v", tl)
 	}
@@ -242,7 +247,7 @@ func TestTheTimelineReadIsScopedLikeTheTasksOtherReads(t *testing.T) {
 	reject(t, s, op, Request{Op: "timeline", ID: task.Plan}, 404)
 }
 
-func TestAWorkerReadsNoUpdateTextItCouldNotReadOnADependencysTimeline(t *testing.T) {
+func TestATimelineShowsASessionTheTextsOfItsRepository(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	task, _ := timelineFixture(t, s)
@@ -258,18 +263,24 @@ func TestAWorkerReadsNoUpdateTextItCouldNotReadOnADependencysTimeline(t *testing
 		}
 		return out
 	}
-	// The plan's question and its answer are outside the dependant's plan.
 	got, all := texts(worker), texts(op)
-	if got[EventQuestion] != "|Which way?|" || got[EventAnswer] != "|this way|" {
-		t.Fatalf("a worker's view: %q", got)
-	}
 	if all[EventQuestion] != "|Which way?|For the whole plan?" || all[EventAnswer] != "|this way|yes" {
 		t.Fatalf("the operator's view: %q", all)
 	}
 	for kind, text := range all {
-		if kind != EventQuestion && kind != EventAnswer && got[kind] != text {
-			t.Fatalf("the task's own %s updates differ: %q against %q", kind, got[kind], text)
+		if got[kind] != text {
+			t.Fatalf("the task's %s updates differ: %q against %q", kind, got[kind], text)
 		}
+	}
+	// A text of another repository's stays there, and its event does not.
+	storeWrite(t, s, func(tx *Tx) {
+		for u := range tx.UpdatesAfter(0, task.Plan) {
+			u.Item = "p999"
+			tx.PutUpdate(u)
+		}
+	})
+	if got := texts(worker); got[EventQuestion] != "|Which way?|" || got[EventAnswer] != "|this way|" {
+		t.Fatalf("a worker's view of what it may not read: %q", got)
 	}
 }
 

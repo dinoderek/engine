@@ -24,15 +24,15 @@ func TestLoadIsTheBriefAndNothingMore(t *testing.T) {
 	}
 	reject(t, s, op, Request{Op: OpLoad, ID: plan.ID}, 404)
 
-	// A session of one of its plans loads it, another's sees nothing of it, and
-	// a closed one still loads.
+	// A session of one of its plans loads it, another's too, and a
+	// closed one still loads.
 	link(t, s, plan.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
 	task := newTask(t, s, repo.ID, plan.ID)
 	approve(t, s, itemOf(t, s, plan.ID))
 	worker, _ := dispatch(t, s, task)
 	for _, name := range []string{OpLoad, OpOutcomes} {
 		call(t, s, worker, Request{Op: name, ID: in.ID})
-		reject(t, s, worker, Request{Op: name, ID: bare.ID}, 403)
+		call(t, s, worker, Request{Op: name, ID: bare.ID})
 	}
 	storeWrite(t, s, func(tx *Tx) {
 		it := tx.item(bare.ID)

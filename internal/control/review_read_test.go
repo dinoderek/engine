@@ -58,14 +58,14 @@ func TestTheMetricsReadMatchesTheModuleOverTheStore(t *testing.T) {
 		got.Audits.Covered != 1 || got.ApprovalToDeliverySeconds.Total != 3600 || got.OptionalDispositions["declined"] != 1 {
 		t.Fatalf("metrics %s", Encode(got))
 	}
-	// Filters reach the module; a task's execution reads only what it may.
+	// Filters reach the module; an execution's read is its repository's.
 	if m := call(t, s, op, Request{Op: "review-metrics", Filter: &ReviewFilter{Task: other.ID}}).Metrics; m.Tasks != 1 || m.Rounds != 1 {
 		t.Fatalf("by task: %s", Encode(m))
 	}
 	if m := call(t, s, op, Request{Op: "review-metrics", Filter: &ReviewFilter{Model: "model-z"}}).Metrics; m.Tasks != 0 {
 		t.Fatalf("by an unused model: %s", Encode(m))
 	}
-	if m := call(t, s, a, Request{Op: "review-metrics"}).Metrics; m.Tasks != 1 || m.Rounds != 2 {
+	if m := call(t, s, a, Request{Op: "review-metrics"}).Metrics; m.Tasks != 2 || m.Rounds != 3 {
 		t.Fatalf("an execution's read: %s", Encode(m))
 	}
 	reject(t, s, op, Request{Op: "get", ID: task.ID, Filter: &ReviewFilter{}}, 400)

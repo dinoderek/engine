@@ -95,18 +95,19 @@ func (s Service) readTimeline(tx *Tx, a Actor, id string) (Response, error) {
 }
 
 // scopeTimeline drops, for a's read, the text of each update event a could
-// not read with the updates op, such as a question a dependency in another
-// plan asked on its plan. The event, its time and its phase stay.
+// not read with the updates op, such as a notice private to another group. The
+// event, its time and its phase stay.
 func scopeTimeline(tx *Tx, a Actor, events []TimelineEvent) {
 	if a.Role != "worker" {
 		return
 	}
+	reads := reachOf(tx, a)
 	for i, e := range events {
 		id, err := strconv.Atoi(e.SourceID)
 		if e.Source != SourceUpdate || err != nil {
 			continue
 		}
-		if u, ok := tx.Update(id); !ok || !readableUpdate(tx, a, u) {
+		if u, ok := tx.Update(id); !ok || !reads.update(tx, u) {
 			events[i].Detail = ""
 		}
 	}

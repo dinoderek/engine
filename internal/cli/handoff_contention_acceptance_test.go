@@ -66,6 +66,7 @@ func TestFinalisationKeepsMovingOnAFullHost(t *testing.T) {
 		}
 		if i == 2 {
 			r.restart()
+			r.pass() // the first only asks whether the hosts are ready
 		}
 		r.after(4*time.Minute, 1)
 		r.wantCalm("on a full host")

@@ -62,7 +62,9 @@ type InitiativePlan struct {
 	Approval *SessionApproval `json:"approval,omitempty"`
 }
 
-func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response {
+// showInitiative is item as reads may see it: what its plans wait on in another
+// repository is only an ID there.
+func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor, reads reach) Response {
 	if after != nil {
 		out := &InitiativeView{}
 		var next *RecordCursor
@@ -86,7 +88,7 @@ func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response
 			open = append(open, p)
 		}
 	}
-	work := s.unfinished(tx, open)
+	work := s.unfinished(tx, open, reads)
 	out.Running, out.Waiting = work.Running, work.Pending
 	out.Findings = tx.OpenFindingsOf(item.ID)
 	out.FileBytes = tx.initiativeBytes(item.ID)
@@ -142,12 +144,13 @@ func ended(p Item) bool {
 
 // unfinished is what the summary says of plans, which are not done or
 // dropped: what runs and what each other waits for.
-func (s Service) unfinished(tx *Tx, plans []Item) WorkSummary {
+func (s Service) unfinished(tx *Tx, plans []Item, reads reach) WorkSummary {
 	var out WorkSummary
 	if len(plans) == 0 {
 		return out
 	}
 	f := s.newFacts()
+	f.reads = reads
 	new(WorkSummary).readQuestions(tx, f)
 	for _, st := range StuckItems(tx, s.now()) {
 		if st.Question == 0 {

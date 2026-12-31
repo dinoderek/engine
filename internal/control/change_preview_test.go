@@ -124,7 +124,10 @@ func TestAPreviewIsRefusedAsItsChangeWouldBe(t *testing.T) {
 		}
 	}
 	worker, _ := dispatch(t, s, newTask(t, s, repo.ID, plan.ID))
-	reject(t, s, worker, Request{Op: OpChangePreview, ID: plan.ID, State: "drop"}, 403)
+	call(t, s, worker, Request{Op: OpChangePreview, ID: plan.ID, State: "drop"})
+	reject(t, s, worker, Request{Op: OpChangePreview, ID: plan.ID, State: "delete"}, 403)
+	_, elsewhere := repoPlan2(t, s)
+	reject(t, s, worker, Request{Op: OpChangePreview, ID: elsewhere, State: "drop"}, 403)
 	reject(t, s, worker, Request{Op: OpDeleted}, 403)
 }
 

@@ -331,6 +331,9 @@ func briefVersion(tx *Tx, item Item) int {
 	return b.Version
 }
 
+// roundDocument comes before the document in the update of a round that is ready.
+const roundDocument = "\nDocument: "
+
 // readyRound records that the open round of item is prepared, which invites
 // the operator unless it is quiet. A round whose invitation stands may be
 // given again, with another summary or document.
@@ -354,7 +357,7 @@ func (s Service) readyRound(tx *Tx, a Actor, item Item, want RoundRequest) error
 	}
 	r.Ready, r.Prompt, r.PromptAt, r.Again = s.now(), "", time.Time{}, false
 	r.Summary, r.Document, r.File, r.Quiet = want.Summary, want.Document, want.File, want.Quiet
-	text := fmt.Sprintf("round %d is ready: %s\n%s\nDocument: %s", r.Number, roundName(r.Kind), r.Summary, cmp.Or(r.Document, r.File))
+	text := fmt.Sprintf("round %d is ready: %s\n%s", r.Number, roundName(r.Kind), r.Summary) + roundDocument + cmp.Or(r.Document, r.File)
 	if r.Quiet {
 		r.Cleared, r.Why = r.Ready, "it invited no one"
 		text = fmt.Sprintf("round %d is done, with no invitation: an approved plan goes on\n%s", r.Number, r.Summary)

@@ -61,8 +61,6 @@ func TestAnInitiativesSessionTellsAnyWorkOfItsRepository(t *testing.T) {
 	for _, id := range []string{"", other.ID, elsewhere, d.plan.Repo, card.ID} {
 		reject(t, d.s, d.session, Request{Op: "say", ID: id, Body: "Hello"}, 403)
 	}
-	// Telling a task is not reading it.
-	reject(t, d.s, d.session, Request{Op: "get", ID: stranger.ID}, 403)
 	reject(t, d.s, d.session, Request{Op: "ask", ID: d.research.ID, Body: "May I?"}, 403)
 }
 
@@ -348,7 +346,7 @@ func TestAnInitiativesSessionKeepsThePlansFinalTask(t *testing.T) {
 	}
 }
 
-func TestAnInitiativesSessionReadsTheRecordsOfItsPlans(t *testing.T) {
+func TestAnInitiativesSessionReadsTheRecordsOfItsRepository(t *testing.T) {
 	t.Parallel()
 	d := newDirected(t)
 	stranger := newTask(t, d.s, d.plan.Repo, approvedPlan(t, d.s, d.plan.Repo, "Of no initiative").ID)
@@ -364,13 +362,16 @@ func TestAnInitiativesSessionReadsTheRecordsOfItsPlans(t *testing.T) {
 		t.Error("no task floor")
 	}
 	for _, name := range []string{"attempts", "timeline", "reviews"} {
-		reject(t, d.s, d.session, Request{Op: name, ID: stranger.ID}, 403)
+		call(t, d.s, d.session, Request{Op: name, ID: stranger.ID})
 		reject(t, d.s, d.session, Request{Op: name, ID: d.in.ID}, 400)
 	}
+	dispatch(t, d.s, stranger)
+	var of []string
 	for _, at := range call(t, d.s, d.session, Request{Op: "attempts"}).Attempts {
-		if at.Item != d.research.ID {
-			t.Errorf("it lists the attempt of %s", at.Item)
-		}
+		of = append(of, at.Item)
+	}
+	if !slices.Equal(of, []string{d.research.ID, stranger.ID}) {
+		t.Errorf("it lists the attempts of %v", of)
 	}
 }
 
@@ -453,9 +454,9 @@ func TestAnInitiativesSessionMovesATask(t *testing.T) {
 	}
 }
 
-// A task's session reads the other cards of its plan, not their threads and
-// records, and tells its initiative, whose session is pointed to that.
-func TestATasksSessionReadsItsPlansCardsAndTellsItsInitiative(t *testing.T) {
+// A task's session reads the other cards of its plan and their records, and
+// tells its initiative, whose session is pointed to that.
+func TestATasksSessionReadsItsPlanAndTellsItsInitiative(t *testing.T) {
 	t.Parallel()
 	d := newDirected(t)
 	if got := call(t, d.s, d.worker, Request{Op: "get", ID: d.other.ID}).Item; got.Body != d.other.Body {
@@ -464,8 +465,8 @@ func TestATasksSessionReadsItsPlansCardsAndTellsItsInitiative(t *testing.T) {
 	if got := idsOf(call(t, d.s, d.worker, Request{Op: "list", State: "task", ID: d.plan.ID}).Items); !slices.Equal(got, []string{d.research.ID, d.build.ID, d.other.ID}) {
 		t.Errorf("the plan's cards: %v", got)
 	}
-	reject(t, d.s, d.worker, Request{Op: "attempts", ID: d.other.ID}, 403)
-	reject(t, d.s, d.worker, Request{Op: "reviews", ID: d.other.ID}, 403)
+	call(t, d.s, d.worker, Request{Op: "attempts", ID: d.other.ID})
+	call(t, d.s, d.worker, Request{Op: "reviews", ID: d.other.ID})
 
 	call(t, d.s, d.session, Request{Op: "say", ID: d.in.ID, Body: "My own note"})
 	call(t, d.s, d.worker, Request{Op: "say", ID: d.in.ID, Body: "For the operator", Recipient: "operator"})
