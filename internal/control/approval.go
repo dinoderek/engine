@@ -19,8 +19,8 @@ const (
 // unchanging are the kinds of updates that change nothing of what a plan or a
 // card says, so that the operator's words from before one still approve the
 // plan as it is. Every other kind counts as a change, one this list does not
-// know too. A plan's place in its initiative, and its priority, are not what
-// it says.
+// know too. A plan's place in its initiative, and a priority the operator
+// gave, are not what it says.
 const unchanging = "'say','ask','reply','resolved','decision','overturned','unattended','initiative','priority','" +
 	KindStep + "','" + KindPaneAnswer + "','" + KindPaneMessage + "','" + KindPaneRefused + "'"
 
@@ -42,9 +42,10 @@ type SessionApproval struct {
 }
 
 // planChanged is the last update that changed what plan or a card of it says:
-// a card that was dropped, deleted or moved away counts too.
+// a card that was dropped, deleted or moved away counts too, and so does a
+// priority that a session gave.
 func (t *Tx) planChanged(plan string) Update {
-	u, _ := fetch[Update](t, "SELECT data FROM updates WHERE item IN (SELECT id FROM items WHERE id=?1 OR plan=?1) AND kind NOT IN ("+unchanging+") ORDER BY id DESC LIMIT 1", plan)
+	u, _ := fetch[Update](t, "SELECT data FROM updates WHERE item IN (SELECT id FROM items WHERE id=?1 OR plan=?1) AND (kind NOT IN ("+unchanging+") OR kind='priority' AND author<>?2) ORDER BY id DESC LIMIT 1", plan, operatorActor.Name)
 	return u
 }
 

@@ -49,7 +49,8 @@ and identical branch tip on origin. Open or merged branch PRs and missing eviden
 Preview again. Apply with `engine plan delivery <plan> --delivery plan
 --version <version> --snapshot <snapshot> --request-key <key>`. The server
 rechecks hosts and validates the preview against current records in one
-write. It asks no host for a request it refuses anyway (`converts`). A stale
+write. It asks no host for one refused for its sender, fields, version
+or mode, or repeated (`converts`). A stale
 snapshot returns 409. Use the same procedure with
 `--delivery task` to revert before integration. The snapshot is optional
 for revert and empty unplanned plans. Completion or integration fixes the

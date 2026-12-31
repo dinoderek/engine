@@ -376,3 +376,89 @@ func TestASharedChangeIsLoggedWithItsGroup(t *testing.T) {
 		}
 	}
 }
+
+// planned is the plan of the world's dispatched planner.
+func (w *accessWorld) planned(t *testing.T) (id string) {
+	t.Helper()
+	inTx(t, w.s, func(tx *Tx) { id = tx.attempt(w.planner.Attempt).Item })
+	return id
+}
+
+// A dispatched planner writes its approved plan's cards without a word to the
+// operator, who is told of what else it changes there.
+func TestAPlannersChangesBeyondItsCardsAreTold(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	plan := itemOf(t, w.s, w.planned(t))
+	told := 0
+	expect := func(what string, says ...string) {
+		t.Helper()
+		notices := toOperator(t, w.s, plan.ID)[told:]
+		told += len(notices)
+		if len(notices) != len(says) {
+			t.Fatalf("%s: the operator is told %+v", what, notices)
+		}
+		for i, say := range says {
+			if !strings.Contains(notices[i].Lead+notices[i].Detail, say) {
+				t.Errorf("%s: the operator is told %+v, want %q", what, notices[i], say)
+			}
+		}
+	}
+	change := func(op, id string, set []string, to Item) Item {
+		t.Helper()
+		return *call(t, w.s, w.planner, Request{Op: op, ID: id, Version: itemOf(t, w.s, id).Version, Set: set, Item: to}).Item
+	}
+	expect("the approval")
+	card := *call(t, w.s, w.planner, Request{Op: "create", Item: Item{Kind: "task", Repo: plan.Repo, Plan: plan.ID, Title: "One", Body: addedCard}}).Item
+	change("edit", card.ID, []string{"title", "body", "tier"}, Item{Title: "Two", Body: addedCard + "\nMore", Tier: "deep"})
+	expect("its card writing")
+	change("edit", plan.ID, []string{"title", "body"}, Item{Title: "Another plan", Body: "Something else"})
+	expect("an edit of the plan", "edited "+plan.ID+".Changed: title, text")
+	change("priority", plan.ID, nil, Item{Priority: "P0"})
+	expect("the plan's priority", "Changed: priority")
+	change("priority", card.ID, nil, Item{Priority: "P1"})
+	expect("a card's priority", "edited "+card.ID+" of "+plan.ID)
+	live, _ := working(t, w.s, itemOf(t, w.s, card.ID))
+	change("edit", live.ID, []string{"title"}, Item{Title: "At work"})
+	expect("an edit of a card at work", "edited "+card.ID+" of "+plan.ID)
+}
+
+// A planner's own cards may take an override of the plan, and one that another
+// wrote keeps what it has.
+func TestAPlannerKeepsTheOverridesOthersWrote(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	plan := itemOf(t, w.s, w.planned(t))
+	agreed := addedCard + "\n## Overrides\nSkip the slow lane"
+	create := func(a Actor) Item {
+		return *call(t, w.s, a, Request{Op: "create", Item: Item{Kind: "task", Repo: plan.Repo, Plan: plan.ID, Title: "One", Body: agreed}}).Item
+	}
+	without := func(it Item) Request {
+		return Request{Op: "edit", ID: it.ID, Version: it.Version, Set: []string{"body"}, Item: Item{Body: addedCard}}
+	}
+	theirs, own := create(op), create(w.planner)
+	reject(t, w.s, w.planner, without(theirs), 403)
+	if got := itemOf(t, w.s, theirs.ID); got.Body != agreed {
+		t.Errorf("the operator's card: %+v", got)
+	}
+	call(t, w.s, w.planner, without(own))
+}
+
+// A page may not name the work its author reads, and a refusal tells nothing of
+// another repository's.
+func TestAPageRefusalTellsNothingOfAnotherRepository(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	for kind, a := range w.sessions() {
+		_, err := w.s.Execute(a, func() Request {
+			r := setPage(w.in.ID, 0, "docs/x.md", "Like "+w.far.ID+", and "+w.alone.ID)
+			r.Key = Secret()
+			return r
+		}())
+		if got := problemText(t, err, 400); strings.Contains(got, w.far.ID) || !strings.Contains(got, w.alone.ID) {
+			t.Errorf("the %s session is told %q", kind, got)
+		}
+	}
+	reject(t, w.s, op, setPage(w.in.ID, 0, "docs/x.md", "Like "+w.far.ID), 400)
+	call(t, w.s, w.executor, setPage(w.in.ID, 0, "docs/x.md", "Like "+w.far.ID))
+}

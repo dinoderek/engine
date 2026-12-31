@@ -109,13 +109,27 @@ func sessionEdits(tx *Tx, a Actor, r Request, old Item) error {
 	if changesInitiative(tx, r, old) {
 		return problem(403, "only the operator changes which initiative %s is in", old.ID)
 	}
-	if plan := Root(tx, old); !begun(plan) || old.Kind == "task" && plansItself(tx, a, plan) {
+	plan := Root(tx, old)
+	if !begun(plan) {
 		return nil
 	}
-	if err := keepsOverrides(old, r); err != nil {
-		return err
+	plans := old.Kind == "task" && plansItself(tx, a, plan)
+	if !plans || !tx.wroteAlone(plan, old) {
+		if err := keepsOverrides(old, r); err != nil {
+			return err
+		}
+	}
+	if plans {
+		return nil
 	}
 	return wellFormed(tx, old, now)
+}
+
+// wroteAlone reports whether only planners of plan wrote its card: what another
+// wrote there may be an override the operator agreed.
+func (t *Tx) wroteAlone(plan, card Item) bool {
+	_, other := fetch[Update](t, "SELECT data FROM updates WHERE item=? AND kind IN ('created','edited') AND author NOT IN (SELECT id FROM attempts WHERE item=?) LIMIT 1", card.ID, plan.ID)
+	return !other
 }
 
 // changesInitiative reports whether edit r names another initiative for old
