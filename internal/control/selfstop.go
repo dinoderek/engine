@@ -103,7 +103,7 @@ const askedWithin = 30 * time.Minute
 var spoken = []string{"say", "ask", "reply", "resolved"}
 
 // operatorSpokeOf reports whether the operator lately typed in the session at of
-// task, or wrote on the task or its plan: a session stops at their word, or on
+// task, or wrote on the task, its plan or the one it prepares: a session stops at their word, or on
 // its own judgement, and does not say which. For an initiative, whose thread
 // also has what they typed in its other sessions, that does not count.
 func operatorSpokeOf(tx *Tx, task Item, at Attempt, now time.Time) bool {
@@ -111,7 +111,7 @@ func operatorSpokeOf(tx *Tx, task Item, at Attempt, now time.Time) bool {
 	if at.OperatorSpoke.After(from) {
 		return true
 	}
-	for _, id := range []string{task.ID, task.Plan} {
+	for _, id := range []string{task.ID, task.Plan, at.Planning} {
 		if id == "" {
 			continue
 		}

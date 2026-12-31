@@ -330,8 +330,8 @@ func sessionRelinks(tx *Tx, a Actor, r Request, plan Item) error {
 // (ofItsOwn).
 func keepsInitiative(tx *Tx, task, from, to Item) error {
 	in := initiativeOf(tx, to)
-	if in == "" || in == initiativeOf(tx, from) || Closed(task.State) {
-		return nil
+	if in == "" || in == initiativeOf(tx, from) || task.State == "done" {
+		return nil // a dropped one can come back
 	}
 	if task.Held && task.HeldBy == HeldByRecovery || operatorMovedLast(tx, task) {
 		return problem(403, "%s is held by recovery, or was moved by the operator: only they take it into %s", task.ID, in)

@@ -254,10 +254,8 @@ func TestNoTransferGivesAnInitiativesRights(t *testing.T) {
 		},
 		"the operator's move": func(w *accessWorld) {
 			working(t, w.s, w.strange)
-			call(t, w.s, op, Request{Op: "task-move", ID: w.strange.ID, Move: &MoveRequest{Host: "spare"}})
-			storeWrite(t, w.s, func(tx *Tx) {
-				changeAttempt(tx, itemOf(t, w.s, w.strange.ID).Attempt, func(at *Attempt) { at.State, at.Reason, at.MoveHost = "running", "", "" })
-			})
+			call(t, w.s, op, Request{Op: "task-move", ID: w.strange.ID, Move: &MoveRequest{Host: "devbox"}})
+			working(t, w.s, itemOf(t, w.s, w.strange.ID)) // it started there
 		},
 	} {
 		w := fleetWorld(t)
@@ -269,8 +267,33 @@ func TestNoTransferGivesAnInitiativesRights(t *testing.T) {
 				}
 			}
 		}
+		// Nor does a drop, after which it could come back there.
+		call(t, w.s, w.main, Request{Op: "drop", ID: w.strange.ID, Body: "x"})
+		reject(t, w.s, w.main, w.links(t, w.cross.ID, w.in.ID), 403)
+		call(t, w.s, w.main, Request{Op: "reopen", ID: w.strange.ID})
 		call(t, w.s, w.executor, w.moves(t, w.strange.ID, w.alone.ID)) // to no initiative
 	}
+}
+
+// The hold that a session set at the operator's word, on the plan it prepares
+// too, stays with that session when another moves the task before its refused
+// dispatch ends.
+func TestAMoveKeepsWhoSetAHold(t *testing.T) {
+	t.Parallel()
+	w := fleetWorld(t)
+	runPlan(t, w.s, w.cross.ID)
+	_, out := dispatch(t, w.s, w.strange)
+	version, err := w.s.CheckDispatch(w.strange.ID, out.Attempt.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refuse(t, w.s, Refusal{Attempt: out.Attempt.ID, Version: version, Reason: "the worktree is locked", Cause: "transient"})
+	call(t, w.s, op, Request{Op: "say", ID: w.idea.ID, Body: "Stop the other one"})
+	call(t, w.s, w.planning, Request{Op: "task-stop", ID: w.strange.ID, Body: "x"})
+	call(t, w.s, w.planner, w.moves(t, w.strange.ID, w.alone.ID))
+	resume := Request{Op: "task-resume", ID: w.strange.ID}
+	reject(t, w.s, w.planner, resume, 403)
+	call(t, w.s, w.planning, resume)
 }
 
 // Which initiative a plan is in decides what its sessions read and who may

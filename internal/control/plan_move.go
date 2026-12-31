@@ -200,7 +200,7 @@ func (c *changing) stopForMove(task *Item, old, from Item) {
 	tx := c.tx
 	director := tx.director(c.a.Name)
 	why := directorText(director) + " moved the task to " + task.Plan
-	if at, ok := tx.Attempt(task.Attempt); ok && at.State != "ended" {
+	if at, ok := tx.Attempt(task.Attempt); ok && at.State != "ended" && at.Ending != EndStopped {
 		c.s.halt(tx, c.a, old, at, cause{who: why, director: director, dropped: true})
 	} else {
 		withdraw(tx, c.a, old, why, c.now)
