@@ -125,12 +125,16 @@ func TestNoSessionReportsForAnotherExecution(t *testing.T) {
 			{"task", "checkpoint", g.task},
 			{"task", "cleaned", g.task},
 			{"step", g.task, "Nearly there"},
-			{"ask", g.task, "Shall we?", "--why", "Unsure"},
 			{"review", "submit", g.task, "--attempt", theirs.attempt, "--round", "1", "--reason", "initial", "--base", sha, "--head", sha, "--harness", "claude", "--model", "m", "--started", at, "--report-file", report},
 		} {
 			s.denied(args...)
 		}
+		s.denied("ask", g.task, "Shall we?", "--why", "Unsure")
 	})
+	for _, kind := range []string{"planner", "executor"} { // which ask on work of their own
+		c.sessions[kind].refused("engine tell "+g.task+" reaches another's", "ask", g.task, "Shall we?", "--why", "Unsure")
+	}
+	c.sessions["planner"].refused(c.cardless+" is no task", "task", "move", c.cardless, "--host", "box", "--why", "It is quiet there")
 	if now := c.records(g.task, g.plan); now != before || len(c.stack.operatorCall(control.Request{Op: "reviews", ID: g.task}).Reviews) != 0 {
 		t.Errorf("the task of another execution changed\n%s\nto\n%s", before, now)
 	}
