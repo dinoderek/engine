@@ -9,6 +9,7 @@ Follow [review records](../../build/references/review-records.md) every round. S
 
 Follow [breakdown](cards.md#breakdown). The sole terminal task accepts and delivers.
 Check effective gates before approval and record intermediate overrides.
+Switch modes with `engine plan preview`, then `engine plan delivery`.
 
 ## Task candidate
 

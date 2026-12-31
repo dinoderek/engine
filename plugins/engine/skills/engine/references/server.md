@@ -12,6 +12,7 @@ The session sets `ENGINE_SERVER_URL`, `ENGINE_SERVER_TOKEN_FILE` and
 
 ## Planner
 
+You run alone, after approval ([Planning](planning.md) drafts with the operator).
 Follow `cards.md`, "Breakdown". Resumed, reuse the cards `engine task
 list <plan>` shows.
 

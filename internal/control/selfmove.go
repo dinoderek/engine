@@ -19,7 +19,7 @@ import (
 func (s Service) moveOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	task := executionOwner(tx, a)
 	if task.Kind != "task" || r.ID != task.ID {
-		return Response{}, problem(403, "a session moves only its own task: anything else requires the operator")
+		return Response{}, problem(403, "%s is no task", r.ID)
 	}
 	if err := given(r, task); err != nil {
 		return Response{}, err

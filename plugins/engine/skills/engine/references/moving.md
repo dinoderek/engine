@@ -18,6 +18,8 @@ to avoid a red gate, a review finding, a busy host or a usage limit.
 
 A refusal changes nothing, and you keep working. It says why: an open question
 to settle first, a merge or integration to wait for, or a host that cannot take
-the task. Moving back to a host the task ran on, or on after the operator or your
-initiative's session moved it, needs the operator's word since that move: ask with `--reserved hands`, then move
+the task. Moving back to a host the task ran on, or on after the operator or another
+session moved it, needs the operator's word since that move: ask with `--reserved hands`, then move
 yourself. Only the operator changes the harness.
+
+Another task moves by the same command, `--host` optional, while you carry on.

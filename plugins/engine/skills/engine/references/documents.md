@@ -9,14 +9,16 @@ you loaded, then carry on with what you were asked.
 - **Read nothing more until the work needs it.** The lines say what each document
   is for: `engine initiative file get <name> <document>`.
 - **You take nothing over.** The initiative keeps its own session, its plans and
-  its rounds. Change none of them because you loaded it.
-- Refused? Your task is no part of it: carry on without.
+  its rounds. Loading it gives you no job there.
+- Any session loads any initiative of its repository.
 - What its plans gave: `engine initiative outcomes <name>`. Its plans, ideas and
   open findings: `engine initiative show <name>`.
 
-## Keep them, in the initiative's own session
+## Keep them
 
-A new conversation starts from the brief and the index, and knows nothing else.
+This is the job of the initiative's own session. Another that learns something
+lasting adds a finding, or saves as below. A new conversation starts from the
+brief and the index, and knows nothing else.
 
 - **The brief** holds what every session needs: the goal, where it stands, what
   was decided and why, what is open. It has a word limit, so keep it short.

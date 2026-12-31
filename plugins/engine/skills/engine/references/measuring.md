@@ -30,8 +30,8 @@ the hold keeps every other task off that host.
    is told. Refused because another holds the host, wait for that end or measure
    elsewhere.
 2. The reply's `running` lists the tasks' and planners' sessions still there, and
-   `kept` other initiatives' sessions, which stay open for good. All carry on, and
-   are not yours to stop, move or read. Ask again with `engine host quiet <host>`
+   `kept` other initiatives' sessions, which stay open for good. All carry on:
+   leave them be. Ask again with `engine host quiet <host>`
    every few minutes, and measure once `running` is empty and every session in
    `kept` is `waiting` or `limited`. Any other state may be work.
    While the reply has an `upgrade_hold`, an upgrade is setting the host up: wait.
