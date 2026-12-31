@@ -132,6 +132,19 @@ func (c *collab) dispatches(kind, id string) *collabSession {
 	return s
 }
 
+// fails runs the task id and has the coordinator fail it, as its session died.
+func (c *collab) fails(id string) string {
+	c.t.Helper()
+	at := c.dispatches("executor", id)
+	if err := c.stack.service.SetAttempt(at.attempt, "ended", ""); err != nil {
+		c.t.Fatal(err)
+	}
+	if _, err := c.stack.service.Execute(coordinatorActor, control.Request{Op: "state", ID: id, Key: control.Secret(), Version: c.get(id).Version, State: "failed"}); err != nil {
+		c.t.Fatal(err)
+	}
+	return id
+}
+
 func (s *controlStack) operatorCall(r control.Request) control.Response {
 	s.t.Helper()
 	out, err := s.operator().Call(s.t.Context(), r)

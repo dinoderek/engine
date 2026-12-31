@@ -36,7 +36,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"  A session drops and reopens too, saying why it drops approved work, but not its own task or plan, nor reopens what the operator dropped.\n" +
 	"  engine plan cancel <plan-id> and engine task cancel <task-id> drop one.\n" +
 	"engine plan stop <plan-id> [--why <text>]   (a session must say why; its own task's plan stops with that task)\n" +
-	"engine task show|list|edit|state <id> [--version <n>] [--state <state>]\n" +
+	"engine task show|list|edit|state <id> [--version <n>] [--state <state>]   (any session retries a failed task with --state todo, unless the operator failed it)\n" +
 	"engine lint <plan-id>\n" +
 	"engine task complete-external <task-id> --version <n> --pr <url>\n" +
 	"engine plan|task override <id> --state <state> --why <text> [--pr <url>] [--force] [--version <n>]   (operator only: sets the status whatever it is, ending what the old one held; --pr goes with done; --force ends a launch of unknown outcome, or a plan move that never settles)\n" +

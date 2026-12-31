@@ -135,7 +135,7 @@ var skillRules = []skillRule{
 	{engineSkill, "Save over the version you read. On a conflict, keep the other change too."},
 	{engineSkill, "If it affects a session at work, `engine tell <id> <text>`."},
 	{engineSkill, "Approvals, the operator's stops and answers, overrides, pins, keys and repository settings stay theirs, by any route."},
-	{engineSkill, "Only a task's own session reports its state, evidence and merge requests."},
+	{engineSkill, "Only a task's own session reports its state, evidence and merge requests. Any session may retry a failed task (`--state todo`)."},
 	{planningRef, "You draft a plan in an attended conversation with the operator, before they approve it. Engine's dispatched planner has another job: alone, after approval, it fills in the cards that a plan lacks"},
 	// An initiative's documents: loaded by any session, which takes nothing
 	// over, and saved by its own, which writes docs in the repository, not code.

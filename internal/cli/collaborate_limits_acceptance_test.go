@@ -210,6 +210,18 @@ func TestTheSkillsGuidanceOnOthersWorkIsWhatTheServerDoes(t *testing.T) {
 			})
 		}},
 		{"SKILL.md", "Only a task's own session reports its state", func() { main.denied("task", "finish", c.homeTask, "--result", "None") }},
+		{"SKILL.md", "Any session may retry a failed task (`--state todo`)", func() {
+			c.each(func(s *collabSession) {
+				failed := c.fails(c.card(c.operator, c.repo, g.plan, "fails"))
+				s.must("task", "state", failed, "--version", fmt.Sprint(c.get(failed).Version), "--state", "todo")
+				if got := c.get(failed); got.State != "todo" {
+					t.Errorf("retried by the %s session, %s is %s", s.kind, failed, got.State)
+				}
+			})
+			theirs := c.card(c.operator, c.repo, g.plan, "given")
+			c.operator.must("task", "override", theirs, "--state", "failed", "--why", "It cannot work")
+			executor.denied("task", "state", theirs, "--version", fmt.Sprint(c.get(theirs).Version), "--state", "todo")
+		}},
 		{"references/delivery.md", "`engine plan preview`, then `engine plan delivery`", func() {
 			plan := c.plan(c.repo, "switched", c.rival, "--delivery", "plan")
 			c.card(c.operator, c.repo, plan, "build")

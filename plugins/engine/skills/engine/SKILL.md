@@ -14,7 +14,7 @@ and CI. Never record plan state in issues, labels or repo files.
 
 ## Summary
 
-For `summary` or an operator check-in, run `engine summary` once. Present
+For `summary` or a check-in, run `engine summary` once. Present
 open questions, waiting rounds and stuck work first, running tasks by
 initiative and plan second, then pending plans, their waits and unseen decisions. Keep question numbers,
 item IDs, recommendations and progress. For evidence, run
@@ -23,7 +23,7 @@ nothing unasked.
 
 ## One-shot
 
-For `do <ask>`, read the affected code and docs. Propose a plan if it needs multiple PRs. Ask first only about open product questions. Write a full card as `references/cards.md` says. Run `engine do --repo <repo> --word <word> --title <title> --body-file <card> --request-key <key>` as operator. This approves and starts the work. Report the task name.
+For `do <ask>`, read the affected code and docs. Propose a plan if it needs several. Ask first only about open product questions. Write a full card as `references/cards.md` says. Run `engine do --repo <repo> --word <word> --title <title> --body-file <card> --request-key <key>` as operator. This approves and starts the work. Report the task name.
 
 ## Modes
 
@@ -41,9 +41,9 @@ A kickoff's "server plan-source reference" is `references/server.md`.
 ## Work beyond your assignment
 
 Your mode is your job, not a limit on access. Every session may read, edit
-and coordinate the ordinary work of its repository, in any plan or initiative
-or none, with the usual commands. Crossing a group adds no approval, reason or
-flag. Do your assignment first. Before you change other work:
+and coordinate the ordinary work of its repository, in any plan or initiative,
+with the usual commands. Crossing a group adds no approval, reason or
+flag. Do your assignment first. Before changing other work:
 
 1. Read its latest card and thread (`engine updates <id>`).
 2. Save over the version you read. On a conflict, keep the other change too.
@@ -52,6 +52,7 @@ flag. Do your assignment first. Before you change other work:
 Approvals, the operator's stops and answers, overrides, pins, keys and
 repository settings stay theirs, by any route. Only a task's own session
 reports its state, evidence and merge requests.
+Any session may retry a failed task (`--state todo`).
 
 ## Rules for planning and execution
 
@@ -63,8 +64,8 @@ reports its state, evidence and merge requests.
 3. **One task = one session = one worktree.** Task delivery opens one PR
    per task. For plan delivery, first load [its workflow](references/delivery.md).
 4. **Server writes are versioned.** Edits and state changes take the current
-   `--version`. Every write takes `--request-key <key>`; reuse the key when
-   retrying an uncertain delivery.
-5. **GitHub is the host's `gh`,** with its configured sign-in.
+   `--version`. Every write takes `--request-key <key>`; reuse the key to
+   retry.
+5. **GitHub is the host's `gh`,** as signed in.
 6. **Leave plans and tasks unpinned.** [Cards](references/cards.md) name a
    tier, never a model.
