@@ -424,40 +424,51 @@ func (b *browser) close() {
 	b.end(10 * time.Second)
 }
 
-// end waits for the browser to go, and after grace kills its process group:
-// a child that outlived it would hold its output open, and Wait with it.
+// end waits for the browser to close its pipe, then for it to go, and kills its
+// process group when either takes longer than grace: a child that outlives it
+// holds its output open, and Wait with it.
 func (b *browser) end(grace time.Duration) {
+	kill := func() { _ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL) }
 	select {
 	case <-b.done:
 	case <-time.After(grace):
-		_ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL)
+		kill()
 	}
 	_ = b.send.Close()
+	defer time.AfterFunc(grace, kill).Stop()
 	if err := b.cmd.Wait(); err != nil && !errors.As(err, new(*exec.ExitError)) {
 		b.t.Errorf("browser: %v", err)
 	}
 }
 
-// A browser that hangs is ended with the children that hold its output open.
-func TestAHungBrowserEndsWithItsChildren(t *testing.T) {
+// A browser is ended with the children that hold its output open, whether it
+// hangs or closes its pipe and goes.
+func TestABrowserEndsWithItsChildren(t *testing.T) {
 	t.Parallel()
-	b := &browser{t: t, stderr: &syncBuffer{}, done: make(chan struct{})}
-	b.cmd = exec.Command("sh", "-c", "sleep 600 & wait")
-	var err error
-	if b.send, err = b.cmd.StdinPipe(); err != nil {
-		t.Fatal(err)
-	}
-	b.start()
-	ended := make(chan struct{})
-	go func() {
-		defer close(ended)
-		b.end(50 * time.Millisecond)
-	}()
-	select {
-	case <-ended:
-	case <-time.After(30 * time.Second):
-		_ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL)
-		t.Fatal("the end of a hung browser waited for its child")
+	for name, script := range map[string]string{"hung": "sleep 600 & wait", "gone": "sleep 600 & exit 0", "pipe closed": "sleep 600 & wait"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := &browser{t: t, stderr: &syncBuffer{}, done: make(chan struct{}), cmd: exec.Command("sh", "-c", script)}
+			if name != "hung" {
+				close(b.done)
+			}
+			var err error
+			if b.send, err = b.cmd.StdinPipe(); err != nil {
+				t.Fatal(err)
+			}
+			b.start()
+			ended := make(chan struct{})
+			go func() {
+				defer close(ended)
+				b.end(50 * time.Millisecond)
+			}()
+			select {
+			case <-ended:
+			case <-time.After(30 * time.Second):
+				_ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL)
+				t.Fatal("the end of the browser waited for its child")
+			}
+		})
 	}
 }
 
