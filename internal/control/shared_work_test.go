@@ -412,6 +412,8 @@ func TestAPlannersChangesBeyondItsCardsAreTold(t *testing.T) {
 	card := *call(t, w.s, w.planner, Request{Op: "create", Item: Item{Kind: "task", Repo: plan.Repo, Plan: plan.ID, Title: "One", Body: addedCard}}).Item
 	change("edit", card.ID, []string{"title", "body", "tier"}, Item{Title: "Two", Body: addedCard + "\nMore", Tier: "deep"})
 	expect("its card writing")
+	call(t, w.s, w.planner, Request{Op: "create", Item: Item{Kind: "task", Repo: plan.Repo, Plan: plan.ID, Title: "Soon", Body: addedCard, Priority: "P0"}})
+	expect("a new card's priority", "Its priority is P0.")
 	change("edit", plan.ID, []string{"title", "body"}, Item{Title: "Another plan", Body: "Something else"})
 	expect("an edit of the plan", "edited "+plan.ID+".Changed: title, text")
 	change("priority", plan.ID, nil, Item{Priority: "P0"})

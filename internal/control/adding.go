@@ -139,13 +139,14 @@ func unstarted(tx *Tx, t Item) bool {
 
 // tellAdded tells the operator that own, or another session but the plan's
 // planner, added a task to their approved plan, on the plan's thread, which its
-// other tasks read too. It returns what the adding session is told: nothing,
+// other tasks read too. A planner's card with a priority of its own is told
+// too: it may start ahead of other plans' work. It returns what the adding session is told: nothing,
 // when anyone else added it.
 func (s Service) tellAdded(tx *Tx, a Actor, own, added Item) string {
 	who := own.ID
 	if who == "" {
 		plan := tx.item(added.Plan)
-		if added.Kind != "task" || a.Role != "worker" || !begun(plan) || plansItself(tx, a, plan) {
+		if added.Kind != "task" || a.Role != "worker" || !begun(plan) || added.Priority == "" && plansItself(tx, a, plan) {
 			return ""
 		}
 		who = "The session of " + sessionName(tx, a)
@@ -165,6 +166,9 @@ func (s Service) tellAdded(tx *Tx, a Actor, own, added Item) string {
 		waits = "What waits for it: " + strings.Join(waiters, ", ") + "."
 	}
 	detail := starts + ". " + waits
+	if added.Priority != "" {
+		detail += " Its priority is " + added.Priority + "."
+	}
 	tx.AppendMessage(coordinatorActor, Request{ID: added.Plan, Recipient: "operator"}, "say", NoticeOf(NoticeSession,
 		fmt.Sprintf("%s added %s to %s: %s", who, added.ID, added.Plan, added.Title), detail, "engine task show "+added.ID), s.now())
 	return detail
