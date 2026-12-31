@@ -141,7 +141,7 @@ func TestDependenciesAndAuthorization(t *testing.T) {
 	reject(t, s, a, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Sibling"}}, 409) // only once its session started
 	reject(t, s, op, Request{Op: "claim", ID: one.ID, Body: "devbox", State: "claude"}, 409)
 	call(t, s, a, Request{Op: "state", ID: one.ID, Version: out.Item.Version, State: "failed"})
-	reject(t, s, a, Request{Op: "state", ID: one.ID, Version: out.Item.Version + 1, State: "todo"}, 403)
+	reject(t, s, a, Request{Op: "state", ID: one.ID, Version: out.Item.Version + 1, State: "todo"}, 409) // its session has not ended
 	if err := s.SetAttempt(out.Attempt.ID, "ended", ""); err != nil {
 		t.Fatal(err)
 	}

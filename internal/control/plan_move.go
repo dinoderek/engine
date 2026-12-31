@@ -1,12 +1,14 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
 )
 
-// PlanMove keeps only the operator's card edits while a host call is outstanding.
+// PlanMove keeps only the card edits of By, the operator or a session, while a
+// host call is outstanding.
 // Execution fields are always read afresh when the move applies.
 type PlanMove struct {
 	By        string   `json:"by"`
@@ -16,7 +18,7 @@ type PlanMove struct {
 }
 
 func (s Service) movePlan(tx *Tx, a Actor, r Request, task Item) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	if err := editVersion(a, r, task); err != nil {
@@ -29,6 +31,10 @@ func (s Service) movePlan(tx *Tx, a Actor, r Request, task Item) (Response, erro
 	if task.PlanMove != nil {
 		return Response{}, problem(409, "a plan move is pending")
 	}
+	if err := transferable(tx, a, r, task); err != nil {
+		return Response{}, err
+	}
+	from := Root(tx, task)
 	c := s.changing(tx, a)
 	if waits := c.moveWait(task); waits != "" {
 		// Check even the induced acceptance edges now, without changing a launch's pinned version.
@@ -46,9 +52,21 @@ func (s Service) movePlan(tx *Tx, a Actor, r Request, task Item) (Response, erro
 		tx.PutItem(task)
 		note := "Will move when " + waits + " ends."
 		tx.AppendUpdate(a, Request{ID: task.ID}, "moving", note, c.now)
+		to := cmp.Or(r.Item.Plan, "a plan of its own")
+		s.tellDirected(tx, a, from, Parts{Lead: "is moving " + task.ID + " from " + from.ID + " to " + to, Detail: note, Next: "engine task show " + task.ID})
 		return Response{Item: &task, Next: note}, nil
 	}
-	return c.transfer(task, r)
+	out, err := c.transfer(task, r)
+	if err == nil {
+		to := Root(tx, *out.Item)
+		did := Parts{Lead: "moved " + task.ID + " from " + from.ID + " to " + to.ID, Next: "engine task show " + task.ID}
+		if begun(to) {
+			did.Detail = "It takes effect without another approval."
+			from = to
+		}
+		s.tellDirected(tx, a, from, did)
+	}
+	return out, err
 }
 
 func (c *changing) transfer(task Item, r Request) (Response, error) {
@@ -171,9 +189,10 @@ func (c *changing) removeSingle(from Item, id string) {
 
 func (c *changing) stopForMove(task *Item, old, from Item) {
 	tx := c.tx
-	why := "the operator moved the task to " + task.Plan
+	director := tx.director(c.a.Name)
+	why := directorText(director) + " moved the task to " + task.Plan
 	if at, ok := tx.Attempt(task.Attempt); ok && at.State != "ended" {
-		c.s.halt(tx, c.a, old, at, cause{who: why, dropped: true})
+		c.s.halt(tx, c.a, old, at, cause{who: why, director: director, dropped: true})
 	} else {
 		withdraw(tx, c.a, old, why, c.now)
 		leaveFinal(tx, c.a, old, why, c.now)

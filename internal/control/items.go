@@ -11,7 +11,7 @@ import (
 // server writes, or one of a repository's on anything else.
 func serverOwned(item Item) bool {
 	return item.FollowUps || item.ID != "" || item.Version != 0 ||
-		item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || readOnly(item) || item.Held || item.HeldBy != "" || item.PinReason != "" || item.Result != "" || item.SessionStop != nil ||
+		item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || readOnly(item) || item.Held || item.HeldBy != "" || item.PinReason != "" || item.Result != "" || item.SessionStop != nil || len(item.SessionAfter) > 0 ||
 		!item.StoppedAt.IsZero() || item.PR != "" || item.Kind != "repo" && (item.Slug != "" || item.Remote != "") || len(item.After) > 0 || item.AfterNotice != "" || !item.AfterSince.IsZero()
 }
 

@@ -125,7 +125,7 @@ func TestMoveRefusalsAreAtomic(t *testing.T) {
 	}
 	a := d.accepting(t)
 	reject(t, s, op, toPlan(d.one.ID, other.ID), 409)
-	reject(t, s, a, toPlan(d.acc.ID, other.ID), 403)
+	reject(t, s, a, toPlan(d.acc.ID, other.ID), 409)
 	reject(t, s, coordinatorActor, toPlan(d.acc.ID, other.ID), 403)
 }
 

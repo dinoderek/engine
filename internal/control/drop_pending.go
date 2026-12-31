@@ -99,6 +99,7 @@ func pendingOf(d Drop) Drop {
 // returns the items it dropped or deleted.
 func (s Service) ApplyDrops() (applied []string, err error) {
 	var waiting []Item
+	var logs []func()
 	err = s.Store.Read(context.Background(), func(tx *Tx) error { waiting = tx.pendingChanges(); return nil })
 	if err != nil || len(waiting) == 0 {
 		return nil, err
@@ -110,7 +111,7 @@ func (s Service) ApplyDrops() (applied []string, err error) {
 		slices.SortStableFunc(items, func(x, y Item) int { return rankOf(y) - rankOf(x) })
 		for _, item := range items {
 			if current := tx.item(item.ID); current.PlanMove != nil {
-				c.applyMove(current)
+				logs = append(logs, c.applyMove(current))
 			}
 			c.remember(item)
 			c.apply(tx.item(item.ID))
@@ -123,6 +124,11 @@ func (s Service) ApplyDrops() (applied []string, err error) {
 		}
 		return nil
 	})
+	if err == nil {
+		for _, log := range logs {
+			log()
+		}
+	}
 	return applied, err
 }
 
@@ -134,9 +140,26 @@ func (c *changing) apply(item Item) {
 	switch {
 	case item.State == "done" || c.completes(item):
 		c.void(item, *item.Dropped)
+	case c.lapses(item):
 	default:
 		c.drop(item, *item.Dropped)
 	}
+}
+
+// lapses calls off the drop of a task by a session when the task came to wait
+// on the operator meanwhile (resettable), and tells them.
+func (c *changing) lapses(task Item) bool {
+	d := *task.Dropped
+	if task.Kind != "task" || d.Director == "" || d.Plan != "" || c.inFlight(task) != "" {
+		return false
+	}
+	err := resettable(c.tx, task)
+	if err != nil {
+		c.callOff(task, err.Error())
+		c.tx.AppendMessage(coordinatorActor, Request{ID: task.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
+			fmt.Sprintf("%s was not dropped, as %s asked.", task.ID, d.DirectedBy()), err.Error(), ""), c.now)
+	}
+	return err != nil
 }
 
 // completes reports whether item is a plan with nothing left to drop: every

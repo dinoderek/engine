@@ -332,13 +332,15 @@ func TestAOneShotWhoseWorkMergedIsNotDropped(t *testing.T) {
 	}
 }
 
-func TestOnlyTheOperatorDropsReopensAndRestores(t *testing.T) {
+func TestTheCoordinatorChangesNoWorkAndNoSessionRestoresIt(t *testing.T) {
 	t.Parallel()
 	w := newAggregateWorld(t)
-	for _, a := range []Actor{w.worker, w.planner, coordinatorActor} {
+	for _, id := range []string{w.running.ID, w.idle.ID} {
 		for _, operation := range []string{"drop", "reopen", "restore", "cancel", "task-cancel"} {
-			reject(t, w.s, a, Request{Op: operation, ID: w.running.ID}, 403)
-			reject(t, w.s, a, Request{Op: operation, ID: w.idle.ID}, 403)
+			reject(t, w.s, coordinatorActor, Request{Op: operation, ID: id}, 403)
+		}
+		for _, a := range []Actor{w.worker, w.planner} {
+			reject(t, w.s, a, Request{Op: "restore", ID: id}, 403)
 		}
 	}
 	reject(t, w.s, op, Request{Op: "cancel", ID: w.idle.ID}, 400)

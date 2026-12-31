@@ -58,7 +58,7 @@ func TestASessionMovesItsOwnTask(t *testing.T) {
 	}
 }
 
-func TestASessionMovesNothingElse(t *testing.T) {
+func TestASessionsMoveOfItsOwnIsChecked(t *testing.T) {
 	t.Parallel()
 	s, _, task, worker := selfMovable(t)
 	sibling, _ := working(t, s, newTask(t, s, task.Repo, task.Plan))
@@ -76,20 +76,19 @@ func TestASessionMovesNothingElse(t *testing.T) {
 		r      Request
 		status int
 	}{
-		"another task of its plan": {worker, moveSelf(sibling.ID, "mac"), 403},
-		"an unknown task":          {worker, moveSelf("t999", "mac"), 403},
-		"its plan":                 {worker, moveSelf(task.Plan, "mac"), 403},
-		"a planner's plan":         {planner, moveSelf(drafted.ID, "mac"), 403},
-		"an ended attempt":         {endedBy, moveSelf(ended.ID, "mac"), 403},
-		"the coordinator":          {coordinatorActor, moveSelf(task.ID, "mac"), 403},
-		"every task of its host":   {worker, Request{Op: "host-move", ID: "devbox", Move: &MoveRequest{}}, 403},
-		"another harness":          {worker, with(func(r *Request) { r.Move.Harness = "codex" }), 403},
-		"a blind move":             {worker, with(func(r *Request) { r.Move.Confirm = true }), 403},
-		"no destination":           {worker, with(func(r *Request) { r.Move = nil }), 400},
-		"no host":                  {worker, with(func(r *Request) { r.Move.Host = "" }), 400},
-		"no reason":                {worker, with(func(r *Request) { r.Body = " \n" }), 400},
-		"a reason too long":        {worker, with(func(r *Request) { r.Body = strings.Repeat("é", DetailRunes+1) }), 400},
-		"a stale version":          {worker, with(func(r *Request) { r.Version = task.Version - 1 }), 409},
+		"an unknown task":        {worker, moveSelf("t999", "mac"), 403},
+		"its plan":               {worker, moveSelf(task.Plan, "mac"), 403},
+		"a planner's plan":       {planner, moveSelf(drafted.ID, "mac"), 403},
+		"an ended attempt":       {endedBy, moveSelf(ended.ID, "mac"), 403},
+		"the coordinator":        {coordinatorActor, moveSelf(task.ID, "mac"), 403},
+		"every task of its host": {worker, Request{Op: "host-move", ID: "devbox", Move: &MoveRequest{}}, 403},
+		"another harness":        {worker, with(func(r *Request) { r.Move.Harness = "codex" }), 403},
+		"a blind move":           {worker, with(func(r *Request) { r.Move.Confirm = true }), 403},
+		"no destination":         {worker, with(func(r *Request) { r.Move = nil }), 400},
+		"no host":                {worker, with(func(r *Request) { r.Move.Host = "" }), 400},
+		"no reason":              {worker, with(func(r *Request) { r.Body = " \n" }), 400},
+		"a reason too long":      {worker, with(func(r *Request) { r.Body = strings.Repeat("é", DetailRunes+1) }), 400},
+		"a stale version":        {worker, with(func(r *Request) { r.Version = task.Version - 1 }), 409},
 	} {
 		t.Run(name, func(t *testing.T) { reject(t, s, tt.a, tt.r, tt.status) })
 	}

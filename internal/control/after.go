@@ -73,7 +73,7 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 	pending, stuck, _ := waitingOn(tx, plan.ID, after)
 	if !pending && approved(tx, plan) && plan.State != "done" {
 		body := fmt.Sprintf("started: %s done", strings.Join(plan.After, ", "))
-		plan.After, plan.AfterNotice, plan.AfterSince, plan.Coordinating = nil, "", time.Time{}, true
+		plan.After, plan.SessionAfter, plan.AfterNotice, plan.AfterSince, plan.Coordinating = nil, nil, "", time.Time{}, true
 		plan.Version++
 		tx.PutItem(plan)
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, "run", fmt.Sprintf("%s (version %d)", body, plan.Version), s.now())

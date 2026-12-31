@@ -5,8 +5,8 @@ import (
 	"unicode/utf8"
 )
 
-// stopTask is the stop of a task's execution by the operator, or by the
-// session of its initiative, whom they are told of, in one
+// stopTask is the stop of a task's execution by the operator, or by another
+// session (directing), whom they are told of, in one
 // transaction (halt): r.Body, when given, says why. A task with no execution
 // to end, such as a todo or finished one, or whose dispatch is in flight or
 // unresolved, is refused.
@@ -48,8 +48,8 @@ func stopWhy(r Request) (string, error) {
 }
 
 // cause is who stopped an item, as its updates say it, why, when told, and
-// the hold it leaves (Item.HeldBy). A drop leaves none. director is the
-// initiative whose session it was (Attempt.Director).
+// the hold it leaves (Item.HeldBy). A drop leaves none. director is the item
+// whose session it was (Attempt.Director).
 type cause struct {
 	who, why, heldBy, director string
 	dropped                    bool
@@ -154,12 +154,12 @@ func (s Service) resumeTask(tx *Tx, a Actor, r Request) (Response, error) {
 	return Response{Item: &item}, nil
 }
 
-// heldTarget is the task that a stop, resume or move by the operator or the
-// session of its initiative names, checked:
+// heldTarget is the task that a stop, resume or move by the operator or
+// another session names, checked:
 // a version, when given, must be the task's current one, and a dropped task
 // is refused.
 func heldTarget(tx *Tx, a Actor, r Request) (Item, error) {
-	if err := directs(tx, a); err != nil {
+	if err := manages(a); err != nil {
 		return Item{}, err
 	}
 	item, ok := tx.Item(r.ID)

@@ -105,21 +105,20 @@ func TestAWaitIsAuthorizedVersionedAndChecksItsEdge(t *testing.T) {
 		r      Request
 		status int
 	}{
-		"another task's execution": {other, after(repair.ID), 403},
-		"the coordinator":          {coordinatorActor, after(repair.ID), 403},
-		"a stale version":          {worker, stale, 409},
-		"no task to wait on":       {worker, none, 400},
-		"two tasks to wait on":     {worker, two, 400},
-		"an unknown task":          {op, unknown, 404},
-		"a plan":                   {op, plan, 404},
-		"an unknown prerequisite":  {worker, after("t999"), 400},
-		"its own plan":             {worker, after(task.Plan), 400},
-		"itself":                   {worker, after(task.ID), 400},
-		"another repository":       {worker, after(foreign.ID), 400},
-		"a cancelled task":         {worker, after(cancelled.ID), 400},
-		"a plan that waits on it":  {worker, after(behind.ID), 400},
-		"a cycle":                  {other, waitFor(sibling, repair.ID), 400},
-		"a task not running":       {op, waitFor(itemOf(t, s, repair.ID), task.ID), 409},
+		"the coordinator":         {coordinatorActor, after(repair.ID), 403},
+		"a stale version":         {worker, stale, 409},
+		"no task to wait on":      {worker, none, 400},
+		"two tasks to wait on":    {worker, two, 400},
+		"an unknown task":         {op, unknown, 404},
+		"a plan":                  {op, plan, 404},
+		"an unknown prerequisite": {worker, after("t999"), 403},
+		"its own plan":            {worker, after(task.Plan), 400},
+		"itself":                  {worker, after(task.ID), 400},
+		"another repository":      {worker, after(foreign.ID), 403},
+		"a cancelled task":        {worker, after(cancelled.ID), 400},
+		"a plan that waits on it": {worker, after(behind.ID), 400},
+		"a cycle":                 {other, waitFor(sibling, repair.ID), 400},
+		"a task not running":      {op, waitFor(itemOf(t, s, repair.ID), task.ID), 409},
 	} {
 		t.Run(name, func(t *testing.T) { reject(t, s, tt.a, tt.r, tt.status) })
 	}

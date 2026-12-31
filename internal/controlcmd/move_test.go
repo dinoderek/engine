@@ -24,7 +24,7 @@ func TestTaskMoveParsesItsDestination(t *testing.T) {
 			t.Errorf("%s parsed", args)
 		}
 	}
-	if !strings.Contains(Usage, "engine task move <task-id> [--host <host>] [--harness <harness>] [--why <text>] [--yes]   (a task's session moves its own task only, with --host and --why; an initiative's any of its plans', with --why)\n") {
+	if !strings.Contains(Usage, "engine task move <task-id> [--host <host>] [--harness <harness>] [--why <text>] [--yes]   (a session moves its own task with --host and --why, another with --why; --yes, and another's --harness, are the operator's)\n") {
 		t.Error("the usage does not show task move")
 	}
 }

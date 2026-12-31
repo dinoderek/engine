@@ -48,8 +48,8 @@ Prepare settles questions, including any repo overrides, or leaves decisions to 
 
 | Entity | States |
 | --- | --- |
-| Plan | `prepare` → `approved` (operator) → `planned` → `done`. Its status adds `blocked` while the operator is needed (a plan question, a task `needs-human` or `failed`), `waiting` while it waits on other plans or tasks to start, and `executing` once a task starts. Dropping one drops its unfinished tasks too, until reopened (`changing-work.md`). |
-| Task | `todo` → `running` → `in-review` (PR open) → `done` by merge, or, in plan delivery, by integration into its plan's branch: integrated, not yet delivered (`plan-integration.md`), or, with no change to land, by its session's finish (`control-server.md`). `needs-human` replaces `running` or `in-review` until the hard stop's last open question is resolved; `failed` when its sessions keep dying (`session-signals.md`). |
+| Plan | `prepare` → `approved` (operator) → `planned` → `done`. Its status adds `blocked` while the operator is needed (a plan question, a task `needs-human` or `failed`), `waiting` while it waits on other plans or tasks to start, and `executing` once a task starts. Dropping one drops its unfinished tasks (`changing-work.md`). |
+| Task | `todo` → `running` → `in-review` (PR open) → `done` by merge, or, in plan delivery, by integration into its plan's branch: integrated, not yet delivered (`plan-integration.md`), or, with no change to land, by its session's finish (`control-server.md`). `needs-human` replaces `running` or `in-review` until the hard stop's last open question is resolved; `failed` when its sessions keep dying (`session-signals.md`), until retried. |
 
 "Ready" and plan status are computed (`control.PlanStatus`), never stored.
 You approve the plan; the planner, or the coordinator on passing lint, sets
@@ -57,7 +57,7 @@ You approve the plan; the planner, or the coordinator on passing lint, sets
 merge, or its finish, marks the task `done`. A running task may add tasks to
 its plan without another approval. The coordinator sets a plan `done` and a task
 `failed`, and starts a waiting plan on the first pass after all it waits on
-is `done`. One that failed, stopped or was dropped leaves it waiting, telling you once.
+is `done`. One that failed, stopped or was dropped leaves it waiting: you hear once.
 
 ## The inbox and merge conflicts
 

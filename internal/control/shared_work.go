@@ -6,9 +6,10 @@ import (
 )
 
 // sharedWork are the operations of accessWork that every session has alike, on
-// any plan, task or initiative of its repository (sharedScope). The others
-// still ask which session it is.
+// any plan, task or initiative of its repository (sharedScope). A message is
+// checked by itself, as it alone takes a recipient.
 var sharedWork = []string{"create", "edit", "priority", "conversion-preview", "delivery", OpFinding, OpFindingClose,
+	"run", "stop", "task-stop", "task-resume", "task-move", "task-wait", "drop", "reopen", "cancel", "task-cancel",
 	OpFilePut, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules}
 
 // manages refuses anyone but the operator and a session, whose request
@@ -83,8 +84,8 @@ func sessionCreates(tx *Tx, a Actor, i Item) error {
 }
 
 // sessionEdits holds a session's edit of old to what a session may change: not
-// the host of an initiative's session, a card's API key or which initiative a
-// plan is in, nor an override of what the operator approved. A plan that ended
+// the host of an initiative's session or a card's API key, nor an override of
+// what the operator approved. A plan that ended
 // takes its result and its lesson, and nothing else.
 func sessionEdits(tx *Tx, a Actor, r Request, old Item) error {
 	switch {
@@ -107,7 +108,9 @@ func sessionEdits(tx *Tx, a Actor, r Request, old Item) error {
 		return problem(403, "only the operator chooses a card's API key")
 	}
 	if changesInitiative(tx, r, old) {
-		return problem(403, "only the operator changes which initiative %s is in", old.ID)
+		if err := sessionRelinks(tx, a, r, old); err != nil {
+			return err
+		}
 	}
 	plan := Root(tx, old)
 	if !begun(plan) {

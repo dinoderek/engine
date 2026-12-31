@@ -21,10 +21,11 @@ func TestOneShotAuthorizationAndRollback(t *testing.T) {
 	t.Parallel()
 	w := newAggregateWorld(t)
 	for _, a := range []Actor{w.worker, coordinatorActor} {
-		for _, operation := range []string{"do", "task-cancel", "repo-short"} {
+		for _, operation := range []string{"do", "repo-short"} {
 			reject(t, w.s, a, Request{Op: operation}, 403)
 		}
 	}
+	reject(t, w.s, coordinatorActor, Request{Op: "task-cancel"}, 403)
 	reject(t, w.s, op, Request{Op: "task-cancel", ID: w.plan.ID}, 400)
 	reject(t, w.s, op, Request{Op: "cancel", ID: w.idle.ID}, 400)
 	for _, body := range []string{"## Outcome\nWorks", "## Tests\nCheck it"} {

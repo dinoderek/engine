@@ -21,8 +21,8 @@ type MoveRequest struct {
 type MoveTimes struct {
 	OwnMove      time.Time `json:"own_move,omitzero"`
 	OperatorMove time.Time `json:"operator_move,omitzero"`
-	// Director is the initiative whose session made the operator's move, or
-	// their stop or drop, in their place (DirectedBy).
+	// Director is the item whose session, not the task's own, made the latest
+	// such move, or stopped or dropped the task; "" for the operator (DirectedBy).
 	Director string `json:"director,omitempty"`
 }
 
@@ -32,7 +32,7 @@ func (at Attempt) SelfMoved() bool {
 }
 
 // moveTask is the move of a task's execution to another host or harness by the
-// operator, or, without a harness, by the session of its initiative, whom they
+// operator, or, without a harness, by another session (directing), whom they
 // are told of, in one transaction: the running attempt ends EndMoved, which
 // revokes its credential, and records where the next dispatch goes. The
 // task keeps its state and merge queue place, and is dispatched again as a
@@ -54,7 +54,7 @@ func (at Attempt) SelfMoved() bool {
 //
 // A task's own session moves it under narrower rules (moveOwn).
 func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
-	if a.Role == "worker" && initiativeSession(tx, a).ID == "" {
+	if a.Role == "worker" && r.ID == executionOwner(tx, a).ID {
 		return s.moveOwn(tx, a, r)
 	}
 	out, err := s.moveTaskOn(tx, a, r, s.fleet(), false)
@@ -79,7 +79,7 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 		return Response{}, err
 	}
 	at, ok := tx.Attempt(item.Attempt)
-	if initiativeSession(tx, a).ID != "" {
+	if a.Role == "worker" {
 		// The harness of a move not yet started stays: it is not the session's to choose.
 		to := *r.Move
 		to.Harness = pendingMove(tx, item).MoveHarness
@@ -98,7 +98,7 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	}
 	// A released window, or none, has no session left to warn about.
 	read := fleet.read(at.Host) || at.MoveReleased || at.State == "dispatching" || at.Reason == EndRefused
-	if !read && initiativeSession(tx, a).ID != "" {
+	if !read && a.Role == "worker" {
 		return Response{}, problem(409, "the coordinator's latest pass did not read host %s, so the session there may still be running: only the operator moves %s off it", at.Host, item.ID)
 	}
 	if !read && !r.Move.Confirm {

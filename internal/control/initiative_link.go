@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -166,6 +167,9 @@ func (s Service) editLink(tx *Tx, a Actor, r Request, old Item) (Response, error
 		return Response{}, err
 	}
 	out.Item = &item
+	if was, now := initiativeOf(tx, old), initiativeOf(tx, item); was != now {
+		s.tellDirected(tx, a, item, Parts{Lead: fmt.Sprintf("moved %s from %s to %s", item.ID, cmp.Or(was, "no initiative"), cmp.Or(now, "no initiative")), Next: "engine plan show " + item.ID})
+	}
 	return out, nil
 }
 

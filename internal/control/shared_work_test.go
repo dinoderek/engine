@@ -160,12 +160,8 @@ func (w *accessWorld) protected(t *testing.T) (pinned, agreed Item, refused map[
 		return Request{Op: "edit", ID: it.ID, Version: it.Version, Set: fields, Item: to}
 	}
 	whole := Item{Title: "Whole", Body: addedCard}
-	withKey, withPin, moved := whole, whole, linking(w.alone.ID, InitiativeLink{ID: w.other.ID}, fieldInitiative)
+	withKey, withPin := whole, whole
 	withKey.APIKeyName, withPin.Harness = "team", "claude"
-	left := linking(w.cross.ID, InitiativeLink{}, fieldInitiative)
-	both := linking(w.cross.ID, InitiativeLink{ID: w.in.ID, Order: 1}, "title", fieldOrder)
-	both.Item.Title = "Mine"
-	moved.Version, left.Version, both.Version = w.alone.Version, itemOf(t, w.s, w.cross.ID).Version, itemOf(t, w.s, w.cross.ID).Version
 	repo := itemOf(t, w.s, w.plan.Repo)
 	pin := edit(w.single, Item{Harness: "codex"}, "harness")
 	pin.PinReason = "I like it"
@@ -183,8 +179,8 @@ func (w *accessWorld) protected(t *testing.T) (pinned, agreed Item, refused map[
 		"a new card with an override": create(func(i *Item) { i.Body = agreed.Body }), "a new card with a pin": create(func(i *Item) { i.Harness = "claude" }),
 		"a new card with a key": create(func(i *Item) { i.APIKeyName = "team" }), "a new plan's gates": create(func(i *Item) { i.Kind, i.Plan, i.Gates = "plan", "", &testGates }),
 		"a new repository": {Op: "create", Item: Item{Kind: "repo", Title: "x", Slug: "o/x", Remote: "r"}},
-		"take a plan in":   moved, "take a plan out": left, "take a plan elsewhere with its card": both,
-		"move a card": edit(w.single, Item{Plan: w.cross.ID}, "plan"), "take a card out": edit(w.single, Item{}, "alone"),
+		"set its status":   {Op: KindOverride, ID: w.single.ID, State: "done", Body: "x"}, "restore": {Op: "restore", ID: w.single.ID},
+		"a new one-shot": {Op: "do", Item: Item{Repo: w.plan.Repo, Title: "x", Body: addedCard}}, "approve": {Op: "approve", ID: w.farPlan.ID, Version: 1},
 		"the session's host":   {Op: "edit", ID: w.other.ID, Version: 1, Set: []string{"title", fieldHost}, Item: Item{Title: "x", Host: "mac"}},
 		"the repository":       {Op: "edit", ID: repo.ID, Version: repo.Version, Item: Item{Requires: []string{"docker"}}},
 		"the default delivery": {Op: "delivery", ID: repo.ID, Version: repo.Version, Item: Item{Delivery: DeliveryPlan}},
@@ -247,6 +243,11 @@ func TestNoSessionWritesToAnotherRepository(t *testing.T) {
 		{Op: "create", Item: Item{Kind: "plan", Repo: w.farPlan.Repo, Title: "x"}}, {Op: "create", Item: Item{Kind: KindInitiative, Repo: w.farPlan.Repo, Title: "x"}},
 		{Op: "create", Item: Item{Kind: "plan", Repo: w.plan.Repo, Title: "x", Initiative: &InitiativeLink{ID: w.far.ID}}},
 		task(func(i *Item) { i.Repo, i.Plan = w.farPlan.Repo, w.farPlan.ID }), task(func(i *Item) { i.Plan = w.farPlan.ID }), task(func(i *Item) { i.Depends = []string{w.farTask.ID} }),
+		{Op: "run", ID: w.farPlan.ID}, {Op: "run", ID: w.alone.ID, Item: Item{After: []string{w.farTask.ID}}}, {Op: "stop", ID: w.farPlan.ID, Body: "x"}, {Op: "task-stop", ID: w.farTask.ID, Body: "x"},
+		{Op: "task-resume", ID: w.farTask.ID}, {Op: "task-move", ID: w.farTask.ID, Body: "x", Move: &MoveRequest{Host: "spare"}}, {Op: "task-wait", ID: w.farTask.ID, Version: 1, Item: Item{After: []string{w.single.ID}}},
+		{Op: "task-wait", ID: w.single.ID, Version: 1, Item: Item{After: []string{w.farTask.ID}}}, {Op: "state", ID: w.farTask.ID, Version: 1, State: "todo"}, {Op: "reopen", ID: w.farTask.ID},
+		{Op: "drop", IDs: []string{w.single.ID, w.farTask.ID}, Body: "x"}, {Op: "cancel", ID: w.farPlan.ID, Body: "x"}, {Op: "task-cancel", ID: w.farTask.ID, Body: "x"}, {Op: "say", ID: w.farTask.ID, Body: "x"}, {Op: "say", ID: w.far.ID, Body: "x"},
+		{Op: "edit", ID: w.single.ID, Version: w.single.Version, Set: []string{"plan"}, Item: Item{Plan: w.farPlan.ID}}, {Op: "edit", ID: w.farTask.ID, Version: 1, Set: []string{"plan"}, Item: Item{Plan: w.alone.ID}}, {Op: "edit", ID: w.farTask.ID, Version: 1, Set: []string{"alone"}},
 		{Op: OpFinding, ID: w.far.ID, Body: "x"}, {Op: OpRules, ID: w.far.ID, Body: "x"}, setPage(w.far.ID, 0, "docs/x.md", "x"), putFileRequest(w.far.ID, "raw", []byte("x")),
 		{Op: OpFileRestore, ID: w.far.ID, File: &InitiativeFileRequest{Name: "raw"}}, {Op: OpMeasureAdd, ID: w.far.ID, Measure: &Measurement{Name: "wall", Value: "9", Unit: "s"}},
 	}
@@ -336,7 +337,8 @@ func TestAnEndedSessionSharesNoWork(t *testing.T) {
 	})
 	for kind, a := range sessions {
 		for _, r := range []Request{{Op: "edit", ID: w.single.ID, Version: w.single.Version, Set: []string{"title"}, Item: Item{Title: "x"}},
-			{Op: "create", Item: Item{Kind: "plan", Repo: w.plan.Repo, Title: "x"}}, {Op: OpFinding, ID: w.other.ID, Body: "x"}, {Op: "conversion-preview", ID: w.alone.ID}} {
+			{Op: "create", Item: Item{Kind: "plan", Repo: w.plan.Repo, Title: "x"}}, {Op: OpFinding, ID: w.other.ID, Body: "x"}, {Op: "conversion-preview", ID: w.alone.ID},
+			{Op: "run", ID: w.alone.ID}, {Op: "drop", ID: w.single.ID, Body: "x"}, {Op: "say", ID: w.single.ID, Body: "x"}} {
 			if got := refusedWith(t, w.s, a, r); got != 403 {
 				t.Errorf("%s by an ended %s session: HTTP %d", r.Op, kind, got)
 			}

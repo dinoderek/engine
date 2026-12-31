@@ -93,6 +93,9 @@ func (s Service) trailOf(a Actor, r Request) *trail {
 	if t.line.Access != "" {
 		t.line.Op = r.Op // any other is a text of the request's
 	}
+	if retries(r) {
+		t.line.Access = accessWork
+	}
 	if t.write && r.Key != "" {
 		t.line.Request = receiptID(a, r)[:12]
 	}

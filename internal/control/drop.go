@@ -13,7 +13,7 @@ type Drop struct {
 	// returns to.
 	State string `json:"state,omitempty"`
 	By    string `json:"by"`
-	// Director is the initiative whose session asked for it (DirectedBy).
+	// Director is the item whose session asked for it (DirectedBy).
 	Director string    `json:"director,omitempty"`
 	Why      string    `json:"why,omitempty"`
 	At       time.Time `json:"at"`
@@ -38,7 +38,7 @@ func (d Drop) because(text string) string { return because(text, d.Why) }
 // merge or launch in flight is dropped once that ends (ApplyDrops). Work
 // waiting on a dropped item stays waiting.
 func (s Service) drop(tx *Tx, a Actor, r Request) (Response, error) {
-	if err := directs(tx, a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	why, err := stopWhy(r)
@@ -52,14 +52,14 @@ func (s Service) drop(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	c.waiters()
 	c.incomplete()
-	c.tellDropped(why)
+	c.tellChanged(why, "engine reopen")
 	return c.response(r), nil
 }
 
 // cancelOne is the drop of one item by the older operations: cancel, which
 // takes a plan, and task-cancel, which takes a task.
 func (s Service) cancelOne(tx *Tx, a Actor, r Request, kind string) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	if item, ok := tx.Item(r.ID); ok && item.Kind != kind {
@@ -114,8 +114,8 @@ func (c *changing) dropPlan(plan Item, d Drop) {
 		with = append(with, t.ID)
 	}
 	d.Plan = ""
-	plan = c.tx.item(plan.ID)    // a task that left a queue may have changed it
-	if plan.SessionStop != nil { // what its session stopped, the operator now ends
+	plan = c.tx.item(plan.ID)                        // a task that left a queue may have changed it
+	if plan.SessionStop != nil && d.Director == "" { // what a session stopped, the operator now ends
 		plan.SessionStop = nil
 		c.tx.PutItem(plan)
 	}
@@ -132,7 +132,10 @@ func (c *changing) dropPlan(plan Item, d Drop) {
 		plan.StoppedAt = c.now
 		c.tx.dropCauses(plan.ID)
 	}
-	plan.Coordinating, plan.After = false, nil
+	if d.Director != "" && plan.SessionStop == nil && approved(c.tx, plan) && !operatorHalted(c.tx, plan) {
+		plan.SessionStop = &SessionStop{By: d.By, At: c.now, After: plan.After, SessionAfter: plan.SessionAfter}
+	}
+	plan.Coordinating, plan.After, plan.SessionAfter = false, nil, nil
 	c.close(plan, d, notes, d.because("dropped"))
 }
 

@@ -80,7 +80,7 @@ func (k KeptSession) wants(item Item, settings InitiativeSettings) string {
 	return cmp.Or(item.Host, settings.Host)
 }
 
-// comments are the messages of the operator, and of the sessions of its plans,
+// comments are the messages of the operator, and of its repository's other sessions,
 // on k's initiative that its session was not pointed to, but those a session is not to act on: its own
 // questions' answers in the pane reached it there.
 func (t *Tx) comments(k KeptSession) []Update {

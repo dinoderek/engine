@@ -134,8 +134,8 @@ func TestAPrivilegedOperationIsRefusedToEverySession(t *testing.T) {
 	}
 }
 
-// Changing the cards of another group's work grants no control of it.
-func TestSharedWorkGrantsNoControl(t *testing.T) {
+// Directing another's work grants nothing of its execution, and deletes none.
+func TestSharedWorkGrantsNoExecution(t *testing.T) {
 	t.Parallel()
 	w := newAccessWorld(t)
 	before := map[string]Item{}
@@ -146,8 +146,9 @@ func TestSharedWorkGrantsNoControl(t *testing.T) {
 	changes := func(kind string, a Actor, id string) {
 		v := before[id].Version
 		for _, r := range []Request{
-			{Op: "drop", Version: v, Body: "x"}, {Op: "delete", Version: v}, {Op: "state", Version: v, State: "running"},
-			{Op: "task-stop", Body: "x"}, {Op: "cancel", Version: v}, {Op: KindStep, Body: "x"},
+			{Op: "delete", Version: v}, {Op: "state", Version: v, State: "running"}, {Op: "state", Version: v, State: "failed"}, {Op: "state", Version: v, State: "todo"},
+			{Op: "ask", Body: "May I?"}, {Op: KindStep, Body: "x"}, {Op: OpTaskFinish, Version: v, Item: Item{Result: "Done"}}, {Op: "checkpoint"},
+			{Op: "merge-request", Version: v}, {Op: "integrate-request", Version: v}, submitted(id, 1, reviewHead, "x"), {Op: "cleaned", Version: v},
 		} {
 			r.ID = id
 			if got := refusedWith(t, w.s, a, r); got == 0 {
@@ -157,9 +158,7 @@ func TestSharedWorkGrantsNoControl(t *testing.T) {
 	}
 	for kind, a := range w.sessions() {
 		for _, it := range targets {
-			if a != w.main && a != w.planning || it.ID != w.near.ID { // a card of their own initiative
-				changes(kind, a, it.ID)
-			}
+			changes(kind, a, it.ID)
 		}
 	}
 	for id, was := range before {
