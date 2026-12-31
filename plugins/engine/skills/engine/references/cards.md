@@ -32,7 +32,7 @@ sample size. With no finished tasks, say so.
 
 ## Card
 
-On task creation supply `--word <word>` with 2–16 lowercase letters or digits describing the task. Edits keep the word. The operator can move a task between plans with `engine task edit <task> --plan <plan>` or make it a one-shot with `--alone`. Keep its card self-contained.
+On task creation supply `--word <word>` with 2–16 lowercase letters or digits describing the task. Edits keep the word. The operator, or a session other than its own, moves a task between plans with `engine task edit <task> --plan <plan>` or makes it a one-shot with `--alone`. Keep its card self-contained.
 
 A card is a task's body plus fields set by flags. Headings are exact: lint
 finds fields by them.
@@ -81,8 +81,8 @@ Prepare: the code will move, so its planner writes them.
    <plan> --operator`). Each card stands alone: an executor reads the plan
    body and its card, never the chat or the doc. Give a card the
    split no longer needs another task's work with `engine task edit`, or
-   remove it with `engine delete <task> --why <text>`. A planner may delete
-   only its own plan's cards that never ran; for another, ask the operator.
+   remove it with `engine delete <task> --why <text>`. A planner deletes
+   only its own plan's cards that never ran, and drops one that did (`engine drop`).
 3. The card that carries acceptance is the sole terminal task: every other
    task of the plan is its direct or transitive dependency. In plan
    delivery, omit task PR and merge instructions from intermediate cards.
@@ -95,5 +95,5 @@ Prepare: the code will move, so its planner writes them.
    stop: ask (`server.md`, "Planner"). To judge either as a planner, load
    `plan.md`, "Repo rules that block hands-off" and "Budget headroom".
 7. A planner sets the plan `planned` and ends the session (`server.md`,
-   "Planner"). Whoever changes a card after approval tells the operator
-   (`engine tell <plan> --operator`).
+   "Planner"). The server tells the operator of other sessions' changes to
+   approved cards.

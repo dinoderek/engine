@@ -40,7 +40,7 @@ the answer.
    Never split one step into several, or word a card loosely, to stay inside a
    limit.
 3. Write a full card as [Cards](cards.md) says: it stands alone, with what you
-   found and where it is kept. Leave out a pin, an API key, a priority and an
+   found and where it is kept. Leave out a pin, an API key and an
    `## Overrides` section: those are the operator's, and no card a task adds
    grants an exception to a rule, a review or a gate.
 4. Run `engine task create --repo <repo> --word <word> --plan <plan> --title

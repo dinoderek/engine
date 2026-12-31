@@ -128,6 +128,15 @@ var skillRules = []skillRule{
 	{movingRef, "Never ask the operator to run the move, or whether you may:"},
 	{movingRef, "Never move to avoid a red gate, a review finding, a busy host or a usage limit."},
 	{movingRef, "Commit everything and push your branch. Uncommitted work stays behind."},
+	// Other work of the repository: any session's to change, with care, but for
+	// what the operator decided and what an execution says of itself.
+	{engineSkill, "Your mode is your job, not a limit on access. Every session may read, edit and coordinate the ordinary work of its repository, in any plan or initiative or none, with the usual commands."},
+	{engineSkill, "Crossing a group adds no approval, reason or flag. Do your assignment first."},
+	{engineSkill, "Save over the version you read. On a conflict, keep the other change too."},
+	{engineSkill, "If it affects a session at work, `engine tell <id> <text>`."},
+	{engineSkill, "Approvals, the operator's stops and answers, overrides, pins, keys and repository settings stay theirs, by any route."},
+	{engineSkill, "Only a task's own session reports its state, evidence and merge requests. Any session may retry a failed task (`--state todo`)."},
+	{planningRef, "You draft a plan in an attended conversation with the operator, before they approve it. Engine's dispatched planner has another job: alone, after approval, it fills in the cards that a plan lacks"},
 	// An initiative's documents: loaded by any session, which takes nothing
 	// over, and saved by its own, which writes docs in the repository, not code.
 	{engineSkill, "| `load <name>` | Any session that needs an initiative's context | `references/documents.md` |"},

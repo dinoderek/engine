@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -113,10 +114,7 @@ func launchBrowser(t *testing.T, path string, extra ...string) *browser {
 	b.cmd = exec.Command(path, append(args, "about:blank")...)
 	b.cmd.Env = browserEnv(t.TempDir())
 	b.cmd.ExtraFiles = []*os.File{toBrowser, toTest}
-	b.cmd.Stdout, b.cmd.Stderr = b.stderr, b.stderr
-	if err = b.cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
+	b.start()
 	_ = toBrowser.Close()
 	_ = toTest.Close()
 	go b.read(fromBrowser)
@@ -127,6 +125,16 @@ func launchBrowser(t *testing.T, path string, extra ...string) *browser {
 	t.Cleanup(b.finish)
 	b.attach()
 	return b
+}
+
+// start runs the browser in a process group of its own, which end can kill.
+func (b *browser) start() {
+	b.t.Helper()
+	b.cmd.Stdout, b.cmd.Stderr = b.stderr, b.stderr
+	b.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := b.cmd.Start(); err != nil {
+		b.t.Fatal(err)
+	}
 }
 
 // browserSlots caps the browsers the package's parallel tests run at once,
@@ -413,14 +421,54 @@ func (b *browser) version() string {
 
 func (b *browser) close() {
 	_ = b.call(true, "Browser.close", nil, nil)
+	b.end(10 * time.Second)
+}
+
+// end waits for the browser to close its pipe, then for it to go, and kills its
+// process group when either takes longer than grace: a child that outlives it
+// holds its output open, and Wait with it.
+func (b *browser) end(grace time.Duration) {
+	kill := func() { _ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL) }
 	select {
 	case <-b.done:
-	case <-time.After(10 * time.Second):
-		_ = b.cmd.Process.Kill()
+	case <-time.After(grace):
+		kill()
 	}
 	_ = b.send.Close()
+	defer time.AfterFunc(grace, kill).Stop()
 	if err := b.cmd.Wait(); err != nil && !errors.As(err, new(*exec.ExitError)) {
 		b.t.Errorf("browser: %v", err)
+	}
+}
+
+// A browser is ended with the children that hold its output open, whether it
+// hangs or closes its pipe and goes.
+func TestABrowserEndsWithItsChildren(t *testing.T) {
+	t.Parallel()
+	for name, script := range map[string]string{"hung": "sleep 600 & wait", "gone": "sleep 600 & exit 0", "pipe closed": "sleep 600 & wait"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := &browser{t: t, stderr: &syncBuffer{}, done: make(chan struct{}), cmd: exec.Command("sh", "-c", script)}
+			if name != "hung" {
+				close(b.done)
+			}
+			var err error
+			if b.send, err = b.cmd.StdinPipe(); err != nil {
+				t.Fatal(err)
+			}
+			b.start()
+			ended := make(chan struct{})
+			go func() {
+				defer close(ended)
+				b.end(50 * time.Millisecond)
+			}()
+			select {
+			case <-ended:
+			case <-time.After(30 * time.Second):
+				_ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL)
+				t.Fatal("the end of the browser waited for its child")
+			}
+		})
 	}
 }
 

@@ -177,7 +177,7 @@ func pauseForQuestion(tx *Tx, a Actor, r Request, now time.Time) (string, error)
 	if a.Role == "worker" && owner.Kind == "task" && owner.Plan == id {
 		held, asker = owner.ID, owner.ID
 	} else if !workerItem(tx, a, id) {
-		return "", problem(403, "cannot stop another execution")
+		return "", problem(403, "a question holds the work it is asked on, so a session asks on its own: engine tell %s reaches another's", id)
 	}
 	item, _ := tx.Item(held)
 	if item.Kind != "task" {

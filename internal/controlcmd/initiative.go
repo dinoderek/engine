@@ -13,7 +13,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-const initiativeUsage = "usage: engine initiative load <initiative> [--json]   (its brief and the index of its documents, for any session that works on it)\n" +
+const initiativeUsage = "usage: engine initiative load <initiative> [--json]   (its brief and the index of its documents, for any session of its repository)\n" +
 	"       engine initiative outcomes <initiative> [--json]   (what its plans and their tasks gave)\n" +
 	"       engine initiative create --repo <repo> --word <word> --title <text> [--brief-file <path|->]\n" +
 	"       engine initiative show <initiative> [--json]\n" +

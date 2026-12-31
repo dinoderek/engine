@@ -23,17 +23,16 @@ When asked to hand an idea to a planning session, follow [Planning](planning.md)
   [Documents](documents.md).
 - **Measurements:** `engine initiative measure add|target`.
 - **The page** for people without engine, and closing: load [Page](page.md).
-- **Its ideas and open plans,** their order and cards: `engine plan
+- **Its ideas and open plans,** their order, cards and [delivery](delivery.md): `engine plan
   create|edit … --initiative <name>`, `engine task create|edit`, `engine drop`.
   For the cards load [Cards](cards.md). In an approved plan a change applies
   at once, to running tasks too, and the operator is told.
 - **Its tasks:** `engine task stop|move <task> --why <text>`, `task resume`.
 - **A stop** of a plan that wastes work: `engine plan stop <plan> --why
-  <text>`. Run again only what you stopped.
-- **Telling** any plan or task of the repository: `engine tell`.
+  <text>`. `engine run <plan>` undoes a session's stop.
 
-You approve and start a plan only on the operator's words
-([Rounds](rounds.md)). The rest is refused.
+Other work of the repository: [the skill](../SKILL.md#work-beyond-your-assignment).
+You approve a plan of yours only on the operator's words ([Rounds](rounds.md)).
 
 ## What you never do
 

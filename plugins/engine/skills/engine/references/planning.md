@@ -1,5 +1,9 @@
 # Planning one idea
 
+You draft a plan in an attended conversation with the operator, before they
+approve it. Engine's dispatched planner has another job: alone, after
+approval, it fills in the cards that a plan lacks ([Server](server.md)).
+
 ## Hand over
 
 In the initiative's session, open a planning session only when the operator
@@ -15,10 +19,10 @@ session. To end it early and keep the draft, use
    `engine updates <plan>` and `engine task list <plan>`. Read what the
    idea names. If a conversation was lost, tell the operator and resume
    from the saved draft.
-2. Work with the operator on this plan. You have the initiative session's
-   rights. Go beyond this plan only when asked or for a good reason you
-   explain to the operator. Leave comments, rounds and restarts to the main
-   session. Follow [its repository rules](initiative.md).
+2. Work with the operator on this plan. Change other work as
+   [the skill](../SKILL.md#work-beyond-your-assignment) says. Leave comments,
+   rounds and restarts to the main session. Follow
+   [its repository rules](initiative.md).
 3. Follow [Prepare](plan.md) and [Cards](cards.md). If later tasks depend
    on what the first find, load [its rules](self-directed.md). Edit this idea in place
    and reuse existing cards. Write the cards in the server with request keys.
