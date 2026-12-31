@@ -81,7 +81,7 @@ func leavable(tx *Tx, task Item, at Attempt) error {
 		return err
 	}
 	if plan := Root(tx, task); !plan.Coordinating {
-		return problem(409, "plan %s is stopped, so nothing would start the task again: only the operator runs it", plan.ID)
+		return problem(409, "plan %s is stopped, so nothing would start the task again until it is run", plan.ID)
 	}
 	return nil
 }
