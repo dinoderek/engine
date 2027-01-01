@@ -51,6 +51,8 @@ func TestQueueFollowsAGateFromItsWorktree(t *testing.T) {
 		t.Fatalf("build dev: %v\n%s", err, out)
 	}
 	f := newOpsFleet(t, "mac")
+	// command reads the first send. A pinned status can race the /queue reply.
+	f.mustOperator("report", "settings", "pinned_status", "off")
 	f.clock.set(time.Now().UTC()) // the runners' clock
 	j := &journey{opsFleet: f, bot: newFakeTelegram(t)}
 	j.loop = &telegram.Loop{Service: f.coord.Service, Chat: operatorChat, Bot: j.bot.bot(), Logf: t.Logf, PollEvery: 10 * time.Millisecond}
