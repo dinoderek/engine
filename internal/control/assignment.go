@@ -15,6 +15,7 @@ import (
 const (
 	OpAssignmentSpawn      = "assignment-spawn"
 	OpAssignmentGet        = "assignment-get"
+	OpAssignmentShow       = "assignment-show"
 	OpAssignmentList       = "assignment-list"
 	OpAssignmentStop       = "assignment-stop"
 	OpAssignmentRetry      = "assignment-retry"
@@ -29,7 +30,7 @@ const (
 // assignmentOps are all of them, and delegationOps those that change one: the
 // access log has every request for one of these, in the session's group too.
 var (
-	assignmentOps = append([]string{OpAssignmentGet, OpAssignmentList}, delegationOps...)
+	assignmentOps = append([]string{OpAssignmentGet, OpAssignmentShow, OpAssignmentList}, delegationOps...)
 	delegationOps = []string{OpAssignmentSpawn, OpAssignmentStop, OpAssignmentRetry, OpAssignmentClaim,
 		OpAssignmentCheckpoint, OpAssignmentWait, OpAssignmentResume, OpAssignmentFinish, OpAssignmentFail}
 )
@@ -44,6 +45,12 @@ const assignmentPrefix = "s"
 // assignmentRef matches an assignment's ID, whether or not there is one. Its
 // digits are bounded, as a longer number would wrap around to another's.
 var assignmentRef = regexp.MustCompile(`^` + assignmentPrefix + `[1-9][0-9]{0,17}$`)
+
+// IsAssignment reports whether ref is an assignment's ID, in either case.
+func IsAssignment(ref string) bool { return assignmentRef.MatchString(strings.ToLower(ref)) }
+
+// assignmentTakers are the other operations that may name one.
+var assignmentTakers = append([]string{"updates", "say", "ask"}, fileOps...)
 
 // What an assignment's session is for.
 const (
@@ -76,7 +83,7 @@ const (
 	// assignmentWorkMax is how much work one assignment refers to.
 	assignmentWorkMax = 20
 	// assignmentPage is how many assignments a list returns.
-	assignmentPage = 200
+	assignmentPage = 50
 )
 
 // Assignment is one problem that a session delegated to a session of its own.
@@ -95,6 +102,9 @@ type Assignment struct {
 	Objective   string   `json:"objective"`
 	Deliverable string   `json:"deliverable,omitempty"`
 	Constraints string   `json:"constraints,omitempty"`
+	Brief       string   `json:"brief,omitempty"`
+	// Asked is the operator's own request that a session passed on, or nil.
+	Asked *HumanRequest `json:"asked,omitempty"`
 	// Requester asked for it. Parent is the assignment whose session did, or
 	// empty, and Root the first of that line, itself when it has no parent.
 	// None ever changes.
@@ -104,6 +114,8 @@ type Assignment struct {
 	State     string    `json:"state"`
 	// Reason is what a waiting one waits for, or why one failed or stopped.
 	Reason string `json:"reason,omitempty"`
+	// WaitFor is what a waiting one named: its children and its questions.
+	WaitFor []string `json:"wait_for,omitempty"`
 	// Attempt is its latest execution, or empty.
 	Attempt    string          `json:"attempt,omitempty"`
 	Checkpoint *AssignmentNote `json:"checkpoint,omitempty"`
@@ -127,6 +139,15 @@ type Requester struct {
 	Attempt string `json:"attempt,omitempty"`
 }
 
+// HumanRequest is where the operator asked for what a session then delegated:
+// the update that holds their words, and the attempt that quoted them. It keeps
+// no words, which may be private to that session's conversation, and it is no
+// consent to anything.
+type HumanRequest struct {
+	Update  int    `json:"update"`
+	Attempt string `json:"attempt"`
+}
+
 // AssignmentNote is a checkpoint or a result, and the attempt that wrote it.
 type AssignmentNote struct {
 	Text    string    `json:"text"`
@@ -141,6 +162,9 @@ type AssignmentRequest struct {
 	Objective     string `json:"objective"`
 	Deliverable   string `json:"deliverable,omitempty"`
 	Constraints   string `json:"constraints,omitempty"`
+	Brief         string `json:"brief,omitempty"`
+	// Quote is the operator's words that a session passes this request on for.
+	Quote string `json:"quote,omitempty"`
 	// Repo is the operator's to name, as a session's is its own.
 	Repo string `json:"repo,omitempty"`
 	// Initiative is nil for the caller's own, and empty for none.
@@ -219,7 +243,7 @@ func assignmentRefs(tx *Tx, r *Request) (refs, repos []*string) {
 			*ref = id
 		}
 	}
-	if r.Op == "updates" || slices.Contains(assignmentOps, r.Op) {
+	if slices.Contains(assignmentTakers, r.Op) || slices.Contains(assignmentOps, r.Op) {
 		lower(&r.ID)
 	}
 	slug := func(ref *string) {
@@ -232,6 +256,10 @@ func assignmentRefs(tx *Tx, r *Request) (refs, repos []*string) {
 	}
 	if r.Op == OpAssignmentList {
 		slug(&r.ID)
+	}
+	r.WaitFor = slices.Clone(r.WaitFor)
+	for i := range r.WaitFor {
+		lower(&r.WaitFor[i])
 	}
 	if r.Assignment == nil {
 		return nil, nil
@@ -257,13 +285,16 @@ func assignmentField(r Request) error {
 	if (r.Assignment != nil) != (r.Op == OpAssignmentSpawn) {
 		return problem(400, "%s, and only it, says what to delegate", OpAssignmentSpawn)
 	}
+	if r.Tree && r.Op != OpAssignmentStop || len(r.WaitFor) > 0 && r.Op != OpAssignmentWait {
+		return problem(400, "only %s takes a tree, and only %s what to wait for", OpAssignmentStop, OpAssignmentWait)
+	}
 	if !slices.Contains(assignmentOps, r.Op) {
 		return nil
 	}
 	takes := Request{Op: r.Op, Key: r.Key, Assignment: r.Assignment}
 	switch r.Op {
 	case OpAssignmentSpawn:
-	case OpAssignmentGet:
+	case OpAssignmentGet, OpAssignmentShow:
 		takes.ID = r.ID
 	case OpAssignmentList:
 		takes.ID, takes.State, takes.After = r.ID, r.State, r.After
@@ -272,7 +303,7 @@ func assignmentField(r Request) error {
 	case OpAssignmentRetry, OpAssignmentResume:
 		takes.ID, takes.Version = r.ID, r.Version
 	default:
-		takes.ID, takes.Version, takes.Body = r.ID, r.Version, r.Body
+		takes.ID, takes.Version, takes.Body, takes.Tree, takes.WaitFor = r.ID, r.Version, r.Body, r.Tree, r.WaitFor
 	}
 	if fingerprint(r) != fingerprint(takes) {
 		return problem(400, "%s takes nothing else of a request", r.Op)
@@ -288,7 +319,7 @@ func passage(what, text string, needed bool) (string, error) {
 	case text == "" && needed:
 		return "", problem(400, "%s is required", what)
 	case len(text) > MaxRepairBody || strings.ContainsRune(text, 0):
-		return "", problem(400, "%s is at most %d bytes of text", what, MaxRepairBody)
+		return "", problem(400, "%s is at most %d bytes of text: keep the rest in a file", what, MaxRepairBody)
 	}
 	return text, nil
 }
@@ -304,7 +335,7 @@ func (q AssignmentRequest) assignment() (Assignment, error) {
 		from   string
 		to     *string
 		needed bool
-	}{{"an objective", q.Objective, &out.Objective, true}, {"a deliverable", q.Deliverable, &out.Deliverable, false}, {"constraints", q.Constraints, &out.Constraints, false}} {
+	}{{"an objective", q.Objective, &out.Objective, true}, {"a deliverable", q.Deliverable, &out.Deliverable, false}, {"constraints", q.Constraints, &out.Constraints, false}, {"a brief", q.Brief, &out.Brief, false}} {
 		var err error
 		if *f.to, err = passage(f.what, f.from, f.needed); err != nil {
 			return out, err

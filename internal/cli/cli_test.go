@@ -46,7 +46,7 @@ func TestRun(t *testing.T) {
 		{"ps --github", []string{"ps", "--github"}, "", none, 2, "", "usage: engine ps [--json]"},
 		{"tell by repo and task", []string{"tell", "r-7", "hi"}, "", none, 2, "", "usage: engine tell <task-id>"},
 		{"tell a GitHub issue", []string{"tell", ghIssue, "hi"}, "", none, 2, "", "usage: engine tell <task-id>"},
-		{"attach by repo and task", []string{"attach", "r-7"}, "", none, 2, "", "usage: engine attach <task or initiative>"},
+		{"attach by repo and task", []string{"attach", "r-7"}, "", none, 2, "", "usage: engine attach <task, initiative or session>"},
 		{"lint a GitHub issue", []string{"lint", ghIssue}, "", none, 2, "", "usage: engine lint <plan-id>"},
 		{"start a task", []string{"start", "t7"}, "", none, 2, "", "usage: engine start --check"},
 		{"start a GitHub issue", []string{"start", ghIssue}, "", none, 2, "", "engine run <task-id>"},

@@ -1,11 +1,52 @@
 # Focused sessions
 
-> **Owns:** assignments: the work one session delegates to another, its record, who may act on it and what is logged. **Not here:** the access of sessions in general and the log's other lines (`control-server.md`), an initiative's own session (`initiative-sessions.md`).
+> **Owns:** assignments: the work one session delegates to another, its record, `engine session`, how questions, waits and results travel, who may act and what is logged. **Not here:** the access of sessions in general and the log's other lines (`control-server.md`), an initiative's own session (`initiative-sessions.md`).
 
 An assignment gives research or planning a durable identity that is no plan,
 window or attempt. No pass starts one, and `engine serve` leaves
 `Service.Delegation` off: to a client each `assignment-*` op is an unknown
 operation.
+
+## Commands
+
+`engine session --help` has the usage. A spawn returns the ID at once. Without
+`--initiative` the work goes to the caller's open initiative; `none` is none.
+`show` is the bounded context (`assignment_context.go`) that a new conversation
+starts from: no transcript, nothing typed in a pane, each long text cut and named.
+`show --full` is the whole record. Lists and an assignment's `updates` come in
+pages; `record_next` is where the next starts.
+
+Keep evidence of standalone work with `engine session file`, which stores and
+checks versions as an initiative's files do (`initiative-documents.md`). Work in
+an initiative shares its brief, findings and files. Files are closed to changes
+once the assignment completed or stopped.
+
+## Results, questions and waits
+
+- **A result is saved with its pointer.** One transaction ends the assignment
+  and puts an `assignment-notice` on the requester's thread
+  (`assignment_return.go`), which names the assignment and never quotes the
+  result. Its `to` tells a planning conversation from the planner of the same
+  plan. Its `version` is behind the assignment's once a retry outdated it.
+- **No requester left** (its work, conversation or assignment ended): the
+  pointer goes, marked `told`, on the open work and initiative it was for. The
+  result is always on the assignment.
+- **The operator gets a message** only of an end they asked for, directly or in
+  a request that a session passed on with `--quote`. The server finds those words
+  in a message of theirs to that session, and keeps its number (`asked`), not the
+  words. It is attribution, never consent.
+- **A question goes to the requester** as an `assignment-question`
+  (`assignment_ask.go`): no hold, no inbox, no default answer. Any other
+  session's reply answers it, as that session's word. With a class, `--operator`
+  or no requester left, it is the operator's ordinary question
+  (`operator-inbox.md`), which no session answers.
+- **A wait** records what it is for: children and its own questions, so two never
+  wait for each other. If one of them is settled already, the reply names it
+  (`settled`) and no wait begins. Nothing wakes a session yet; `resume` ends a
+  wait.
+- **A stop** is of one assignment. `--tree` takes all below it in the same
+  transaction, also under one that has ended.
+- A session cannot delegate the objective that it, or one above it, has.
 
 ## Storage
 
@@ -30,7 +71,8 @@ table `assignments`, with the work it is for in `assignment_work`
 
 States: `queued`, `running`, `waiting` with a reason, then `completed`, `failed`
 or `stopped`. Only a failed one is queued again, by a retry, with its checkpoint
-kept. Every change but a stop needs the current version.
+kept. Every change but a stop needs the current version, so of two made from one only
+the first is kept.
 
 ## Replays
 
@@ -45,8 +87,8 @@ assignment.
 
 | Who | May |
 | --- | --- |
-| any session of the repository, the operator | spawn, stop, retry, get, list |
-| the assignment's current attempt | checkpoint, wait, resume, finish, fail |
+| any session of the repository, the operator | spawn, stop, retry, get, show, list, tell, reply, files |
+| the assignment's current attempt | checkpoint, wait, resume, finish, fail, ask |
 | the coordinator | claim, which starts an attempt; fail |
 
 An assignment's session also has the ordinary work of its repository

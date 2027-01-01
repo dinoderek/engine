@@ -32,6 +32,9 @@ command then shows what changed since the version it named (`changedSince`).
 `file rm` hides every version until `file restore`. Hidden
 versions count towards the limit too (`control.InitiativeBytesLimit`).
 
+An assignment (`focused-sessions.md`) has files by the same rules, under its own
+ID. Save there only what belongs to no initiative: no index lists them.
+
 ## Measurements
 
 A reading (`measure add`) that names a file pins its version.

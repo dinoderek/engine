@@ -303,6 +303,8 @@ type Update struct {
 	// words a session's answered resolution rests on (answered.go).
 	Pane  *PaneText  `json:"pane,omitempty"`
 	Quote *PaneQuote `json:"quote,omitempty"`
+	// About is what an assignment-notice points to (assignment_return.go).
+	About *AssignmentNotice `json:"about,omitempty"`
 	// Behind is how a merged update's PR merged while behind its base.
 	Behind *MergedBehind `json:"behind,omitempty"`
 	// Refresh is what a merge-turn update's refresh must test.
@@ -443,6 +445,10 @@ type Request struct {
 	Seen time.Time `json:"-"`
 	// Assignment is an assignment-spawn's (assignmentField).
 	Assignment *AssignmentRequest `json:"assignment,omitempty"`
+	// Tree is an assignment-stop's of all below it, and WaitFor what an
+	// assignment-wait names: assignments and question numbers.
+	Tree    bool     `json:"tree,omitempty"`
+	WaitFor []string `json:"wait_for,omitempty"`
 	// Assist is an assist-start's or an assist-close's (assistField).
 	Assist *AssistRequest `json:"assist,omitempty"`
 }

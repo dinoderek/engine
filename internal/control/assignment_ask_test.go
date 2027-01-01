@@ -1,0 +1,206 @@
+package control
+
+import (
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// asking is the one update that an ask r on as by a made.
+func asking(t *testing.T, s Service, a Actor, as Assignment, r Request) Update {
+	t.Helper()
+	r.Op, r.ID = "ask", as.ID
+	return call(t, s, a, r).Updates[0]
+}
+
+// A question goes to whoever asked for the work, holds none of it, and is
+// neither in the operator's inbox nor anything that a default settles.
+func TestAQuestionGoesToTheRequesterFirst(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Find out"))
+	out := call(t, w.s, a, Request{Op: "ask", ID: strings.ToUpper(as.ID), Body: "Which version?", Choices: []string{"One", "Two"}})
+	q := out.Updates[0]
+	if q.Kind != KindAssignmentQuestion || q.Recipient != RecipientRequester || q.Item != as.ID || !q.RequiresReply || !strings.Contains(out.Next, w.own.ID) {
+		t.Errorf("asked %s, next %q", Encode(q), out.Next)
+	}
+	got := noticesOn(t, w.s, w.own.ID)
+	if len(got) != 1 || got[0].About.Question != q.ID || got[0].About.Assignment != as.ID || got[0].Told || got[0].RequiresReply {
+		t.Errorf("its requester has %s", Encode(got))
+	}
+	if inbox := call(t, w.s, op, Request{Op: "inbox"}).Updates; len(inbox) != 0 || itemOf(t, w.s, w.own.ID).State != "running" {
+		t.Errorf("the operator has %s, the task is %s", Encode(inbox), itemOf(t, w.s, w.own.ID).State)
+	}
+	inTx(t, w.s, func(tx *Tx) {
+		for u := range tx.openAsks() {
+			t.Errorf("a default could settle %+v", u)
+		}
+		// A pick typed in its own pane is no answer to it either.
+		if on, choice := paneQuestion(tx, a, as.ID, "One", w.s.now()); on.ID != 0 || choice != "" {
+			t.Errorf("a pane picks %q of %d", choice, on.ID)
+		}
+	})
+
+	// It cannot answer itself. A session's answer is that session's word.
+	reject(t, w.s, a, Request{Op: "reply", ReplyTo: q.ID, Body: "One"}, 403)
+	answer := call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "Two"}).Updates[0]
+	if answer.Kind != "reply" || answer.Author != w.executor.Name || answer.Item != as.ID {
+		t.Errorf("answered %+v", answer)
+	}
+	inTx(t, w.s, func(tx *Tx) {
+		if tx.answer(q) != answer.ID || tx.Resolution(q.ID) != 0 {
+			t.Error("the reply is no answer, or counts as the operator's decision")
+		}
+	})
+}
+
+// Only a human settles a hard stop, and an answer is theirs to give when no one
+// else is there.
+func TestAHardStopGoesToTheOperator(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Find out"))
+	direct, d := started(t, w.s, spawned(t, w.s, op, "Direct", func(q *AssignmentRequest) { q.Repo = w.plan.Repo }))
+	ended, e := started(t, w.s, spawned(t, w.s, w.planning, "Left"))
+	call(t, w.s, w.main, Request{Op: OpPlanningClose, ID: w.idea.ID})
+	for name, c := range map[string]struct {
+		as Assignment
+		by Actor
+		r  Request
+	}{
+		"a hard stop":          {as, a, Request{Body: "Delete the data?", Class: "data"}},
+		"a reserved one":       {as, a, Request{Body: "Merge on red?", Reserved: "red-merge"}},
+		"one it sends there":   {as, a, Request{Body: "Which do you want?", Recipient: "operator"}},
+		"one of their own":     {direct, d, Request{Body: "Which?"}},
+		"a closed requester's": {ended, e, Request{Body: "Which?"}},
+	} {
+		q := asking(t, w.s, c.by, c.as, c.r)
+		if q.Kind != "ask" || q.Recipient != "operator" {
+			t.Errorf("%s: %+v", name, q)
+		}
+		if got := call(t, w.s, op, Request{Op: "inbox"}).Updates; len(got) != 1 || got[0].ID != q.ID {
+			t.Errorf("%s: the inbox has %s", name, Encode(got))
+		}
+		if got := call(t, w.s, op, Request{Op: "summary"}).Summary; !strings.Contains(Encode(got), q.Body) {
+			t.Errorf("%s: the summary lacks it", name)
+		}
+		call(t, w.s, op, Request{Op: "overview"})
+		if got := refusedWith(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "Yes"}); got != 403 {
+			t.Errorf("%s answered by a session: HTTP %d", name, got)
+		}
+		reject(t, w.s, c.by, Request{Op: "resolve", ReplyTo: q.ID, Body: "Yes"}, 403)
+		call(t, w.s, op, Request{Op: "reply", ReplyTo: q.ID, Body: "Looking"})
+		inTx(t, w.s, func(tx *Tx) {
+			if tx.answer(q) != 0 {
+				t.Errorf("%s: a remark decided it", name)
+			}
+		})
+		call(t, w.s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: "No"})
+		inTx(t, w.s, func(tx *Tx) {
+			if tx.answer(q) == 0 {
+				t.Errorf("%s: the decision is no answer", name)
+			}
+		})
+	}
+	// A session asks on its own assignment only.
+	reject(t, w.s, w.executor, Request{Op: "ask", ID: as.ID, Body: "Well?"}, 403)
+	reject(t, w.s, a, Request{Op: "ask", ID: as.ID}, 400)
+}
+
+// An end leaves no question open, unless the assignment can be tried again.
+func TestAnEndWithdrawsWhatItAsked(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	for _, c := range []struct {
+		end  string
+		open bool
+	}{{OpAssignmentFinish, false}, {OpAssignmentFail, true}} {
+		as, a := started(t, w.s, spawned(t, w.s, w.executor, c.end))
+		clarify, human := asking(t, w.s, a, as, Request{Body: "Which?"}), asking(t, w.s, a, as, Request{Body: "May I?", Class: "security"})
+		stepped(t, w.s, a, onIt(c.end, as, "Over"))
+		inTx(t, w.s, func(tx *Tx) {
+			for _, q := range []Update{clarify, human} {
+				if open := tx.answer(q) == 0; open != c.open {
+					t.Errorf("after %s, question %d is open: %v", c.end, q.ID, open)
+				}
+			}
+		})
+		if got := refusedWith(t, w.s, w.executor, Request{Op: "reply", ReplyTo: clarify.ID, Body: "One"}); (got == 0) != c.open {
+			t.Errorf("a reply after %s: HTTP %d", c.end, got)
+		}
+		if got := refusedWith(t, w.s, w.executor, Request{Op: "say", ID: as.ID, Body: "More"}); (got == 0) != c.open {
+			t.Errorf("a message after %s: HTTP %d", c.end, got)
+		}
+	}
+}
+
+// Every session of the repository writes to an assignment, and none of another.
+func TestAnAssignmentTakesMessages(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	as := spawned(t, w.s, w.executor, "Find out")
+	far := spawned(t, w.s, op, "Far", func(q *AssignmentRequest) { q.Repo = w.farPlan.Repo })
+	for kind, a := range w.sessions() {
+		u := call(t, w.s, a, Request{Op: "say", ID: as.ID, Body: "From " + kind}).Updates[0]
+		if u.Item != as.ID || u.Author != a.Name {
+			t.Errorf("by the %s session: %+v", kind, u)
+		}
+		reject(t, w.s, a, Request{Op: "say", ID: far.ID, Body: "x"}, 403)
+	}
+	reject(t, w.s, op, Request{Op: "say", ID: "s999", Body: "x"}, 404)
+}
+
+// A wait names what it is for, and does not begin when that came first. It can
+// only be for what its own session asked, so no two wait for each other.
+func TestAWaitKnowsWhatCameFirst(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Parent"))
+	one, two := spawned(t, w.s, a, "One"), spawned(t, w.s, a, "Two")
+	q := asking(t, w.s, a, as, Request{Body: "Which?"})
+	wait := func(refs ...string) Request {
+		return Request{Op: OpAssignmentWait, ID: as.ID, Version: as.Version, WaitFor: refs}
+	}
+	got := call(t, w.s, a, wait(strings.ToUpper(one.ID), fmt.Sprint(q.ID)))
+	if as = *got.Assignment; as.State != AssignmentWaiting || !slices.Equal(as.WaitFor, []string{one.ID, fmt.Sprint(q.ID)}) || !strings.Contains(as.Reason, one.ID) || len(got.Settled) != 0 {
+		t.Fatalf("it waits: %s", Encode(got))
+	}
+	settled := func() []string { return call(t, w.s, a, Request{Op: OpAssignmentShow, ID: as.ID}).Context.Settled }
+	if got := settled(); len(got) != 0 {
+		t.Errorf("settled before anything came: %v", got)
+	}
+	call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "The first"})
+	_, c := started(t, w.s, one)
+	asking(t, w.s, c, one, Request{Body: "How deep?"})
+	if got := settled(); !slices.Equal(got, as.WaitFor) {
+		t.Errorf("settled: %v", got)
+	}
+	as = stepped(t, w.s, a, onIt(OpAssignmentResume, as, ""))
+	if as.State != AssignmentRunning || as.WaitFor != nil {
+		t.Errorf("it resumed as %+v", as)
+	}
+	// The answer, a child's question and a child's end each came before.
+	ends(t, w.s, two, "Found")
+	for _, ref := range []string{fmt.Sprint(q.ID), one.ID, two.ID} {
+		r := wait(ref)
+		r.Key = "wait " + ref
+		got := call(t, w.s, a, r)
+		if !slices.Equal(got.Settled, []string{ref}) || !reflect.DeepEqual(got.Assignment, &as) {
+			t.Errorf("a wait for %s: %s", ref, Encode(got))
+		}
+		if again := call(t, w.s, a, r); !reflect.DeepEqual(again, got) {
+			t.Errorf("its retry: %s", Encode(again))
+		}
+	}
+	child, k := started(t, w.s, spawned(t, w.s, a, "Three"))
+	for name, ref := range map[string]string{"itself": child.ID, "its parent": as.ID, "its sibling": one.ID, "another's question": fmt.Sprint(q.ID), "a task": w.own.ID, "none there": "s999", "nothing": ""} {
+		if got := refusedWith(t, w.s, k, Request{Op: OpAssignmentWait, ID: child.ID, Version: child.Version, WaitFor: []string{ref}}); got != 400 {
+			t.Errorf("a wait for %s: HTTP %d", name, got)
+		}
+	}
+	if got := refusedWith(t, w.s, k, Request{Op: OpAssignmentWait, ID: child.ID, Version: child.Version, WaitFor: make([]string, assignmentWorkMax+1)}); got != 400 {
+		t.Errorf("a wait for too much: HTTP %d", got)
+	}
+}

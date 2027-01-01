@@ -228,6 +228,13 @@ func (t *trail) did(tx *Tx, r Request, out Response) {
 		if out.Assignment != nil {
 			t.wrote(tx, "now", out.Assignment.ID)
 		}
+		for i, as := range out.Assignments { // a stopped tree
+			if i == accessNamed {
+				t.line.More += len(out.Assignments) - i
+				break
+			}
+			t.wrote(tx, "now", as.ID)
+		}
 	default:
 		t.found(tx, out)
 		t.line.Whole = r.Op == "timeline-floor" || r.Op == "review-metrics" && (r.Filter == nil || r.Filter.Plan == "" && r.Filter.Task == "")
@@ -310,6 +317,18 @@ func answeredWith(out Response) []string {
 	}
 	for _, e := range out.Queue {
 		ids = append(ids, e.Task)
+	}
+	if c := out.Context; c != nil {
+		ids = append(ids, c.Assignment.ID)
+		if c.Initiative != nil {
+			ids = append(ids, c.Initiative.ID)
+		}
+		for _, w := range c.Work {
+			ids = append(ids, w.ID)
+		}
+		for _, child := range c.Children {
+			ids = append(ids, child.ID)
+		}
 	}
 	if out.Export != nil {
 		for _, r := range out.Export.Reviews {

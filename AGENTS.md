@@ -62,7 +62,7 @@
 | session liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
 | Telegram commands, callbacks, bot setup or the watcher | `docs/telegram.md`; its sends: `docs/notifications.md` |
 | server records, API or credentials | `docs/control-server.md` |
-| assignments: records, access or audit | `docs/focused-sessions.md` |
+| assignments, `engine session`: records, routing, access or audit | `docs/focused-sessions.md` |
 | delivery modes, gate contracts, acceptance rule, integration branch or its host ops | `docs/plan-delivery.md` |
 | a plan's final PR, finalisation turn, delivery or cleanup | `docs/plan-finalisation.md` |
 | integration requests, evidence, queue or its coordinator pass, a plan task's start, refresh revalidation or integrated tasks' dependants | `docs/plan-integration.md` |

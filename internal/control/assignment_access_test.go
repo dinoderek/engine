@@ -291,3 +291,34 @@ func TestADelegationsLogHoldsNoText(t *testing.T) {
 		t.Errorf("logged %s", got)
 	}
 }
+
+// Text that may not be the operator's, in an assignment's session, names the
+// stop and the message that reach that session.
+func TestDoubtfulTextInAnAssignmentNamesItsOwnCommands(t *testing.T) {
+	t.Parallel()
+	w, _, as, a := assigned(t)
+	out := call(t, w.s, a, Request{Op: "pane-input", Body: "Go on", Pane: &PaneInput{}})
+	note := out.Updates[len(out.Updates)-1]
+	if note.Item != as.ID || note.Next != "engine session stop "+as.ID || !strings.Contains(note.Detail, "engine tell "+as.ID) {
+		t.Errorf("the note is %s", Encode(note))
+	}
+}
+
+// A stop of a tree, and a read of a context, are logged with all they reached.
+func TestTheLogHasATreeAndAContext(t *testing.T) {
+	t.Parallel()
+	w, l := auditedWorld(t)
+	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Find out", func(q *AssignmentRequest) { q.Work = []string{w.strange.ID} }))
+	one, two := spawned(t, w.s, a, "One"), spawned(t, w.s, a, "Two")
+	l.taken(t)
+	read := w.logged(t, l, Request{Op: OpAssignmentShow, ID: as.ID}, w.executor, 0)
+	if read.Found[relationInitiative] != 1 || read.Found[relationSame] != 3 || read.Targets[0].ID != as.ID {
+		t.Errorf("a context: %s", Encode(read))
+	}
+	stop := w.logged(t, l, Request{Op: OpAssignmentStop, ID: as.ID, Body: "Enough", Tree: true, Key: Secret()}, w.executor, 0)
+	for _, id := range []string{one.ID, two.ID} {
+		if !slices.ContainsFunc(stop.Targets, func(got accessTarget) bool { return got.As == "now" && got.ID == id && got.Parent == as.ID }) {
+			t.Errorf("a tree without %s: %s", id, Encode(stop))
+		}
+	}
+}

@@ -17,6 +17,9 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := messageTarget(tx, a, r); err != nil {
 		return Response{}, err
 	}
+	if as, ok := asksRequester(tx, a, r); ok {
+		return s.askRequester(tx, a, r, as)
+	}
 	kind, asker := r.Op, ""
 	var offers *MergeApproval
 	switch r.Op {
@@ -31,19 +34,9 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 		if asker, offers, err = s.askCommand(tx, a, &r); err != nil {
 			return Response{}, err
 		}
-	case "say":
-		if r.RequiresReply {
-			return Response{}, problem(400, "use ask for a response requirement")
-		}
 	}
-	if r.Op == "ask" || r.Op == "say" {
-		var err error
-		if r.Body, err = messageBody(a, r); err != nil {
-			return Response{}, err
-		}
-	}
-	if r.Body == "" {
-		return Response{}, problem(400, "message body is required")
+	if err := composed(a, &r); err != nil {
+		return Response{}, err
 	}
 	if r.Recipient != "" && r.Recipient != "operator" && r.Recipient != "task" {
 		return Response{}, problem(400, "recipient must be operator or task")
@@ -71,6 +64,22 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 	return out, nil
 }
 
+// composed gives r the body that its message has, or refuses it.
+func composed(a Actor, r *Request) (err error) {
+	if r.Op == "say" && r.RequiresReply {
+		return problem(400, "use ask for a response requirement")
+	}
+	if r.Op == "ask" || r.Op == "say" {
+		if r.Body, err = messageBody(a, *r); err != nil {
+			return err
+		}
+	}
+	if r.Body == "" {
+		return problem(400, "message body is required")
+	}
+	return nil
+}
+
 // askCommand addresses r to the operator, holds the asking task, which it
 // returns when the question is another item's, and adds the merge approval
 // the question offers.
@@ -87,8 +96,8 @@ func (s Service) askCommand(tx *Tx, a Actor, r *Request) (string, *MergeApproval
 // messageTarget checks the item a message is about and where it may publish.
 func messageTarget(tx *Tx, a Actor, r Request) error {
 	if r.ID != "" {
-		target, ok := tx.Item(r.ID)
-		if !ok {
+		target := tx.subject(r.ID)
+		if target.ID == "" {
 			return problem(404, "unknown item")
 		}
 		if a.Role == "worker" && target.Repo != executionOwner(tx, a).Repo {
@@ -96,6 +105,9 @@ func messageTarget(tx *Tx, a Actor, r Request) error {
 		}
 		if a.Role == "worker" && target.Deleted != nil {
 			return problem(409, "%s is deleted", target.ID)
+		}
+		if target.Kind == KindAssignment && !tx.goesOn(target.ID) {
+			return problem(409, "%s is %s: no session reads what is written there", target.ID, target.State)
 		}
 	}
 	if r.Item.Plan != "" {
@@ -110,9 +122,16 @@ func messageListing(tx *Tx, a Actor, r Request) Response {
 	if r.Op == "inbox" {
 		updates = tx.OpenQuestions(r.After, r.ID)
 	}
+	size, whole := 0, !assignmentRef.MatchString(r.ID)
 	for u := range updates {
 		if !reads.update(tx, u) {
 			continue
+		}
+		// An assignment's updates hold whole checkpoints, of which a page of
+		// this many would not fit a reply.
+		if size += len(tx.encode(u)); !whole && size > maxBody/2 && len(out.Updates) > 0 {
+			out.RecordNext = &RecordCursor{Name: r.ID, Sequence: out.Updates[len(out.Updates)-1].ID}
+			break
 		}
 		out.Updates = append(out.Updates, reads.shown(u))
 		if len(out.Updates) == 200 {
@@ -139,10 +158,18 @@ func replyCommand(tx *Tx, a Actor, r Request) (Request, string, error) {
 			return r, "", err
 		}
 	}
-	if on := tx.item(parent.Item); a.Role == "worker" {
+	if parent.Kind == KindAssignmentQuestion {
+		if a.Role == "worker" && executionOwner(tx, a).ID == parent.Item {
+			return r, "", problem(403, "%s asked this itself: ask what else it needs as another question", parent.Item)
+		}
+		if err := alreadyResolved(tx, parent.ID); err != nil {
+			return r, "", err
+		}
+	}
+	if on := tx.subject(parent.Item); a.Role == "worker" {
 		switch {
 		case on.ID == "" || on.Kind == "repo":
-			return r, "", problem(403, "a session writes on an initiative, a plan or a task")
+			return r, "", problem(403, "a session writes on an initiative, a plan, a task or an assignment")
 		case on.Deleted != nil:
 			return r, "", problem(409, "%s is deleted", on.ID)
 		}
