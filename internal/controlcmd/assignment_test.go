@@ -134,6 +134,24 @@ func TestAQuestionIsDelegatedAndItsAnswerRecovered(t *testing.T) {
 	holds(t, "a message to no one", prints(t, f.lead, 1, "tell", id, "More"), id+" is completed")
 }
 
+// Whoever is asked reads the whole question, and what it offers.
+func TestAQuestionIsReadWithItsEvidenceAndChoices(t *testing.T) {
+	t.Parallel()
+	f := newFocused(t)
+	id, _, _ := stands(t, f.lead, "spawn", "research", "--objective", "Measure")
+	child := f.start(t, id)
+	why := strings.Repeat("Each has its cost. ", 25) + "The end of the evidence."
+	q := command(t, child, "ask", id, "Which should I measure first?", "--why", why, "--choice", "Redis", "--choice", "Memcached", "--recommend", "0").Updates[0]
+	holds(t, "the notice", prints(t, f.lead, 0, "updates", f.task), "Redis; Memcached")
+	holds(t, "the question", prints(t, f.lead, 0, "session", "show", id), "Which should I measure first?", "The end of the evidence.", "- Redis  (recommended)", "- Memcached\n")
+	command(t, f.lead, "reply", itoa(q.ID), "Redis.\n"+strings.Repeat("It matters more. ", 100))
+	whole := fmt.Sprintf("updates %s --after %d", id, q.ID-1)
+	holds(t, "a long answer", prints(t, child, 0, "session", "show", id), "Redis.\n      It matters more.", "(cut: engine "+whole+" has it whole)")
+	holds(t, "the whole answer", prints(t, child, 0, strings.Fields(whole)...), strings.Repeat("It matters more. ", 99))
+	tell := command(t, f.lead, "tell", id, strings.Repeat("Go on. ", 200)).Updates[0]
+	holds(t, "a long message", prints(t, child, 0, "session", "show", id), fmt.Sprintf("(cut: engine updates %s --after %d has it whole)", id, tell.ID-1))
+}
+
 // A spawn says where its work belongs: with its caller, elsewhere or nowhere.
 func TestASpawnIsPlacedAsItSays(t *testing.T) {
 	t.Parallel()

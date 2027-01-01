@@ -29,28 +29,28 @@ once the assignment completed or stopped.
   result. Its `to` tells a planning conversation from the planner of the same
   plan. An end's is outdated once the assignment is past its `version`.
 - **No requester left** (its work or assignment ended, the operator closed its
-  conversation, or its plan has its tasks and the planner ended): the
-  pointer goes, marked `told`, on the open work and initiative it was for. The
-  result is always on the assignment.
+  conversation, or its plan has its tasks and the planner ended; a failed
+  assignment can be retried, so it is still there): the pointer goes, marked
+  `told`, on the open work and initiative it was for. The result is always on
+  the assignment. A decision that the operator overturns after the end is
+  pointed to in the same way.
 - **The operator gets a message** only of an end they asked for, directly or in
-  a request that a session passed on with `--quote`. The server finds those words
-  in a message of theirs to that session, and keeps its number (`asked`), not the
-  words. It is attribution, never consent.
+  a request that a session passed on with `--quote`. The server finds those
+  words in a message of theirs to that session, and keeps its number (`asked`),
+  not the words. It is attribution, never consent.
 - **A question goes to the requester** as an `assignment-question`
   (`assignment_ask.go`): no hold, no inbox, no default answer. Any other
-  session's reply answers it, as that session's word. Of
-  several, `show` has the one that holds: the operator's, else the latest.
-  With a class, `--operator`
-  or no requester left, it is the operator's ordinary question
-  (`operator-inbox.md`), which no session answers and no unattended setting settles. Its notice quotes its start
-  and is outdated by the answer alone, never by `version`. If the requester ends
-  first, the question stays open, `show` says so (`requester_gone`), and the
-  session can ask the operator.
-- **A wait** records what it is for: children and its own questions, so two never
-  wait for each other. If one of them needs no wait (ended, answered, asking, or
-  with no requester left to answer), the reply names it (`settled`) and no wait
-  begins. Nothing wakes a session yet; `resume` ends a
-  wait.
+  session's reply answers it, as that session's word. Of several, `show` has the
+  one that holds: the operator's, else the latest. With a class, `--operator` or
+  no requester left, it is the operator's ordinary question
+  (`operator-inbox.md`), which no session answers and no unattended setting
+  settles. Its notice quotes its start and is outdated by the answer alone,
+  never by `version`. If the requester ends first, the question stays open,
+  `show` says so (`requester_gone`), and the session can ask the operator.
+- **A wait** records what it is for: children and its own questions, so two
+  never wait for each other. If one of them needs no wait (ended, answered,
+  asking, or with no requester left to answer), the reply names it (`settled`)
+  and no wait begins. Nothing wakes a session yet; `resume` ends a wait.
 - **A stop** is of one assignment. `--tree` takes all below it in the same
   transaction, also under one that has ended. A failed one stops too, so that no
   retry brings it back.

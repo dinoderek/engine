@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // KindAssignmentQuestion is the kind of a question that an assignment's session
@@ -40,8 +41,12 @@ func (s Service) askRequester(tx *Tx, a Actor, r Request, as Assignment) (Respon
 	u.Undo = r.Undo
 	tx.PutUpdate(u)
 	notice := AssignmentNotice{Assignment: as.ID, Version: as.Version, State: as.State, Question: u.ID, To: as.Requester}
+	offers := ""
+	if len(r.Choices) > 0 {
+		offers = "\n\nIts choices: " + strings.Join(r.Choices, "; ")
+	}
 	s.point(tx, notice, Update{Item: as.Requester.ID,
-		Body: fmt.Sprintf("%s asks: %s\n\nRead it with %s, then answer it with engine reply %d <text>", as.ID, Summary(r.Body), showCommand(as.ID), u.ID)})
+		Body: fmt.Sprintf("%s asks: %s%s\n\nRead all of it with %s, then answer it with engine reply %d <text>", as.ID, Summary(r.Body), offers, showCommand(as.ID), u.ID)})
 	return Response{Updates: []Update{u}, Next: fmt.Sprintf("the %s session of %s answers this, not the operator. Go on with what does not need it, or wait for it: engine session wait %s --for %d --version %d",
 		as.Requester.Kind, as.Requester.ID, as.ID, u.ID, as.Version)}, nil
 }

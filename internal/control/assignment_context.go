@@ -10,6 +10,9 @@ const (
 	contextRows = 20
 	// contextText is the most characters of each text of one.
 	contextText = 4000
+	// contextReply is the most characters of each message, answer, and question
+	// that has one.
+	contextReply = 1000
 )
 
 // AssignmentContext is what a fresh reader of an assignment starts from, its own
@@ -60,15 +63,20 @@ type ContextChild struct {
 	Asks      []int  `json:"asks,omitempty"`
 }
 
-// ContextQuestion is a question that it asked, and the start of its answer.
+// ContextQuestion is a question that it asked, and its answer.
 type ContextQuestion struct {
 	ID int `json:"id"`
 	// To is the requester or the operator.
-	To    string `json:"to"`
-	Class string `json:"class,omitempty"`
-	Text  string `json:"text"`
-	// Answer is the update that answers it, or 0 while it is open, and By its
-	// author, as a session's word is never the operator's. Of several
+	To          string   `json:"to"`
+	Class       string   `json:"class,omitempty"`
+	Text        string   `json:"text"`
+	Choices     []string `json:"choices,omitempty"`
+	Recommended *int     `json:"recommended,omitempty"`
+	// Cut says that the question or its answer goes on: the assignment's updates
+	// have both whole.
+	Cut bool `json:"cut,omitempty"`
+	// Answer is the update that answers it, or 0 while it is open, and By whose
+	// word it is, as a session's is never the operator's. Of several
 	// Answers it is the one that holds (Tx.holds).
 	Answer   int    `json:"answer,omitempty"`
 	By       string `json:"by,omitempty"`
@@ -76,11 +84,12 @@ type ContextQuestion struct {
 	Answers  int    `json:"answers,omitempty"`
 }
 
-// ContextMessage is the start of a message to an assignment's session.
+// ContextMessage is a message to an assignment's session, and whether it goes on.
 type ContextMessage struct {
 	ID   int    `json:"id"`
 	By   string `json:"by"`
 	Text string `json:"text"`
+	Cut  bool   `json:"cut,omitempty"`
 }
 
 func contextOf(tx *Tx, a Actor, as Assignment) *AssignmentContext {
@@ -165,10 +174,14 @@ func (t *Tx) linkTo(id string) ContextLink {
 // to the operator, and no answer that its questions show.
 func (t *Tx) messagesTo(id string, limit int) (out []ContextMessage) {
 	for u := range t.said(id) {
-		if u.Recipient == "operator" || t.attempt(u.Author).Item == id || u.Kind == "reply" && t.update(u.ReplyTo).Kind == KindAssignmentQuestion {
+		to := t.update(u.ReplyTo)
+		answers := u.Kind == "reply" && to.Kind == KindAssignmentQuestion || u.Kind == "overturned" && to.Kind == "decision"
+		if u.Recipient == "operator" || t.attempt(u.Author).Item == id || answers {
 			continue
 		}
-		if out = append(out, ContextMessage{ID: u.ID, By: u.Author, Text: Summary(u.Body)}); len(out) == limit {
+		m := ContextMessage{ID: u.ID, By: u.Author}
+		m.Text, m.Cut = cutRunes(u.Body, contextReply)
+		if out = append(out, m); len(out) == limit {
 			break
 		}
 	}
@@ -180,14 +193,22 @@ func (t *Tx) messagesTo(id string, limit int) (out []ContextMessage) {
 func questionsOf(tx *Tx, reads reach, id string) ([]ContextQuestion, bool) {
 	var open, answered []ContextQuestion
 	for q := range tx.QuestionsAbout(id) {
-		row := ContextQuestion{ID: q.ID, To: q.Recipient, Class: q.Class, Text: Summary(q.Body)}
+		row := ContextQuestion{ID: q.ID, To: q.Recipient, Class: q.Class, Choices: q.Choices, Recommended: q.Recommended}
 		if row.Answer, row.Answers = tx.holds(q); row.Answer == 0 {
+			row.Text, row.Cut = cutRunes(q.Body, contextText)
 			open = append(open, row)
 			continue
 		}
+		row.Text, row.Cut = cutRunes(q.Body, contextReply)
 		if u := tx.update(row.Answer); reads.update(tx, u) {
 			decided, _, _ := strings.Cut(u.Body, typedWords)
-			row.By, row.Answered = u.Author, Summary(decided)
+			over := false
+			row.By = u.Author
+			row.Answered, over = cutRunes(decided, contextReply)
+			row.Cut = row.Cut || over
+			if u.Kind == KindPaneAnswer {
+				row.By = operatorActor.Name // picked in the session's own pane
+			}
 		}
 		answered = append([]ContextQuestion{row}, answered...)
 		answered = answered[:min(len(answered), contextRows+1)]

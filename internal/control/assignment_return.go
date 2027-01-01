@@ -22,8 +22,10 @@ type AssignmentNotice struct {
 	// Version and State are the assignment's when this was said.
 	Version int    `json:"version"`
 	State   string `json:"state"`
-	// Question is the update that asks, or 0 for the end.
-	Question int `json:"question,omitempty"`
+	// Question is the update that asks, and Correction the one by which the
+	// operator overturned a decision after the end; both are 0 for the end.
+	Question   int `json:"question,omitempty"`
+	Correction int `json:"correction,omitempty"`
 	// To is who it is for, without an attempt, as a later one is the same. Its
 	// kind tells a plan's planning conversation from its planner.
 	To Requester `json:"to"`
@@ -33,7 +35,7 @@ type AssignmentNotice struct {
 func showCommand(id string) string { return "engine session show " + id }
 
 // present reports whether who can still take what it asked for: its work or its
-// own assignment goes on, the operator keeps its conversation open, or, for a
+// own assignment goes on, a failed one too as it can be retried, the operator keeps its conversation open, or, for a
 // planner, its plan can have one: none starts once the plan has its tasks.
 func (t *Tx) present(who Requester) bool {
 	switch who.Kind {
@@ -76,16 +78,27 @@ func (s Service) returnTo(tx *Tx, a Actor, as Assignment) {
 		tx.AppendMessage(coordinatorActor, Request{ID: as.ID, Recipient: "operator"}, "say",
 			NoticeOf(NoticeGeneric, fmt.Sprintf("%s, which you asked for, is %s.", as.ID, as.State), Paragraphs(Summary(as.Objective), Summary(detail)), next), s.now())
 	}
-	notice := AssignmentNotice{Assignment: as.ID, Version: as.Version, State: as.State, To: as.Requester}
+	s.pointBack(tx, as, 0, tx.isRequester(a, as), fmt.Sprintf("%s is %s: %s", as.ID, as.State, Summary(as.Objective)))
+}
+
+// corrected says to whoever asked for as, which has ended, that the operator
+// overturned a decision it rested on, in the update u.
+func (s Service) corrected(tx *Tx, as Assignment, u Update) {
+	s.pointBack(tx, as, u.ID, false, fmt.Sprintf("The operator corrected a decision on %s, which is %s: %s", as.ID, as.State, Summary(u.Body)))
+}
+
+// pointBack puts a pointer that says text on the thread of whoever asked for
+// as, or of the work it was for. known says that they know of it.
+func (s Service) pointBack(tx *Tx, as Assignment, correction int, known bool, text string) {
+	notice := AssignmentNotice{Assignment: as.ID, Version: as.Version, State: as.State, Correction: correction, To: as.Requester}
 	on := []string{as.Requester.ID}
-	known := tx.isRequester(a, as)
 	if !tx.present(as.Requester) {
 		on, known = append(append(on, as.Work...), as.Initiative), true
 		on = slices.DeleteFunc(on, func(id string) bool { return !tx.goesOn(id) })
 	}
 	slices.Sort(on)
 	for _, id := range slices.Compact(on) {
-		s.point(tx, notice, Update{Item: id, Told: known, Body: fmt.Sprintf("%s is %s: %s\n\nRead it with %s", as.ID, as.State, Summary(as.Objective), showCommand(as.ID))})
+		s.point(tx, notice, Update{Item: id, Told: known, Body: text + "\n\nRead it with " + showCommand(as.ID)})
 	}
 }
 

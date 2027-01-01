@@ -138,29 +138,50 @@ func contextQuestions(b *strings.Builder, c control.AssignmentContext) {
 		b.WriteString("\nIts questions\n")
 	}
 	for _, q := range c.Questions {
-		fmt.Fprintf(b, "   %d  to the %s%s: %s\n", q.ID, q.To, label(", ", q.Class), summaryText(q.Text))
+		fmt.Fprintf(b, "   %d  to the %s%s: %s\n", q.ID, q.To, label(", ", q.Class), underFirst(q.Text))
+		for i, choice := range q.Choices {
+			recommended := ""
+			if q.Recommended != nil && *q.Recommended == i {
+				recommended = "  (recommended)"
+			}
+			fmt.Fprintf(b, "      - %s%s\n", summaryText(choice), recommended)
+		}
 		switch {
 		case q.Answer == 0 && q.To == control.RecipientRequester && c.RequesterGone:
 			b.WriteString("      open, and no requester is left to answer it: its session can ask it again with --operator\n")
 		case q.Answer == 0:
 			b.WriteString("      open\n")
 		case q.Answered != "":
-			fmt.Fprintf(b, "      %s answered in update %d: %s\n", q.By, q.Answer, summaryText(q.Answered))
+			fmt.Fprintf(b, "      %s answered in update %d: %s\n", q.By, q.Answer, underFirst(q.Answered))
 			if q.Answers > 1 {
 				fmt.Fprintf(b, "      of %d answers: engine updates %s\n", q.Answers, c.Assignment.ID)
 			}
 		default:
 			fmt.Fprintf(b, "      answered in update %d\n", q.Answer)
 		}
+		cutAt(b, q.Cut, c.Assignment.ID, q.ID)
 	}
 	more(b, c.MoreQuestions, "engine updates "+c.Assignment.ID)
 	if len(c.Messages) > 0 {
 		b.WriteString("\nMessages to it, the latest first\n")
 	}
 	for _, m := range c.Messages {
-		fmt.Fprintf(b, "   %d  %s: %s\n", m.ID, m.By, summaryText(m.Text))
+		fmt.Fprintf(b, "   %d  %s: %s\n", m.ID, m.By, underFirst(m.Text))
+		cutAt(b, m.Cut, c.Assignment.ID, m.ID)
 	}
 	more(b, c.MoreMessages, "engine updates "+c.Assignment.ID)
+}
+
+// underFirst is text with its lines under the first.
+func underFirst(text string) string {
+	return strings.ReplaceAll(strings.TrimSpace(markdownText(text)), "\n", "\n      ")
+}
+
+// cutAt says where the update of the session id that is cut is whole.
+func cutAt(b *strings.Builder, cut bool, id string, update int) {
+	if cut {
+		fmt.Fprintf(b, "      (cut: engine updates %s --after %d has it whole)\n", id, update-1)
+	}
 }
 
 // contextLinks are what an assignment refers to, and where its own history is.

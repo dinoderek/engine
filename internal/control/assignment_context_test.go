@@ -75,7 +75,10 @@ func TestAContextIsBounded(t *testing.T) {
 	long := strings.Repeat("é", MaxRepairBody/2)
 	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Much", func(q *AssignmentRequest) { q.Deliverable, q.Constraints, q.Brief = long, long, long }))
 	as = stepped(t, w.s, a, onIt(OpAssignmentCheckpoint, as, long))
-	first := asking(t, w.s, a, as, Request{Body: "Open from the start"})
+	first := asking(t, w.s, a, as, Request{Body: "Open from the start " + long[:30_000]})
+	if q := contextBy(t, w.s, a, as.ID).Questions[0]; !q.Cut || len([]rune(q.Text)) != contextText+1 {
+		t.Errorf("a long question: %d characters, cut %v", len([]rune(q.Text)), q.Cut)
+	}
 	for i := range contextRows + 2 {
 		spawned(t, w.s, a, fmt.Sprint("Part ", i))
 		call(t, w.s, a, putFileRequest(as.ID, fmt.Sprintf("f%02d", i), []byte("x")))
@@ -91,7 +94,7 @@ func TestAContextIsBounded(t *testing.T) {
 	if len(got.Messages) != contextRows || !got.MoreMessages {
 		t.Errorf("%d messages", len(got.Messages))
 	}
-	if want := []string{"deliverable", "constraints", "brief", "checkpoint", "result"}; !slices.Equal(got.Cut, want) || len(Encode(got)) > 80_000 {
+	if want := []string{"deliverable", "constraints", "brief", "checkpoint", "result"}; !slices.Equal(got.Cut, want) || len(Encode(got)) > 200_000 {
 		t.Errorf("cut %v, %d bytes", got.Cut, len(Encode(got)))
 	}
 	if assignmentOf(t, w.s, as.ID).Result.Text != long {

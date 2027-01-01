@@ -197,6 +197,21 @@ func TestTheOperatorsDecisionIsOverASessionsAnswer(t *testing.T) {
 	}
 }
 
+// What the operator picks in the session's pane is their word, not the session's.
+func TestAPickInThePaneIsTheOperators(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Find out"))
+	q := asking(t, w.s, a, as, Request{Body: "May I?", Class: "security", Choices: []string{"Yes", "No"}})
+	storeWrite(t, w.s, func(tx *Tx) { tx.AppendUpdate(a, Request{ID: as.ID, ReplyTo: q.ID}, KindPaneAnswer, "No", w.s.now()) })
+	if got := contextBy(t, w.s, a, as.ID).Questions[0]; got.By != op.Name || got.Answered != "No" || len(got.Choices) != 2 {
+		t.Errorf("its own session reads %+v", got)
+	}
+	if got := contextBy(t, w.s, w.executor, as.ID).Questions[0]; got.By != "" || got.Answered != "" || got.Answer == 0 {
+		t.Errorf("another session reads %+v", got)
+	}
+}
+
 // A repository that decides without the operator does not decide for them here.
 func TestNoSettingSettlesAnAssignmentsQuestion(t *testing.T) {
 	t.Parallel()
@@ -266,11 +281,24 @@ func TestAnOverturnCorrectsAnAssignment(t *testing.T) {
 		}
 	}
 	got := contextBy(t, w.s, a, as.ID)
-	if got.Questions[0].Answered != "Two instead" || got.Questions[0].By != op.Name || got.Messages[0].Text != "Keep the first" {
+	if got.Questions[0].Answered != "Two instead" || got.Questions[0].By != op.Name || got.Messages[0].Text != "Keep the first" || len(got.Messages) != 2 {
 		t.Errorf("overturned: %s", Encode(got))
 	}
 	if as := assignmentOf(t, w.s, as.ID); as.State != AssignmentRunning {
 		t.Errorf("an overturn left it %s", as.State)
+	}
+	if got := noticesOn(t, w.s, w.own.ID); len(got) != 0 {
+		t.Errorf("its session knows, and its requester has %s", Encode(got))
+	}
+
+	// After the end no session of its own reads the correction: its requester does.
+	late := asking(t, w.s, a, as, Request{Body: "And then?", Class: "product"})
+	d = call(t, w.s, op, Request{Op: "decide", ReplyTo: late.ID, Body: "Stop there", DecisionWhy: "Simple", Undo: "An edit"}).Updates[0]
+	stepped(t, w.s, a, onIt(OpAssignmentFinish, as, "Found"))
+	u := call(t, w.s, op, Request{Op: "overturn", ReplyTo: d.ID, Body: "Go further"}).Updates[0]
+	back := noticesOn(t, w.s, w.own.ID)
+	if len(back) != 2 || back[1].About.Correction != u.ID || back[1].Told || !strings.Contains(back[1].Body, "Go further") {
+		t.Errorf("its requester has %s", Encode(back))
 	}
 }
 

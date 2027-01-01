@@ -17,7 +17,7 @@ const assignmentUsage = "usage: engine session spawn research|planning --objecti
 	"         --initiative says another, or none. --for names the plans, tasks, initiatives or sessions it is for. --quote passes on a\n" +
 	"         request of the operator's, in their own words: they then hear of its end too)\n" +
 	"       engine session list [<plan, task, initiative, session or repo>] [--state <state>] [--after <session>]\n" +
-	"       engine session show <session> [--full]   (where it stands, for a fresh reader; --full has every text whole)\n" +
+	"       engine session show <session> [--full]   (where it stands, for a fresh reader; --full is its own record instead, every text whole)\n" +
 	"       engine session checkpoint <session> --version <n> <text...|-> | --file <path|->\n" +
 	"       engine session wait <session> --version <n> --for <session or question>,… [--why <text>]   (or --why alone; save a checkpoint first.\n" +
 	"         It does not begin when that needs no more waiting)\n" +

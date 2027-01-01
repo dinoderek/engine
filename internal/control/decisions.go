@@ -127,6 +127,9 @@ func (s Service) overturn(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	u := tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: d.ID}, "overturned", r.Body, s.now())
 	out.Updates = []Update{u}
+	if as, ok := tx.Assignment(item.ID); ok && !as.live() {
+		s.corrected(tx, as, u)
+	}
 	// A plan answer is shared by all its tasks. Keep the correction visible
 	// both to the asking task and to siblings following the plan thread.
 	if d.Item != item.ID {
