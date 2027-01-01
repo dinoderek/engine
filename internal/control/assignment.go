@@ -41,7 +41,9 @@ const KindAssignment = "assignment"
 // assignmentPrefix opens an assignment's ID.
 const assignmentPrefix = "s"
 
-var assignmentRef = regexp.MustCompile(`^` + assignmentPrefix + `[1-9][0-9]*$`)
+// assignmentRef matches an assignment's ID, whether or not there is one. Its
+// digits are bounded, as a longer number would wrap around to another's.
+var assignmentRef = regexp.MustCompile(`^` + assignmentPrefix + `[1-9][0-9]{0,17}$`)
 
 // What an assignment's session is for.
 const (

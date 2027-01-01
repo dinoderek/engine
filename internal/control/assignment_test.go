@@ -1,6 +1,7 @@
 package control
 
 import (
+	"math/big"
 	"reflect"
 	"slices"
 	"strings"
@@ -154,6 +155,10 @@ func TestASpawnReachesAcrossGroupsAndNoRepository(t *testing.T) {
 		t.Errorf("a refused operation changed it: %+v", got)
 	}
 	reject(t, w.s, op, spawning("Nowhere"), 400)
+	// Its number wraps around to far's in 64 bits.
+	wraps := "s" + new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 64), big.NewInt(int64(Number(far.ID)))).String()
+	reject(t, w.s, op, Request{Op: OpAssignmentGet, ID: wraps}, 404)
+	reject(t, w.s, op, spawning("By another name", to(w.far.ID), of(wraps)), 404)
 	reject(t, w.s, op, spawning("Two places", to(w.far.ID), func(q *AssignmentRequest) { q.Repo = w.plan.Repo }), 400)
 	reject(t, w.s, coordinatorActor, spawning("By no one", to(w.far.ID)), 403)
 }
