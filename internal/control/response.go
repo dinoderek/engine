@@ -2,7 +2,8 @@ package control
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
 type Response struct {
-	Checkpoint     string            `json:"checkpoint,omitempty"`
+	Checkpoint string `json:"checkpoint,omitempty"`
+	// RecordNext is where the next page starts, when there is one.
 	RecordNext     *RecordCursor     `json:"record_next,omitempty"`
 	Files          []InitiativeFile  `json:"files,omitempty"`
 	Measurements   []Measurement     `json:"measurements,omitempty"`
@@ -92,9 +93,13 @@ type Response struct {
 	Assist  *AssistView `json:"assist,omitempty"`
 	Assists *AssistList `json:"assists,omitempty"`
 	// Assignment is the one an operation on it read or changed, and Assignments
-	// a list's rows, without their long texts.
-	Assignment  *Assignment  `json:"assignment,omitempty"`
-	Assignments []Assignment `json:"assignments,omitempty"`
+	// a list's rows, or what a stop's tree stopped with it, without their long
+	// texts. Context is an assignment-show's, and Settled what an
+	// assignment-wait named that came first, so that it did not begin.
+	Assignment  *Assignment        `json:"assignment,omitempty"`
+	Assignments []Assignment       `json:"assignments,omitempty"`
+	Context     *AssignmentContext `json:"context,omitempty"`
+	Settled     []string           `json:"settled,omitempty"`
 	// replayed is set when a write changed nothing, as it was done before.
 	replayed bool
 }

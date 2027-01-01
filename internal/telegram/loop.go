@@ -291,7 +291,7 @@ func (l *Loop) answer(question control.Update) (string, error) {
 				return "Answered: " + clip(strings.Join(strings.Fields(u.Body), " "), answerRunes), nil
 			}
 		}
-		if len(out.Updates) < 200 {
+		if len(out.Updates) < 200 && out.RecordNext == nil {
 			return "Already answered", nil
 		}
 	}

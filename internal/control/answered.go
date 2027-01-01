@@ -23,6 +23,9 @@ type PaneQuote struct {
 	Attempt string `json:"attempt"`
 }
 
+// typedWords parts a decision from the words typed in a pane that it rests on.
+const typedWords = "\n\nThe operator's words, in pane message "
+
 // quoteField refuses a quote on any operation but answered and, by a session,
 // approve: the operator's own credential needs none.
 func quoteField(a Actor, r Request) error {
@@ -63,7 +66,7 @@ func (s Service) answered(tx *Tx, a Actor, r Request) (Response, error) {
 			"no verified message typed in this session's pane after question %d holds that quote; it is still open. "+
 				"Quote the operator word for word, from one message. One typed in the last minute may still be on its way: try again shortly", question.ID)}
 	}
-	body := fmt.Sprintf("%s\n\nThe operator's words, in pane message %d: “%s”", decision, message.ID, cutEnds(message.Body, quote))
+	body := fmt.Sprintf("%s"+typedWords+"%d: “%s”", decision, message.ID, cutEnds(message.Body, quote))
 	u := tx.AppendUpdate(operatorActor, Request{ID: question.Item, ReplyTo: question.ID}, "resolved", body, s.now())
 	u.Quote = &PaneQuote{Text: quote, Message: message.ID, Attempt: a.Attempt}
 	tx.PutUpdate(u)

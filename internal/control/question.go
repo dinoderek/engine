@@ -117,7 +117,7 @@ func (u Update) Withdrawn() (why string, ok bool) {
 func (s Service) withdrawQuestions(tx *Tx, item Item, who string) []Update {
 	var out []Update
 	for q := range tx.QuestionsAbout(item.ID) {
-		if tx.Resolution(q.ID) != 0 {
+		if tx.answer(q) != 0 {
 			continue
 		}
 		out = append(out, tx.AppendUpdate(coordinatorActor, Request{ID: q.Item, ReplyTo: q.ID}, "resolved", ResolutionWithdrawn+"\n"+who, s.now()))

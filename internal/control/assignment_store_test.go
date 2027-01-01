@@ -30,7 +30,10 @@ func noAssignments(t *testing.T, s Service, ops map[string]bool) {
 	if !reflect.DeepEqual(after.Items, before.Items) || !reflect.DeepEqual(after.Attempts, before.Attempts) {
 		t.Error("an assignment changed the items or attempts the store had")
 	}
-	ops[OpAssignmentGet], ops[OpAssignmentList] = true, true
+	if got := call(t, s, a, Request{Op: OpAssignmentShow, ID: as.ID}).Context; len(got.Work) != 2 || got.Work[0].ID != "t3" {
+		t.Errorf("its context is %+v", got)
+	}
+	ops[OpAssignmentGet], ops[OpAssignmentShow], ops[OpAssignmentList] = true, true, true
 }
 
 // A database of this schema made before assignments gets their tables on open,
@@ -260,6 +263,15 @@ func TestEveryAssignmentAccessorIsAnIndexedQuery(t *testing.T) {
 		"of a repository": {func() { tx.assignmentsUnder(Item{ID: "r1", Kind: "repo"}, "", 0) }, []string{"assignments_repo"}},
 		"of a task": {func() { tx.assignmentsUnder(Item{ID: "t1", Kind: "task"}, "", 0) },
 			[]string{"assignments_requester", "assignments_initiative", "assignment_work"}},
+		"childrenOf": {func() { tx.childrenOf("s7", 5) }, []string{"assignments_requester"}},
+		"under":      {func() { tx.under("s7") }, []string{"assignments_requester"}},
+		"replied":    {func() { tx.replied(7) }, []string{"updates_reply"}},
+		"said": {func() {
+			for range tx.said("s7") {
+				break
+			}
+		}, []string{"updates_item"}},
+		"latestFiles": {func() { tx.latestFiles("s7", 5) }, []string{"PRIMARY KEY"}},
 	} {
 		e.plans = nil
 		c.read()

@@ -107,6 +107,11 @@ func (t *Tx) UpdatesAboutNewestFirst(item string) iter.Seq[Update] {
 	return t.scan("SELECT data FROM updates WHERE id<? AND (item=?2 OR task=?2) ORDER BY id DESC LIMIT ?", math.MaxInt64, item)
 }
 
+// said are the messages, replies and corrections on item, newest first.
+func (t *Tx) said(item string) iter.Seq[Update] {
+	return t.scan("SELECT data FROM updates WHERE id<? AND item=? AND kind IN ('say','reply','overturned') ORDER BY id DESC LIMIT ?", math.MaxInt64, item)
+}
+
 // UpdatesAbout are the updates about item, or about a question item asked
 // on its plan, oldest first.
 func (t *Tx) UpdatesAbout(item string) iter.Seq[Update] {
@@ -139,19 +144,20 @@ func (t *Tx) reply(id int, kinds string) int {
 
 // QuestionStatuses are the statuses, as of now, of every question asked on
 // item, oldest first: resolved once a resolution or pane answer replies to
-// it, acknowledged once an acknowledgement does, and the replies counted.
+// it, or whatever holds as its answer when it is to a requester, acknowledged once an acknowledgement does, and the replies counted.
 func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
-	out := []QuestionStatus{}
+	out, asked := []QuestionStatus{}, []Update{}
 	t.rows(func(rows *sql.Rows) error {
 		var id int
+		var to string
 		var kind sql.NullString
 		var reply sql.NullInt64
 		var resolution []byte
-		if err := rows.Scan(&id, &kind, &reply, &resolution); err != nil {
+		if err := rows.Scan(&id, &to, &kind, &reply, &resolution); err != nil {
 			return err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != id {
-			out = append(out, QuestionStatus{ID: id, State: "open"})
+			out, asked = append(out, QuestionStatus{ID: id, State: "open"}), append(asked, Update{ID: id, Kind: to})
 		}
 		q := &out[len(out)-1]
 		switch kind.String {
@@ -166,8 +172,16 @@ func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
 			}
 		}
 		return nil
-	}, "SELECT q.id, r.kind, r.id, CASE r.kind WHEN 'resolved' THEN r.data END FROM updates q LEFT JOIN updates r ON r.reply_to=q.id AND r.kind IN ('reply','acknowledged',"+resolvedKinds+")"+
+	}, "SELECT q.id, q.kind, r.kind, r.id, CASE r.kind WHEN 'resolved' THEN r.data END FROM updates q LEFT JOIN updates r ON r.reply_to=q.id AND r.kind IN ('reply','acknowledged',"+resolvedKinds+")"+
 		" WHERE q.item=? AND q.requires_reply ORDER BY q.id, r.id", item)
+	for i, q := range asked {
+		if q.Kind != KindAssignmentQuestion {
+			continue
+		}
+		if id, _ := t.holds(q); id != 0 {
+			out[i].State, out[i].Resolution = "resolved", id
+		}
+	}
 	return out
 }
 

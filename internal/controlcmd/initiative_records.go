@@ -29,15 +29,19 @@ type recordCommand struct {
 	asJSON bool
 }
 
-func recordMain(args []string, e Env) int {
-	c, err := parseRecord(args)
+// recordsOf is the command that a file or a measurement is given to, as its
+// errors name it, and what it keeps them for.
+type recordsOf struct{ command, owner, usage string }
+
+func recordMain(of recordsOf, args []string, e Env) int {
+	c, err := parseRecord(of, args)
 	if err != nil {
-		fmt.Fprintf(e.Err, "engine initiative: %v\n%s", err, recordUsage)
+		fmt.Fprintf(e.Err, "%s: %v\n%s", of.command, err, of.usage)
 		return 2
 	}
 	call, err := newCaller(e)
 	if err != nil {
-		fmt.Fprintln(e.Err, "engine initiative:", err)
+		fmt.Fprintln(e.Err, of.command+":", err)
 		return 2
 	}
 	client, err := makeClient(e)
@@ -46,20 +50,20 @@ func recordMain(args []string, e Env) int {
 		err = c.run(reader)
 	}
 	if err != nil {
-		fmt.Fprintln(e.Err, "engine initiative:", err)
+		fmt.Fprintln(e.Err, of.command+":", err)
 		return 1
 	}
 	return 0
 }
 
-func parseRecord(args []string) (recordCommand, error) {
+func parseRecord(of recordsOf, args []string) (recordCommand, error) {
 	var c recordCommand
 	if len(args) < 2 {
 		return c, fmt.Errorf("an operation is required")
 	}
 	flags, pos := splitFlags(args[2:])
 	if len(pos) == 0 {
-		return c, fmt.Errorf("an initiative is required")
+		return c, fmt.Errorf("%s is required", of.owner)
 	}
 	c.req.ID = pos[0]
 	fs := flag.NewFlagSet("initiative", flag.ContinueOnError)

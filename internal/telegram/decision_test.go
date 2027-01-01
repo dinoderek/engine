@@ -41,3 +41,26 @@ func TestAWithdrawnQuestionSettlesItsAlertAsWithdrawn(t *testing.T) {
 		}
 	}
 }
+
+// An assignment's updates end their pages by size too, and an answer after such
+// a page is still found.
+func TestAnAnswerIsFoundPastAPageThatEndsEarly(t *testing.T) {
+	t.Parallel()
+	l, _, plan := testLoop(t)
+	l.Service.Delegation = true
+	repo := command(t, l.Service, control.Request{Op: "get", ID: plan}).Item.Repo
+	as := *command(t, l.Service, control.Request{Op: control.OpAssignmentSpawn, Assignment: &control.AssignmentRequest{Role: control.RoleResearch, Objective: "Look", Repo: repo}}).Assignment
+	q := ask(t, l, as.ID)
+	if err := l.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
+		for range 40 {
+			tx.AppendUpdate(operator, control.Request{ID: as.ID}, control.OpAssignmentCheckpoint, strings.Repeat("x", control.MaxRepairBody), instant)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	command(t, l.Service, control.Request{Op: "resolve", ReplyTo: q.ID, Body: "yes"})
+	if got, err := l.answer(q); err != nil || got != "Answered: yes" {
+		t.Fatal(got, err)
+	}
+}

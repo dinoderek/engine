@@ -21,6 +21,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine plan|task edit <id> [--version <n>] [--title <text>] [--body-file <path|->] [--plan <plan>|--alone (task only)] [--depends <ids>] [--requires <caps>] [--tier <tier>] [--harness <name> --pin-reason <reason>] [--api-key-name <name>]\n" +
 	"  An edit changes only the fields it names; an empty value, as in --harness=, clears one.\n" +
 	"engine initiative …   (alias init; engine initiative --help for its usage)\n" +
+	"engine session …   (gives research or planning to a session of its own, on a server that serves it; engine session --help for its usage)\n" +
 	"engine plan create|edit … [--initiative <initiative>] [--idea[=false]] [--order <n>] [--result <text>] [--lesson <text>]   (the plan's place in an initiative; an empty --initiative= leaves it, and a session does not change that of its own plan)\n" +
 	"engine plan finish <idea> --pr <url> --result <text> --lesson <text>   (operator only: an idea done outside engine)\n" +
 	"engine plan preview <id>   (what switching its delivery takes: its blockers, and the version and snapshot to switch with)\n" +

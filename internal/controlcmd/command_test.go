@@ -25,12 +25,18 @@ func environment(t *testing.T) (Env, control.Service) {
 // environmentWith is environment, its server reading the fleet from hosts.
 func environmentWith(t *testing.T, hosts func() control.HostStatus) (Env, control.Service) {
 	t.Helper()
+	return environmentOf(t, control.Service{Hosts: hosts})
+}
+
+// environmentOf is environment, its server being svc on a store of its own.
+func environmentOf(t *testing.T, svc control.Service) (Env, control.Service) {
+	t.Helper()
 	st, err := control.Open(filepath.Join(t.TempDir(), "db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	svc := control.Service{Store: st, Hosts: hosts}
+	svc.Store = st
 	token := control.Secret()
 	server := httptest.NewServer(control.Handler(svc, token, t.Logf))
 	t.Cleanup(server.Close)

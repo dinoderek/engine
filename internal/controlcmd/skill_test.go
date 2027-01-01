@@ -123,7 +123,7 @@ func TestTheSkillNamesTheDocumentCommands(t *testing.T) {
 	}
 	put := regexp.MustCompile("engine initiative file put [^`]*").FindString(text)
 	args := regexp.MustCompile(`"[^"]*"|\S+`).FindAllString(put, -1)
-	c, err := parseRecord(append(args[2:], "--version", "2"))
+	c, err := parseRecord(recordsOf{}, append(args[2:], "--version", "2"))
 	if err != nil || c.req.Op != control.OpFilePut || c.req.File.Name != "<document>" || c.req.File.About == "" || c.req.Version != 2 || !strings.Contains(text, "`--version <n>`") {
 		t.Errorf("%s: %+v, %v", put, c.req, err)
 	}

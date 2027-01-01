@@ -112,6 +112,12 @@ func (t *Tx) indexedFiles(id string, after RecordCursor) ([]InitiativeFile, *Rec
 	return recordPage(t, rows, maxBody/2, recordBatch, func(f InitiativeFile) RecordCursor { return RecordCursor{f.Name, f.Version} })
 }
 
+// latestFiles are the visible files of id, each at its latest version, by name,
+// at most limit.
+func (t *Tx) latestFiles(id string, limit int) []InitiativeFile {
+	return fetchAll[InitiativeFile](t, "SELECT data FROM initiative_files f WHERE "+newest+" ORDER BY name LIMIT ?", id, limit)
+}
+
 // unlistedFiles counts those that have none.
 func (t *Tx) unlistedFiles(id string) int {
 	return int(t.bytesOf("SELECT count(*) FROM initiative_files f WHERE "+newest+" AND json_extract(data,'$.about') IS NULL", id))

@@ -22,7 +22,7 @@ const (
 // know too. A plan's place in its initiative, and a priority the operator
 // gave, are not what it says.
 const unchanging = "'say','ask','reply','resolved','decision','overturned','unattended','initiative','priority','" +
-	KindStep + "','" + KindPaneAnswer + "','" + KindPaneMessage + "','" + KindPaneRefused + "'"
+	KindStep + "','" + KindPaneAnswer + "','" + KindPaneMessage + "','" + KindPaneRefused + "','" + KindAssignmentNotice + "'"
 
 // approvalSchema indexes the approvals, which a summary reads newest first.
 const approvalSchema = "CREATE INDEX IF NOT EXISTS updates_approvals ON updates(id) WHERE kind='approve';\n"

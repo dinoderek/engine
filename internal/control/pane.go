@@ -186,6 +186,9 @@ func (s Service) doubtPane(tx *Tx, at Attempt, id int, outcome string, doubts []
 	if tx.item(item).Kind == KindInitiative {
 		stop = "engine initiative session close " + item
 	}
+	if assignmentRef.MatchString(item) {
+		stop = "engine session stop " + item
+	}
 	if at.Planning != "" {
 		stop = "engine plan session close " + at.Planning
 	}
@@ -244,7 +247,7 @@ func (tx *Tx) paneCandidate(q Update, text string, typed time.Time) bool {
 func paneQuestion(tx *Tx, a Actor, item, text string, at time.Time) (Update, string) {
 	var own, others []Update
 	for u := range tx.QuestionsAbout(item) {
-		if u.Task != "" && u.Task != item || !typedAfter(u, at) || !tx.paneCandidate(u, text, at) {
+		if u.Recipient == RecipientRequester || u.Task != "" && u.Task != item || !typedAfter(u, at) || !tx.paneCandidate(u, text, at) {
 			continue // a task's question on its plan holds that task, not the plan's planner
 		}
 		if u.Author == a.Name {
