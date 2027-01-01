@@ -253,6 +253,17 @@ func TestAStopTakesItsTreeOnlyWhenAsked(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 	}
+	// The lowest stopped first, so its pointer is where its requester reads it.
+	if got := noticesOn(t, w.s, top.ID); !slices.ContainsFunc(got, func(u Update) bool { return u.About.Assignment == queued.ID }) {
+		t.Errorf("%s lacks the pointer to %s: %s", top.ID, queued.ID, Encode(got))
+	}
+	for _, id := range []string{w.own.ID, w.in.ID} {
+		for _, u := range noticesOn(t, w.s, id) {
+			if u.About.Assignment == queued.ID {
+				t.Errorf("%s has the pointer to a child: %s", id, Encode(u))
+			}
+		}
+	}
 	// One below may stop all above it, and itself: its retry finds the reply.
 	top, l := started(t, w.s, spawned(t, w.s, w.executor, "Top again"))
 	_, c := started(t, w.s, spawned(t, w.s, l, "Child"))

@@ -130,7 +130,7 @@ func TestAQuestionIsDelegatedAndItsAnswerRecovered(t *testing.T) {
 	last := command(t, f.lead, "updates", f.task).Updates
 	holds(t, "the return", last[len(last)-1].Body, "engine session show "+id)
 	holds(t, "the answer", prints(t, f.lead, 0, "session", "show", id), "Result\nThe second is better")
-	holds(t, "the whole record", prints(t, f.lead, 0, "session", "show", id, "--full"), "Result\nThe second is better")
+	holds(t, "the whole record", prints(t, f.lead, 0, "session", "show", id, "--full"), "Result\nThe second is better", "For\n   "+f.task+"\n   "+f.side+"\n   "+f.goal)
 	holds(t, "a message to no one", prints(t, f.lead, 1, "tell", id, "More"), id+" is completed")
 }
 

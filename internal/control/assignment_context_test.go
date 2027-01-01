@@ -130,6 +130,9 @@ func TestHistoriesAndListsArePaged(t *testing.T) {
 			after = out.RecordNext.Sequence
 		}
 	}
+	if seen, pages := read(""); seen < 240 || pages < 3 {
+		t.Errorf("%d updates of all in %d pages", seen, pages)
+	}
 	if seen, pages := read(as.ID); seen != 42 || pages == 1 {
 		t.Errorf("%d long updates in %d pages", seen, pages)
 	}

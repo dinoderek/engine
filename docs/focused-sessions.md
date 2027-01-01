@@ -13,8 +13,8 @@ operation.
 `--initiative` the work goes to the caller's open initiative; `none` is none.
 `show` is the bounded context (`assignment_context.go`) that a new conversation
 starts from: no transcript, nothing typed in a pane, each long text cut and named.
-`show --full` is the whole record. Lists and an assignment's `updates` come in
-pages; `record_next` is where the next starts.
+`show --full` is the whole record. Lists and `updates`, of an assignment or of
+everything, come in pages; `record_next` is where the next starts.
 
 Keep evidence of standalone work with `engine session file`, which stores and
 checks versions as an initiative's files do (`initiative-documents.md`). Work in

@@ -21,7 +21,7 @@ func assignmentAnswer(c assignmentCommand, out control.Response) string {
 	case out.Assignment == nil:
 		return "The server sent no session.\n"
 	case c.full:
-		return contextText(control.AssignmentContext{Assignment: *out.Assignment})
+		return contextText(wholeContext(*out.Assignment))
 	}
 	as := *out.Assignment
 	var b strings.Builder
@@ -33,6 +33,18 @@ func assignmentAnswer(c assignmentCommand, out control.Response) string {
 	}
 	fmt.Fprintf(&b, "%s is %s, version %d\n", as.ID, as.State, as.Version)
 	return b.String()
+}
+
+// wholeContext is as with its texts whole, and only the IDs of what it is for.
+func wholeContext(as control.Assignment) control.AssignmentContext {
+	c := control.AssignmentContext{Assignment: as}
+	for _, id := range as.Work {
+		c.Work = append(c.Work, control.ContextLink{ID: id})
+	}
+	if as.Initiative != "" {
+		c.Initiative = &control.ContextLink{ID: as.Initiative}
+	}
+	return c
 }
 
 func assignmentList(c assignmentCommand, out control.Response) string {
@@ -188,6 +200,10 @@ func contextLinks(b *strings.Builder, c control.AssignmentContext) {
 }
 
 func contextLink(b *strings.Builder, w control.ContextLink) {
+	if w.Kind == "" {
+		fmt.Fprintf(b, "   %s\n", w.ID)
+		return
+	}
 	fmt.Fprintf(b, "   %s  %s, %s — %s\n", w.ID, w.Kind, w.State, summaryText(w.Title))
 }
 

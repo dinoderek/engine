@@ -146,7 +146,7 @@ func (t *Tx) reply(id int, kinds string) int {
 // item, oldest first: resolved once a resolution or pane answer replies to
 // it, or any reply when it is to a requester (answer), acknowledged once an acknowledgement does, and the replies counted.
 func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
-	out := []QuestionStatus{}
+	out, replied := []QuestionStatus{}, false
 	t.rows(func(rows *sql.Rows) error {
 		var id int
 		var asked string
@@ -157,20 +157,20 @@ func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
 			return err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != id {
-			out = append(out, QuestionStatus{ID: id, State: "open"})
+			out, replied = append(out, QuestionStatus{ID: id, State: "open"}), false
 		}
 		q := &out[len(out)-1]
 		switch kind.String {
 		case "reply":
 			q.Replies++
 			if asked == KindAssignmentQuestion && q.Resolution == 0 {
-				q.State, q.Resolution = "resolved", int(reply.Int64)
+				q.State, q.Resolution, replied = "resolved", int(reply.Int64), true
 			}
 		case "acknowledged":
 			q.Acknowledged = true
 		case "decision", "resolved", KindPaneAnswer:
-			if q.Resolution == 0 {
-				q.State, q.Resolution = "resolved", int(reply.Int64)
+			if q.Resolution == 0 || replied { // the operator's word is over a session's
+				q.State, q.Resolution, replied = "resolved", int(reply.Int64), false
 				q.Withdrawn = withdrawnIn(resolution)
 			}
 		}

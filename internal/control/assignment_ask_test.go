@@ -21,9 +21,9 @@ func TestAQuestionGoesToTheRequesterFirst(t *testing.T) {
 	t.Parallel()
 	w := newAccessWorld(t)
 	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Find out"))
-	out := call(t, w.s, a, Request{Op: "ask", ID: strings.ToUpper(as.ID), Body: "Which version?", Choices: []string{"One", "Two"}})
+	out := call(t, w.s, a, Request{Op: "ask", ID: strings.ToUpper(as.ID), Body: "Which version?", Choices: []string{"One", "Two"}, Undo: "One setting"})
 	q := out.Updates[0]
-	if q.Kind != KindAssignmentQuestion || q.Recipient != RecipientRequester || q.Item != as.ID || !q.RequiresReply || !strings.Contains(out.Next, w.own.ID) {
+	if q.Kind != KindAssignmentQuestion || q.Recipient != RecipientRequester || q.Item != as.ID || !q.RequiresReply || q.Undo != "One setting" || !strings.Contains(out.Next, w.own.ID) {
 		t.Errorf("asked %s, next %q", Encode(q), out.Next)
 	}
 	got := noticesOn(t, w.s, w.own.ID)
@@ -160,6 +160,40 @@ func TestAnEndKeepsWhatWasAnswered(t *testing.T) {
 		if got := contextBy(t, w.s, op, as.ID).Questions[i]; got.Answer != second.ID || got.Answered != "No, the second" || got.Answers != 2 {
 			t.Errorf("after %s the context has %+v", end, got)
 		}
+	}
+}
+
+// What the operator decides of a question that a session answered is its answer
+// in every read, and the last.
+func TestTheOperatorsDecisionIsOverASessionsAnswer(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Find out"))
+	for name, decide := range map[string]func(q Update) Update{
+		"resolved": func(q Update) Update {
+			return call(t, w.s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: "No: two"}).Updates[0]
+		},
+		"typed in its pane": func(q Update) Update {
+			storeWrite(t, w.s, func(tx *Tx) {
+				u := tx.AppendUpdate(a, Request{ID: as.ID}, KindPaneMessage, "No, take two then", w.s.now())
+				u.Pane = &PaneText{Vouched: true, At: w.s.now()}
+				tx.PutUpdate(u)
+			})
+			return call(t, w.s, a, Request{Op: "answered", ReplyTo: q.ID, Body: "No: two", Quote: "take two"}).Updates[0]
+		},
+	} {
+		q := asking(t, w.s, a, as, Request{Body: "Which, " + name + "?"})
+		call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "One"})
+		decision := decide(q)
+		got := contextBy(t, w.s, w.executor, as.ID).Questions[0]
+		if got.ID != q.ID || got.Answer != decision.ID || got.Answered != "No: two" || got.Answers != 2 {
+			t.Errorf("%s: the context has %+v, decided in %s", name, got, Encode(decision))
+		}
+		status := call(t, w.s, op, Request{Op: "updates", ID: as.ID}).Questions
+		if last := status[len(status)-1]; last.Resolution != decision.ID || last.Replies != 1 || last.Withdrawn {
+			t.Errorf("%s: the status is %+v", name, last)
+		}
+		reject(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "One after all"}, 409)
 	}
 }
 

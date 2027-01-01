@@ -69,7 +69,7 @@ type ContextQuestion struct {
 	Text  string `json:"text"`
 	// Answer is the update that answers it, or 0 while it is open, and By its
 	// author, as a session's word is never the operator's. Of Answers, when
-	// sessions gave several, it is the latest, which may correct the others.
+	// there are several, it is the latest, which may correct the others.
 	Answer   int    `json:"answer,omitempty"`
 	By       string `json:"by,omitempty"`
 	Answered string `json:"answered,omitempty"`
@@ -184,11 +184,12 @@ func questionsOf(tx *Tx, reads reach, id string) ([]ContextQuestion, bool) {
 			open = append(open, row)
 			continue
 		}
-		if n, latest := tx.replies(q.ID); q.Kind == KindAssignmentQuestion && n > 1 {
+		if n, latest := tx.answers(q.ID); q.Kind == KindAssignmentQuestion && n > 1 {
 			row.Answers, row.Answer = n, latest
 		}
 		if u := tx.update(row.Answer); reads.update(tx, u) {
-			row.By, row.Answered = u.Author, Summary(u.Body)
+			decided, _, _ := strings.Cut(u.Body, typedWords)
+			row.By, row.Answered = u.Author, Summary(decided)
 		}
 		answered = append([]ContextQuestion{row}, answered...)
 		answered = answered[:min(len(answered), contextRows+1)]

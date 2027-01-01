@@ -36,6 +36,8 @@ func (s Service) askRequester(tx *Tx, a Actor, r Request, as Assignment) (Respon
 	}
 	r.Recipient, r.RequiresReply, r.ReplyTo = RecipientRequester, true, 0
 	u := tx.AppendUpdate(a, r, KindAssignmentQuestion, r.Body, s.now())
+	u.Undo = r.Undo
+	tx.PutUpdate(u)
 	notice := AssignmentNotice{Assignment: as.ID, Version: as.Version, State: as.State, Question: u.ID, To: as.Requester}
 	s.point(tx, notice, Update{Item: as.Requester.ID,
 		Body: fmt.Sprintf("%s asks: %s\n\nRead it with %s, then answer it with engine reply %d <text>", as.ID, Summary(r.Body), showCommand(as.ID), u.ID)})
@@ -52,10 +54,11 @@ func (t *Tx) answer(q Update) int {
 	return t.Resolution(q.ID)
 }
 
-// replies is how many replies question id has, and the latest.
-func (t *Tx) replies(id int) (n, latest int) {
+// answers is how many answers question id, to a requester, has, and the latest:
+// the operator can still decide one that a session answered, and that is final.
+func (t *Tx) answers(id int) (n, latest int) {
 	t.rows(func(rows *sql.Rows) error { return rows.Scan(&n, &latest) },
-		"SELECT COUNT(*), COALESCE(MAX(id), 0) FROM updates WHERE reply_to=? AND kind='reply'", id)
+		"SELECT COUNT(*), COALESCE(MAX(id), 0) FROM updates WHERE reply_to=? AND kind IN ('reply',"+resolvedKinds+")", id)
 	return n, latest
 }
 
