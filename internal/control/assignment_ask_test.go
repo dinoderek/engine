@@ -136,6 +136,86 @@ func TestAnEndWithdrawsWhatItAsked(t *testing.T) {
 	}
 }
 
+// An answered question stays so through its session's end, in every read.
+func TestAnEndKeepsWhatWasAnswered(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	for _, end := range []string{OpAssignmentFinish, OpAssignmentStop} {
+		as, a := started(t, w.s, spawned(t, w.s, w.executor, end))
+		q, open := asking(t, w.s, a, as, Request{Body: "Which?"}), asking(t, w.s, a, as, Request{Body: "And then?"})
+		first := call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "The first"}).Updates[0]
+		second := call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "No, the second"}).Updates[0]
+		stepped(t, w.s, a, onIt(end, as, "Over"))
+		out := call(t, w.s, op, Request{Op: "updates", ID: as.ID})
+		want := QuestionStatus{ID: q.ID, State: "resolved", Replies: 2, Resolution: first.ID}
+		if len(out.Questions) != 2 || out.Questions[0] != want || out.Questions[1].ID != open.ID || !out.Questions[1].Withdrawn {
+			t.Errorf("after %s: %+v, want %+v", end, out.Questions, want)
+		}
+		for _, u := range out.Updates {
+			if _, withdrawn := u.Withdrawn(); withdrawn && u.ReplyTo == q.ID {
+				t.Errorf("after %s the answered question is withdrawn", end)
+			}
+		}
+		i := slices.IndexFunc(contextBy(t, w.s, op, as.ID).Questions, func(c ContextQuestion) bool { return c.ID == q.ID })
+		if got := contextBy(t, w.s, op, as.ID).Questions[i]; got.Answer != second.ID || got.Answered != "No, the second" || got.Answers != 2 {
+			t.Errorf("after %s the context has %+v", end, got)
+		}
+	}
+}
+
+// Whoever asked is gone once nothing starts them again: a planner whose plan has
+// its tasks, and a conversation that the operator closed.
+func TestARequesterThatHandedOffIsGone(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	plan := w.ownerOf(t, w.planner)
+	for name, c := range map[string]struct {
+		by    Actor
+		leave func()
+	}{
+		"planner": {w.planner, func() {
+			newTask(t, w.s, w.plan.Repo, plan)
+			storeWrite(t, w.s, func(tx *Tx) {
+				item := tx.item(plan)
+				item.State = "planned"
+				tx.PutItem(item)
+			})
+			if got := contextBy(t, w.s, op, spawned(t, w.s, w.planner, "Still there").ID); got.RequesterGone {
+				t.Error("a planner at work on a planned plan is gone")
+			}
+			storeWrite(t, w.s, func(tx *Tx) {
+				at := tx.attempt(w.planner.Attempt)
+				at.State = "ended"
+				tx.PutAttempt(at)
+			})
+		}},
+		"initiative": {w.main, func() { call(t, w.s, op, Request{Op: OpSessionClose, ID: w.in.ID}) }},
+	} {
+		as, a := started(t, w.s, spawned(t, w.s, c.by, "For the "+name, func(q *AssignmentRequest) { q.Work = []string{w.single.ID} }))
+		early := asking(t, w.s, a, as, Request{Body: "Which?"})
+		c.leave()
+		if got := contextBy(t, w.s, a, as.ID); early.Kind != KindAssignmentQuestion || !got.RequesterGone {
+			t.Errorf("the %s is not gone: %s", name, Encode(got))
+		}
+		wait := Request{Op: OpAssignmentWait, ID: as.ID, Version: as.Version, WaitFor: []string{fmt.Sprint(early.ID)}}
+		if got := call(t, w.s, a, wait).Settled; !slices.Equal(got, wait.WaitFor) {
+			t.Errorf("a wait for the %s: settled %v", name, got)
+		}
+		late := asking(t, w.s, a, as, Request{Body: "Which then?"})
+		if late.Recipient != "operator" {
+			t.Errorf("after the %s left: %+v", name, late)
+		}
+		wait.WaitFor = []string{fmt.Sprint(late.ID)}
+		if as = stepped(t, w.s, a, wait); as.State != AssignmentWaiting {
+			t.Errorf("a wait for the operator: %+v", as)
+		}
+		stepped(t, w.s, a, onIt(OpAssignmentFinish, as, "Found"))
+		if got := noticesOn(t, w.s, w.single.ID); !slices.ContainsFunc(got, func(u Update) bool { return u.About.Assignment == as.ID && u.Told }) {
+			t.Errorf("the work it was for lacks the %s's pointer: %s", name, Encode(got))
+		}
+	}
+}
+
 // Every session of the repository writes to an assignment, and none of another.
 func TestAnAssignmentTakesMessages(t *testing.T) {
 	t.Parallel()

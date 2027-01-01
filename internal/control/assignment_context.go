@@ -68,10 +68,12 @@ type ContextQuestion struct {
 	Class string `json:"class,omitempty"`
 	Text  string `json:"text"`
 	// Answer is the update that answers it, or 0 while it is open, and By its
-	// author, as a session's word is never the operator's.
+	// author, as a session's word is never the operator's. Of Answers, when
+	// sessions gave several, it is the latest, which may correct the others.
 	Answer   int    `json:"answer,omitempty"`
 	By       string `json:"by,omitempty"`
 	Answered string `json:"answered,omitempty"`
+	Answers  int    `json:"answers,omitempty"`
 }
 
 // ContextMessage is the start of a message to an assignment's session.
@@ -181,6 +183,9 @@ func questionsOf(tx *Tx, reads reach, id string) ([]ContextQuestion, bool) {
 		if row.Answer == 0 {
 			open = append(open, row)
 			continue
+		}
+		if n, latest := tx.replies(q.ID); q.Kind == KindAssignmentQuestion && n > 1 {
+			row.Answers, row.Answer = n, latest
 		}
 		if u := tx.update(row.Answer); reads.update(tx, u) {
 			row.By, row.Answered = u.Author, Summary(u.Body)

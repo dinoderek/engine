@@ -1,6 +1,7 @@
 package control
 
 import (
+	"database/sql"
 	"fmt"
 	"strconv"
 )
@@ -36,7 +37,7 @@ func (s Service) askRequester(tx *Tx, a Actor, r Request, as Assignment) (Respon
 	r.Recipient, r.RequiresReply, r.ReplyTo = RecipientRequester, true, 0
 	u := tx.AppendUpdate(a, r, KindAssignmentQuestion, r.Body, s.now())
 	notice := AssignmentNotice{Assignment: as.ID, Version: as.Version, State: as.State, Question: u.ID, To: as.Requester}
-	s.point(tx, a, notice, Update{Item: as.Requester.ID,
+	s.point(tx, notice, Update{Item: as.Requester.ID,
 		Body: fmt.Sprintf("%s asks: %s\n\nRead it with %s, then answer it with engine reply %d <text>", as.ID, Summary(r.Body), showCommand(as.ID), u.ID)})
 	return Response{Updates: []Update{u}, Next: fmt.Sprintf("the %s session of %s answers this, not the operator. Go on with what does not need it, or wait for it: engine session wait %s --for %d --version %d",
 		as.Requester.Kind, as.Requester.ID, as.ID, u.ID, as.Version)}, nil
@@ -49,6 +50,13 @@ func (t *Tx) answer(q Update) int {
 		return t.reply(q.ID, "'reply',"+resolvedKinds)
 	}
 	return t.Resolution(q.ID)
+}
+
+// replies is how many replies question id has, and the latest.
+func (t *Tx) replies(id int) (n, latest int) {
+	t.rows(func(rows *sql.Rows) error { return rows.Scan(&n, &latest) },
+		"SELECT COUNT(*), COALESCE(MAX(id), 0) FROM updates WHERE reply_to=? AND kind='reply'", id)
+	return n, latest
 }
 
 // asks are the open questions of the assignment id to its requester.

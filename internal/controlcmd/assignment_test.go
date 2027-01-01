@@ -117,8 +117,10 @@ func TestAQuestionIsDelegatedAndItsAnswerRecovered(t *testing.T) {
 	if state != "waiting" {
 		t.Errorf("it is %s", state)
 	}
+	command(t, f.lead, "reply", itoa(q.ID), "No, the weekly one")
+	holds(t, "a corrected answer", prints(t, child, 0, "session", "show", id), "No, the weekly one", "the latest of 2 answers")
 	holds(t, "a fresh look", prints(t, f.operator, 0, "session", "show", id), id+"  research, waiting, version 4", "Waits: the night to pass", "Asked for by "+f.task+" (executor)",
-		"Objective\nCompare the two caches", "Constraints\nNo new library", "Checkpoint\nThe first is measured", "to the requester: Which load?", "The nightly one", "Messages to it", "Mind the disk", f.task+"  task", f.side+"  initiative", "engine initiative load "+f.goal)
+		"Objective\nCompare the two caches", "Constraints\nNo new library", "Checkpoint\nThe first is measured", "to the requester: Which load?", "Messages to it", "Mind the disk", f.task+"  task", f.side+"  initiative", "engine initiative load "+f.goal)
 	stands(t, child, "resume", id, "--version", "4")
 	if _, state, _ = stands(t, child, "finish", id, "--version", "5", "The second is better"); state != "completed" {
 		t.Errorf("it is %s", state)

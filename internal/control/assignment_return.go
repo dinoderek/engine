@@ -32,12 +32,18 @@ type AssignmentNotice struct {
 // showCommand reads the assignment id, as a message says it.
 func showCommand(id string) string { return "engine session show " + id }
 
-// present reports whether who can still take what it asked for: its work, its
-// conversation or its own assignment has not ended.
+// present reports whether who can still take what it asked for: its work or its
+// own assignment goes on, the operator keeps its conversation open, or, for a
+// planner, its plan can have one: none starts once the plan has its tasks.
 func (t *Tx) present(who Requester) bool {
-	if who.Kind == "planning" {
+	switch who.Kind {
+	case "planning", KindInitiative:
 		k, ok := t.KeptSession(who.ID)
 		return ok && k.Open && k.valid(t, t.item(k.Initiative))
+	case "planner":
+		plan := t.item(who.ID)
+		at := t.attempt(plan.Attempt)
+		return t.goesOn(who.ID) && (plan.State != "planned" || at.ID != "" && at.State != "ended")
 	}
 	return t.goesOn(who.ID)
 }
@@ -79,18 +85,19 @@ func (s Service) returnTo(tx *Tx, a Actor, as Assignment) {
 	}
 	slices.Sort(on)
 	for _, id := range slices.Compact(on) {
-		s.point(tx, a, notice, Update{Item: id, Told: known, Body: fmt.Sprintf("%s is %s: %s\n\nRead it with %s", as.ID, as.State, Summary(as.Objective), showCommand(as.ID))})
+		s.point(tx, notice, Update{Item: id, Told: known, Body: fmt.Sprintf("%s is %s: %s\n\nRead it with %s", as.ID, as.State, Summary(as.Objective), showCommand(as.ID))})
 	}
 }
 
 // point puts notice on the thread of as.Item, with its body, and as told when
-// who it is for has no need to be woken for it.
-func (s Service) point(tx *Tx, a Actor, notice AssignmentNotice, as Update) {
+// who it is for has no need to be woken for it. It is the coordinator's: whoever
+// ended the assignment wrote nothing on that thread.
+func (s Service) point(tx *Tx, notice AssignmentNotice, as Update) {
 	if as.Item == "" {
 		return // the operator's own, who got a message
 	}
 	notice.To.Attempt = ""
-	u := tx.AppendUpdate(a, Request{ID: as.Item}, KindAssignmentNotice, as.Body, s.now())
+	u := tx.AppendUpdate(coordinatorActor, Request{ID: as.Item}, KindAssignmentNotice, as.Body, s.now())
 	u.About, u.Told = &notice, as.Told
 	tx.PutUpdate(u)
 }

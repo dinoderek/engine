@@ -144,15 +144,16 @@ func (t *Tx) reply(id int, kinds string) int {
 
 // QuestionStatuses are the statuses, as of now, of every question asked on
 // item, oldest first: resolved once a resolution or pane answer replies to
-// it, acknowledged once an acknowledgement does, and the replies counted.
+// it, or any reply when it is to a requester (answer), acknowledged once an acknowledgement does, and the replies counted.
 func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
 	out := []QuestionStatus{}
 	t.rows(func(rows *sql.Rows) error {
 		var id int
+		var asked string
 		var kind sql.NullString
 		var reply sql.NullInt64
 		var resolution []byte
-		if err := rows.Scan(&id, &kind, &reply, &resolution); err != nil {
+		if err := rows.Scan(&id, &asked, &kind, &reply, &resolution); err != nil {
 			return err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != id {
@@ -162,6 +163,9 @@ func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
 		switch kind.String {
 		case "reply":
 			q.Replies++
+			if asked == KindAssignmentQuestion && q.Resolution == 0 {
+				q.State, q.Resolution = "resolved", int(reply.Int64)
+			}
 		case "acknowledged":
 			q.Acknowledged = true
 		case "decision", "resolved", KindPaneAnswer:
@@ -171,7 +175,7 @@ func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
 			}
 		}
 		return nil
-	}, "SELECT q.id, r.kind, r.id, CASE r.kind WHEN 'resolved' THEN r.data END FROM updates q LEFT JOIN updates r ON r.reply_to=q.id AND r.kind IN ('reply','acknowledged',"+resolvedKinds+")"+
+	}, "SELECT q.id, q.kind, r.kind, r.id, CASE r.kind WHEN 'resolved' THEN r.data END FROM updates q LEFT JOIN updates r ON r.reply_to=q.id AND r.kind IN ('reply','acknowledged',"+resolvedKinds+")"+
 		" WHERE q.item=? AND q.requires_reply ORDER BY q.id, r.id", item)
 	return out
 }

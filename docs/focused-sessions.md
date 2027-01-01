@@ -28,7 +28,8 @@ once the assignment completed or stopped.
   (`assignment_return.go`), which names the assignment and never quotes the
   result. Its `to` tells a planning conversation from the planner of the same
   plan. An end's is outdated once the assignment is past its `version`.
-- **No requester left** (its work, conversation or assignment ended): the
+- **No requester left** (its work or assignment ended, the operator closed its
+  conversation, or its plan has its tasks and the planner ended): the
   pointer goes, marked `told`, on the open work and initiative it was for. The
   result is always on the assignment.
 - **The operator gets a message** only of an end they asked for, directly or in
@@ -37,7 +38,8 @@ once the assignment completed or stopped.
   words. It is attribution, never consent.
 - **A question goes to the requester** as an `assignment-question`
   (`assignment_ask.go`): no hold, no inbox, no default answer. Any other
-  session's reply answers it, as that session's word. With a class, `--operator`
+  session's reply answers it, as that session's word; `show` has the latest.
+  With a class, `--operator`
   or no requester left, it is the operator's ordinary question
   (`operator-inbox.md`), which no session answers. Its notice quotes its start
   and is outdated by the answer alone, never by `version`. If the requester ends

@@ -43,7 +43,7 @@ func TestAnEndPointsItsRequesterToIt(t *testing.T) {
 		call(t, w.s, child, finish) // its answer was lost
 		got := noticesOn(t, w.s, thread)
 		want := AssignmentNotice{Assignment: as.ID, Version: done.Version, State: AssignmentCompleted, To: Requester{Kind: role, ID: thread}}
-		if len(got) != 1 || !reflect.DeepEqual(got[0].About, &want) || got[0].Told || got[0].Author != child.Name {
+		if len(got) != 1 || !reflect.DeepEqual(got[0].About, &want) || got[0].Told || got[0].Author != coordinatorActor.Name {
 			t.Errorf("for the %s session: %s", kind, Encode(got))
 			continue
 		}
@@ -74,6 +74,24 @@ func TestAReturnFindsALaterAttemptAndOutdatesTheLast(t *testing.T) {
 	got := noticesOn(t, w.s, w.own.ID)
 	if len(got) != 2 || got[0].About.State != AssignmentFailed || got[0].About.Version == done.Version || got[1].About.Version != done.Version || got[1].About.To.Attempt != "" {
 		t.Errorf("pointers %s to %+v", Encode(got), done)
+	}
+}
+
+// The operator's own stop is no message of theirs to whoever asked for the work.
+func TestAStopIsNoWordToTheRequester(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	as := spawned(t, w.s, w.executor, "Find out")
+	var before int
+	inTx(t, w.s, func(tx *Tx) { before = tx.NewestUpdate() })
+	call(t, w.s, op, Request{Op: OpAssignmentStop, ID: as.ID, Body: "Enough"})
+	inTx(t, w.s, func(tx *Tx) {
+		if tx.OperatorWroteAfter(w.own.ID, before) {
+			t.Error("the operator wrote on the task")
+		}
+	})
+	if got := noticesOn(t, w.s, w.own.ID); len(got) != 1 {
+		t.Errorf("pointers: %s", Encode(got))
 	}
 }
 
