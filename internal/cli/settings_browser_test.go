@@ -48,9 +48,15 @@ func TestReportSettingsFormInBrowser(t *testing.T) {
 		b.do("Runtime.evaluate", map[string]any{"expression": "window.served = window.served || window.fetch; window.fetch = " + fetch + "; document.dispatchEvent(new Event('visibilitychange'))"})
 	}
 	again("() => Promise.reject(new Error('offline'))")
-	b.waitFor("a failed read", "document.getElementById('settings-status').innerText !== ''")
+	// The same refresh reads the report above the form. Its error and
+	// recovery move the button, so wait for both reads before aiming a tap.
+	b.waitFor("both failed reads", `document.getElementById('settings-status').innerText.includes('offline') &&
+		document.getElementById('now-note').innerText.includes('offline')`)
 	again("window.served")
-	b.waitFor("the next read", "document.getElementById('settings-status').innerText === ''")
+	b.waitFor("both reads to recover", `document.getElementById('settings-status').innerText === '' &&
+		document.getElementById('now-note').innerText === '' && document.querySelector('#now-results .id')?.offsetParent`)
+	// The report IDs load the mono font on first display.
+	b.value("document.fonts.ready.then(() => true)", new(bool))
 
 	set("progress_times", "18:00, 09:00")
 	set("pinned_status", "off")
@@ -73,7 +79,6 @@ func TestReportSettingsFormInBrowser(t *testing.T) {
 	}
 
 	b.viewport(390, 844, true)
-	// Only IDs are in IBM Plex Mono, which loads with the first one shown.
 	b.waitFor("an ID on the page", "[...document.querySelectorAll('.id')].some((n) => n.offsetParent)")
 	for _, theme := range []string{"light", "dark"} {
 		scheme(b, theme)
