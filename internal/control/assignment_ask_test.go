@@ -143,11 +143,11 @@ func TestAnEndKeepsWhatWasAnswered(t *testing.T) {
 	for _, end := range []string{OpAssignmentFinish, OpAssignmentStop} {
 		as, a := started(t, w.s, spawned(t, w.s, w.executor, end))
 		q, open := asking(t, w.s, a, as, Request{Body: "Which?"}), asking(t, w.s, a, as, Request{Body: "And then?"})
-		first := call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "The first"}).Updates[0]
+		call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "The first"})
 		second := call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "No, the second"}).Updates[0]
 		stepped(t, w.s, a, onIt(end, as, "Over"))
 		out := call(t, w.s, op, Request{Op: "updates", ID: as.ID})
-		want := QuestionStatus{ID: q.ID, State: "resolved", Replies: 2, Resolution: first.ID}
+		want := QuestionStatus{ID: q.ID, State: "resolved", Replies: 2, Resolution: second.ID}
 		if len(out.Questions) != 2 || out.Questions[0] != want || out.Questions[1].ID != open.ID || !out.Questions[1].Withdrawn {
 			t.Errorf("after %s: %+v, want %+v", end, out.Questions, want)
 		}
@@ -194,6 +194,83 @@ func TestTheOperatorsDecisionIsOverASessionsAnswer(t *testing.T) {
 			t.Errorf("%s: the status is %+v", name, last)
 		}
 		reject(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "One after all"}, 409)
+	}
+}
+
+// A repository that decides without the operator does not decide for them here.
+func TestNoSettingSettlesAnAssignmentsQuestion(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Find out"))
+	call(t, w.s, op, Request{Op: "unattended", ID: w.plan.Repo, Version: itemOf(t, w.s, w.plan.Repo).Version, Setting: &Setting{Mode: "on", Wait: "0s"}})
+	first := 0
+	r := Request{Body: "Which?", Class: "product", Choices: []string{"One", "Two"}, Recommended: &first, Undo: "An edit"}
+	q := asking(t, w.s, a, as, r)
+	if err := w.s.SweepDecisions(); err != nil {
+		t.Fatal(err)
+	}
+	if got := call(t, w.s, op, Request{Op: "inbox"}).Updates; len(got) != 1 || got[0].ID != q.ID {
+		t.Errorf("the inbox has %s", Encode(got))
+	}
+	// The same question of a task's is settled at once.
+	r.Op, r.ID = "ask", w.own.ID
+	if got := call(t, w.s, w.executor, r).Updates; len(got) < 2 || got[1].Kind != "decision" {
+		t.Errorf("of a task: %s", Encode(got))
+	}
+}
+
+// The operator's reply holds over any session's, before and after it.
+func TestTheOperatorsReplyIsOverASessionsAnswer(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Find out"))
+	q := asking(t, w.s, a, as, Request{Body: "Which?"})
+	call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "One"})
+	theirs := call(t, w.s, op, Request{Op: "reply", ReplyTo: q.ID, Body: "Two"}).Updates[0]
+	call(t, w.s, w.planner, Request{Op: "reply", ReplyTo: q.ID, Body: "Three"})
+	got := contextBy(t, w.s, a, as.ID)
+	if len(got.Questions) != 1 || got.Questions[0].Answer != theirs.ID || got.Questions[0].By != op.Name || got.Questions[0].Answers != 3 || len(got.Messages) != 0 {
+		t.Errorf("the context: %s", Encode(got))
+	}
+	if status := call(t, w.s, op, Request{Op: "updates", ID: as.ID}).Questions; status[0].Resolution != theirs.ID {
+		t.Errorf("the status: %+v", status)
+	}
+}
+
+// What the operator puts in place of a decision, or of a ruling, is what a fresh
+// reader finds, and the decision is listed with the assignment's repository.
+func TestAnOverturnCorrectsAnAssignment(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Find out"))
+	q := asking(t, w.s, a, as, Request{Body: "Which?", Class: "product"})
+	call(t, w.s, op, Request{Op: "reply", ReplyTo: q.ID, Body: "Looking into it"})
+	d := call(t, w.s, op, Request{Op: "decide", ReplyTo: q.ID, Body: "One", DecisionWhy: "Simple", Undo: "An edit"}).Updates[0]
+	if got := contextBy(t, w.s, a, as.ID); got.Questions[0].Answered != "One" || len(got.Messages) != 1 || got.Messages[0].Text != "Looking into it" {
+		t.Errorf("decided: %s", Encode(got))
+	}
+	ruling := call(t, w.s, a, Request{Op: "say", ID: as.ID, Recipient: "operator", Body: "A digest\n\nRuling (risk: review): Keep both"}).Updates[0]
+	for _, id := range []string{w.plan.Repo, w.farPlan.Repo} {
+		got := call(t, w.s, op, Request{Op: "decisions", Item: Item{Repo: id}}).Decisions
+		if want := map[bool]int{true: 2}[id == w.plan.Repo]; len(got) != want {
+			t.Errorf("decisions of %s: %s", id, Encode(got))
+		}
+	}
+	for _, c := range []struct {
+		of   int
+		body string
+	}{{d.ID, "Two instead"}, {ruling.ID, "Keep the first"}} {
+		out := call(t, w.s, op, Request{Op: "overturn", ReplyTo: c.of, Body: c.body}).Updates
+		if len(out) != 1 || out[0].Item != as.ID {
+			t.Errorf("overturned %d: %s", c.of, Encode(out))
+		}
+	}
+	got := contextBy(t, w.s, a, as.ID)
+	if got.Questions[0].Answered != "Two instead" || got.Questions[0].By != op.Name || got.Messages[0].Text != "Keep the first" {
+		t.Errorf("overturned: %s", Encode(got))
+	}
+	if as := assignmentOf(t, w.s, as.ID); as.State != AssignmentRunning {
+		t.Errorf("an overturn left it %s", as.State)
 	}
 }
 

@@ -265,7 +265,7 @@ func TestEveryAssignmentAccessorIsAnIndexedQuery(t *testing.T) {
 			[]string{"assignments_requester", "assignments_initiative", "assignment_work"}},
 		"childrenOf": {func() { tx.childrenOf("s7", 5) }, []string{"assignments_requester"}},
 		"under":      {func() { tx.under("s7") }, []string{"assignments_requester"}},
-		"answers":    {func() { tx.answers(7) }, []string{"updates_reply"}},
+		"replied":    {func() { tx.replied(7) }, []string{"updates_reply"}},
 		"said": {func() {
 			for range tx.said("s7") {
 				break

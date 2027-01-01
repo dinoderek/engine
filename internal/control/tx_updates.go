@@ -107,9 +107,9 @@ func (t *Tx) UpdatesAboutNewestFirst(item string) iter.Seq[Update] {
 	return t.scan("SELECT data FROM updates WHERE id<? AND (item=?2 OR task=?2) ORDER BY id DESC LIMIT ?", math.MaxInt64, item)
 }
 
-// said are the messages on item, newest first.
+// said are the messages, replies and corrections on item, newest first.
 func (t *Tx) said(item string) iter.Seq[Update] {
-	return t.scan("SELECT data FROM updates WHERE id<? AND item=? AND kind='say' ORDER BY id DESC LIMIT ?", math.MaxInt64, item)
+	return t.scan("SELECT data FROM updates WHERE id<? AND item=? AND kind IN ('say','reply','overturned') ORDER BY id DESC LIMIT ?", math.MaxInt64, item)
 }
 
 // UpdatesAbout are the updates about item, or about a question item asked
@@ -144,39 +144,44 @@ func (t *Tx) reply(id int, kinds string) int {
 
 // QuestionStatuses are the statuses, as of now, of every question asked on
 // item, oldest first: resolved once a resolution or pane answer replies to
-// it, or any reply when it is to a requester (answer), acknowledged once an acknowledgement does, and the replies counted.
+// it, or whatever holds as its answer when it is to a requester, acknowledged once an acknowledgement does, and the replies counted.
 func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
-	out, replied := []QuestionStatus{}, false
+	out, asked := []QuestionStatus{}, []Update{}
 	t.rows(func(rows *sql.Rows) error {
 		var id int
-		var asked string
+		var to string
 		var kind sql.NullString
 		var reply sql.NullInt64
 		var resolution []byte
-		if err := rows.Scan(&id, &asked, &kind, &reply, &resolution); err != nil {
+		if err := rows.Scan(&id, &to, &kind, &reply, &resolution); err != nil {
 			return err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != id {
-			out, replied = append(out, QuestionStatus{ID: id, State: "open"}), false
+			out, asked = append(out, QuestionStatus{ID: id, State: "open"}), append(asked, Update{ID: id, Kind: to})
 		}
 		q := &out[len(out)-1]
 		switch kind.String {
 		case "reply":
 			q.Replies++
-			if asked == KindAssignmentQuestion && q.Resolution == 0 {
-				q.State, q.Resolution, replied = "resolved", int(reply.Int64), true
-			}
 		case "acknowledged":
 			q.Acknowledged = true
 		case "decision", "resolved", KindPaneAnswer:
-			if q.Resolution == 0 || replied { // the operator's word is over a session's
-				q.State, q.Resolution, replied = "resolved", int(reply.Int64), false
+			if q.Resolution == 0 {
+				q.State, q.Resolution = "resolved", int(reply.Int64)
 				q.Withdrawn = withdrawnIn(resolution)
 			}
 		}
 		return nil
 	}, "SELECT q.id, q.kind, r.kind, r.id, CASE r.kind WHEN 'resolved' THEN r.data END FROM updates q LEFT JOIN updates r ON r.reply_to=q.id AND r.kind IN ('reply','acknowledged',"+resolvedKinds+")"+
 		" WHERE q.item=? AND q.requires_reply ORDER BY q.id, r.id", item)
+	for i, q := range asked {
+		if q.Kind != KindAssignmentQuestion {
+			continue
+		}
+		if id, _ := t.holds(q); id != 0 {
+			out[i].State, out[i].Resolution = "resolved", id
+		}
+	}
 	return out
 }
 

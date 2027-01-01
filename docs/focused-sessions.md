@@ -38,10 +38,11 @@ once the assignment completed or stopped.
   words. It is attribution, never consent.
 - **A question goes to the requester** as an `assignment-question`
   (`assignment_ask.go`): no hold, no inbox, no default answer. Any other
-  session's reply answers it, as that session's word; `show` has the latest.
+  session's reply answers it, as that session's word. Of
+  several, `show` has the one that holds: the operator's, else the latest.
   With a class, `--operator`
   or no requester left, it is the operator's ordinary question
-  (`operator-inbox.md`), which no session answers. Its notice quotes its start
+  (`operator-inbox.md`), which no session answers and no unattended setting settles. Its notice quotes its start
   and is outdated by the answer alone, never by `version`. If the requester ends
   first, the question stays open, `show` says so (`requester_gone`), and the
   session can ask the operator.

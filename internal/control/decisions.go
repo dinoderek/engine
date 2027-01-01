@@ -30,7 +30,7 @@ func (tx *Tx) decisions(r Request) Response {
 	}
 	size := 0
 	for u := range tx.scan("SELECT data FROM updates WHERE id<? AND "+listed+" AND "+liveUpdate+" ORDER BY id DESC LIMIT ?", before) {
-		if u.At.Before(r.Since) || r.Item.Repo != "" && tx.item(u.Item).Repo != r.Item.Repo {
+		if u.At.Before(r.Since) || r.Item.Repo != "" && tx.subject(u.Item).Repo != r.Item.Repo {
 			continue
 		}
 		d := Decision{Update: u}
@@ -95,7 +95,7 @@ func (s Service) overturn(tx *Tx, a Actor, r Request) (Response, error) {
 	if tx.reply(d.ID, "'overturned'") != 0 {
 		return Response{}, problem(409, "decision already overturned")
 	}
-	item := tx.item(questionTarget(d))
+	item := tx.subject(questionTarget(d))
 	if item.State == StateCancelled {
 		return Response{}, problem(409, "item dropped")
 	}

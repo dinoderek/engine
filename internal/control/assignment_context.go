@@ -68,8 +68,8 @@ type ContextQuestion struct {
 	Class string `json:"class,omitempty"`
 	Text  string `json:"text"`
 	// Answer is the update that answers it, or 0 while it is open, and By its
-	// author, as a session's word is never the operator's. Of Answers, when
-	// there are several, it is the latest, which may correct the others.
+	// author, as a session's word is never the operator's. Of several
+	// Answers it is the one that holds (Tx.holds).
 	Answer   int    `json:"answer,omitempty"`
 	By       string `json:"by,omitempty"`
 	Answered string `json:"answered,omitempty"`
@@ -160,11 +160,12 @@ func (t *Tx) linkTo(id string) ContextLink {
 	return ContextLink{ID: item.ID, Kind: item.Kind, Title: item.Title, State: StateWord(item.State), Version: item.Version}
 }
 
-// messagesTo are the latest limit messages to the session of the assignment id:
-// none of its own, nor one to the operator.
+// messagesTo are the latest limit messages to the session of the assignment id,
+// a remark or a correction of the operator's among them: none of its own, none
+// to the operator, and no answer that its questions show.
 func (t *Tx) messagesTo(id string, limit int) (out []ContextMessage) {
 	for u := range t.said(id) {
-		if u.Recipient == "operator" || t.attempt(u.Author).Item == id {
+		if u.Recipient == "operator" || t.attempt(u.Author).Item == id || u.Kind == "reply" && t.update(u.ReplyTo).Kind == KindAssignmentQuestion {
 			continue
 		}
 		if out = append(out, ContextMessage{ID: u.ID, By: u.Author, Text: Summary(u.Body)}); len(out) == limit {
@@ -179,13 +180,10 @@ func (t *Tx) messagesTo(id string, limit int) (out []ContextMessage) {
 func questionsOf(tx *Tx, reads reach, id string) ([]ContextQuestion, bool) {
 	var open, answered []ContextQuestion
 	for q := range tx.QuestionsAbout(id) {
-		row := ContextQuestion{ID: q.ID, To: q.Recipient, Class: q.Class, Text: Summary(q.Body), Answer: tx.answer(q)}
-		if row.Answer == 0 {
+		row := ContextQuestion{ID: q.ID, To: q.Recipient, Class: q.Class, Text: Summary(q.Body)}
+		if row.Answer, row.Answers = tx.holds(q); row.Answer == 0 {
 			open = append(open, row)
 			continue
-		}
-		if n, latest := tx.answers(q.ID); q.Kind == KindAssignmentQuestion && n > 1 {
-			row.Answers, row.Answer = n, latest
 		}
 		if u := tx.update(row.Answer); reads.update(tx, u) {
 			decided, _, _ := strings.Cut(u.Body, typedWords)

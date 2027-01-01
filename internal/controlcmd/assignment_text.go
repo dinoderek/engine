@@ -147,7 +147,7 @@ func contextQuestions(b *strings.Builder, c control.AssignmentContext) {
 		case q.Answered != "":
 			fmt.Fprintf(b, "      %s answered in update %d: %s\n", q.By, q.Answer, summaryText(q.Answered))
 			if q.Answers > 1 {
-				fmt.Fprintf(b, "      the latest of %d answers: engine updates %s\n", q.Answers, c.Assignment.ID)
+				fmt.Fprintf(b, "      of %d answers: engine updates %s\n", q.Answers, c.Assignment.ID)
 			}
 		default:
 			fmt.Fprintf(b, "      answered in update %d\n", q.Answer)

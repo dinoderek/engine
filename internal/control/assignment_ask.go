@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"strconv"
@@ -54,12 +55,30 @@ func (t *Tx) answer(q Update) int {
 	return t.Resolution(q.ID)
 }
 
-// answers is how many answers question id, to a requester, has, and the latest:
-// the operator can still decide one that a session answered, and that is final.
-func (t *Tx) answers(id int) (n, latest int) {
-	t.rows(func(rows *sql.Rows) error { return rows.Scan(&n, &latest) },
-		"SELECT COUNT(*), COALESCE(MAX(id), 0) FROM updates WHERE reply_to=? AND kind IN ('reply',"+resolvedKinds+")", id)
-	return n, latest
+// holds is the answer to q that holds now, or 0 while q is open, and how many
+// it got. The operator's word is over any session's: their decision, or what
+// they put in place of one when they overturned it, then their latest reply.
+// Of sessions' replies the latest holds.
+func (t *Tx) holds(q Update) (id, answers int) {
+	if q.Kind == KindAssignmentQuestion {
+		id, answers = t.replied(q.ID)
+	}
+	if decided := t.Resolution(q.ID); decided != 0 {
+		id, answers = cmp.Or(t.reply(decided, "'overturned'"), decided), answers+1
+	}
+	return id, answers
+}
+
+// replied is the latest reply to question id, of the operator's if there is
+// one, and how many there are.
+func (t *Tx) replied(id int) (latest, n int) {
+	t.rows(func(rows *sql.Rows) error {
+		var theirs int
+		err := rows.Scan(&n, &latest, &theirs)
+		latest = cmp.Or(theirs, latest)
+		return err
+	}, "SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(CASE WHEN author='operator' THEN id END), 0) FROM updates WHERE reply_to=? AND kind='reply'", id)
+	return latest, n
 }
 
 // asks are the open questions of the assignment id to its requester.
