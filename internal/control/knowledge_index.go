@@ -40,7 +40,7 @@ func (s *Store) indexBatch(ctx context.Context, id string) (bool, error) {
 				skip = true
 				return nil
 			}
-			p = knowledgeProgress{}
+			p = knowledgeProgress{Content: p.Content}
 		}
 		if p.Pass != "" && p.Revision != rev {
 			p.Revision = ""
@@ -73,7 +73,11 @@ func (s *Store) indexBatch(ctx context.Context, id string) (bool, error) {
 func (s *Store) publishKnowledge(ctx context.Context, id string, p knowledgeProgress, sources []knowledgeSource) error {
 	return s.knowledge.run(ctx, true, func(index *Tx) error {
 		for _, src := range sources {
-			if !index.indexSource(src, p.Pass, s.ArchiveDir()) {
+			changed, ok := index.indexSource(src, p.Pass, s.ArchiveDir())
+			if changed {
+				p.Content = Secret()
+			}
+			if !ok {
 				p.Missing = true
 			}
 			if index.err != nil {
@@ -104,7 +108,9 @@ func (s *Store) publishKnowledge(ctx context.Context, id string, p knowledgeProg
 	})
 }
 
-func (t *Tx) indexSource(src knowledgeSource, pass, dir string) bool {
+// indexSource reports whether it changed what a search can find, and whether
+// src is indexed now.
+func (t *Tx) indexSource(src knowledgeSource, pass, dir string) (changed, ok bool) {
 	var row int64
 	var stamp string
 	t.rows(func(r *sql.Rows) error { return r.Scan(&row, &stamp) },
@@ -112,7 +118,7 @@ func (t *Tx) indexSource(src knowledgeSource, pass, dir string) bool {
 	current := fingerprint(src)
 	if stamp == current {
 		t.exec("UPDATE sources SET seen=? WHERE id=?", pass, row)
-		return true
+		return false, true
 	}
 	if row != 0 {
 		t.removeSource(row)
@@ -120,15 +126,15 @@ func (t *Tx) indexSource(src knowledgeSource, pass, dir string) bool {
 	body, err := src.text(t.ctx, dir)
 	if err != nil {
 		t.fail(t.ctx.Err())
-		return false
+		return row != 0, false
 	}
 	if t.err != nil {
-		return false
+		return false, false
 	}
-	t.fail(t.q.QueryRowContext(t.ctx, "INSERT INTO sources(initiative,kind,name,stamp,seen) VALUES(?,?,?,?,?) RETURNING id",
-		src.Initiative, src.Kind, src.Name, current, pass).Scan(&row))
+	t.fail(t.q.QueryRowContext(t.ctx, "INSERT INTO sources(initiative,kind,name,standing,number,stamp,seen) VALUES(?,?,?,?,?,?,?) RETURNING id",
+		src.Initiative, src.Kind, src.Name, src.standing(), src.number(), current, pass).Scan(&row))
 	t.exec("INSERT INTO words(rowid,scope,title,about,body) VALUES(?,?,?,?,?)", row, src.Initiative, src.Title, src.About, body)
-	return t.err == nil
+	return true, t.err == nil
 }
 
 func (t *Tx) removeSource(row int64) {
@@ -152,6 +158,7 @@ func (t *Tx) pruneSources(id string, p *knowledgeProgress) {
 	}, "SELECT id,seen FROM sources INDEXED BY sources_page WHERE initiative=? AND id>? ORDER BY id LIMIT ?", id, p.Pruned, knowledgeBatch)
 	for _, row := range stale {
 		t.removeSource(row)
+		p.Content = Secret()
 	}
 	if count < knowledgeBatch {
 		p.Phase = "done"

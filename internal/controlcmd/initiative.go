@@ -23,6 +23,8 @@ const initiativeUsage = "usage: engine initiative load <initiative> [--json]   (
 	"       engine initiative brief <initiative> --file <path|-> --version <n>   (replaces it; the version it was read at)\n" +
 	"       engine initiative finding <initiative> <text...|->\n" +
 	"       engine initiative finding <initiative> --close <finding>\n" +
+	"       engine initiative finding <initiative> --show <finding> [--json]   (an open or a closed one)\n" +
+	searchUsage +
 	recordUsage +
 	sessionUsage +
 	roundUsage +
@@ -49,6 +51,8 @@ func initiativeMain(args []string, e Env) int {
 			return sessionMain(args[1:], e)
 		case "settings":
 			return initiativeSettings(args[1:], e)
+		case "search":
+			return searchMain(args[1:], e)
 		case "file", "measure":
 			return recordMain(args, e)
 		case "round", "saved", "ready":
@@ -79,6 +83,11 @@ func initiativeMain(args []string, e Env) int {
 		_, err = io.WriteString(e.Out, loadText(out))
 	case c.Op == control.OpOutcomes:
 		_, err = io.WriteString(e.Out, outcomesText(*out.Initiative))
+	case c.Op == control.OpFindingGet:
+		var text string
+		if text, err = findingText(*out.Initiative); err == nil {
+			_, err = io.WriteString(e.Out, text)
+		}
 	case c.Op == control.OpBrief:
 		err = printBrief(e.Out, out.Initiative.Brief)
 	default:
@@ -95,13 +104,13 @@ func initiativeMain(args []string, e Env) int {
 // which only a write does, and --json.
 var initiativeFlags = map[string][]string{
 	"create": {"repo", "word", "title", "brief-file"}, "show": {}, "load": {}, "outcomes": {}, "list": {"repo"}, "edit": {"title", "host", "version"},
-	"brief": {"file", "version"}, "finding": {"close"},
+	"brief": {"file", "version"}, "finding": {"close", "show"},
 }
 
 func parseInitiative(args []string, in io.Reader) (initiativeCommand, error) {
 	var c initiativeCommand
 	if len(args) == 0 || initiativeFlags[args[0]] == nil {
-		return c, fmt.Errorf("it supports load, outcomes, create, show, list, edit, brief, finding, file, measure, say, session, round, saved, ready, page, rules, close, reopen or settings")
+		return c, fmt.Errorf("it supports load, outcomes, search, create, show, list, edit, brief, finding, file, measure, say, session, round, saved, ready, page, rules, close, reopen or settings")
 	}
 	verb := args[0]
 	fs := flag.NewFlagSet("engine initiative", flag.ContinueOnError)
@@ -122,8 +131,14 @@ func parseInitiative(args []string, in io.Reader) (initiativeCommand, error) {
 			fs.Func(name, "", func(v string) error { c.Item.Host = v; c.Set = append(c.Set, name); return nil })
 		case "version":
 			fs.Func(name, "", fromOne("version", &c.Version))
-		case "close":
-			fs.Func(name, "", fromOne("close", &c.After))
+		case "close", "show":
+			fs.Func(name, "", func(v string) error {
+				if c.Op != "" {
+					return fmt.Errorf("--close and --show name one finding")
+				}
+				c.Op = map[string]string{"close": control.OpFindingClose, "show": control.OpFindingGet}[name]
+				return fromOne(name, &c.After)(v)
+			})
 		default:
 			fs.Func(name, "", func(v string) error { file = &v; return nil })
 		}
@@ -168,7 +183,7 @@ func fromOne(name string, into *int) func(string) error {
 
 // key gives a write its request key, and says whether a read prints text.
 func (c *initiativeCommand) key(asJSON bool) error {
-	if !slices.Contains([]string{"list", control.OpInitiative, control.OpBrief, control.OpLoad, control.OpOutcomes}, c.Op) {
+	if !slices.Contains([]string{"list", control.OpInitiative, control.OpBrief, control.OpLoad, control.OpOutcomes, control.OpFindingGet}, c.Op) {
 		c.Key = cmp.Or(c.Key, control.Secret())
 		return nil
 	}
@@ -214,11 +229,11 @@ func (c *initiativeCommand) operation(verb string, replaces bool, pos *[]string,
 			return fmt.Errorf("replacing the brief requires --version, the version it was read at")
 		}
 	case "finding":
-		c.Op, c.Item = control.OpFinding, control.Item{}
-		if c.After != 0 {
-			c.Op = control.OpFindingClose
+		c.Item = control.Item{}
+		if c.Op != "" { // --close or --show
 			return nil
 		}
+		c.Op = control.OpFinding
 		text := strings.Join(*pos, " ")
 		*pos = nil
 		if text == "-" {

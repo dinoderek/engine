@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"sync"
 	"time"
 )
@@ -61,6 +62,7 @@ const knowledgeSchema = `
 CREATE TABLE IF NOT EXISTS progress(initiative TEXT PRIMARY KEY,data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sources(
  id INTEGER PRIMARY KEY, initiative TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+ standing INTEGER NOT NULL, number INTEGER NOT NULL,
  stamp TEXT NOT NULL, seen TEXT NOT NULL, UNIQUE(initiative,kind,name));
 CREATE INDEX IF NOT EXISTS sources_page ON sources(initiative,id);
 CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(scope,title,about,body,tokenize='unicode61 remove_diacritics 0');
@@ -72,7 +74,14 @@ func (k *knowledgeDB) open(path string) error {
 	if k.readers != nil {
 		return nil
 	}
-	db := &Store{path: path + ".knowledge-v1"}
+	// An index of another layout is only a copy of the records' text: leave
+	// none behind.
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.Remove(path + ".knowledge-v1" + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	db := &Store{path: path + ".knowledge-v2"}
 	if err := db.privateFile(); err != nil {
 		return err
 	}

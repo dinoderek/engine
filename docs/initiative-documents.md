@@ -1,6 +1,6 @@
-# Initiative documents and search
+# Initiative documents
 
-> **Owns:** files, measurements, startup context, outcomes and the derived search index. **Not here:** access (`initiatives.md`), session practices (`plugins/engine/skills/engine/references/documents.md`), archive storage (`run-archive.md`).
+> **Owns:** files, measurements, startup context and outcomes. **Not here:** access (`initiatives.md`), full-text search (`initiative-search.md`), session practices (`plugins/engine/skills/engine/references/documents.md`), archive storage (`run-archive.md`).
 
 ## Starting context
 
@@ -11,6 +11,12 @@ without taking over. The initiative session loads each round (`initiative-rounds
 `engine initiative outcomes` lists ended plans with results and lessons,
 and finished tasks even on continuing plans.
 
+For one question, search instead of reading every document. Each hit names the
+command that reads its source, such as
+`engine initiative file get <initiative> --version 3 -- <name>`. A search covers
+one initiative and the latest visible version of each file, with or without an
+`--about` line (`initiative-search.md`).
+
 ## Files
 
 `file put` publishes after whole-file hash verification. Omitting `--about`
@@ -18,26 +24,7 @@ retains the description. Save over the version read (`savesOver`). Every
 part checks it and the last decides. On `control.ReasonFileVersion` the
 command shows intervening changes (`changedSince`). Merge them before retrying.
 
-`file rm` hides all versions until `file restore`. Hidden versions count
+`file get --version` reads any version of a visible file. `file rm` hides all
+versions until `file restore`. Hidden versions count
 towards `control.InitiativeBytesLimit`. A reading (`measure add`) naming a
 file pins its version.
-
-## Full-text index
-
-`engine serve` builds an owner-only FTS5 database beside the control
-database (`<db>.knowledge-v1`). It covers the brief, latest visible files
-(including undescribed files), open and closed findings, linked plan titles,
-results and lessons, and completed task titles and results. Files contribute
-name and description, plus text for valid UTF-8 without NUL. The worker
-verifies one compressed file per batch and indexes its text together so
-words can span reads. Searches need no archive access.
-
-A source write changes its initiative's revision transactionally, including
-both sides of moves. Reads validate each candidate against live records.
-Only a finished pass at the current revision certifies coverage. Missing
-or damaged blobs leave partial results and retry after a minute. Repair
-them from the archive backup.
-
-Progress commits with each batch. Restart resumes it. Backups omit the
-index. To rebuild after damage or restore, stop the server, move the
-sidecar and its WAL and shared-memory files aside together, then restart.

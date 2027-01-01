@@ -70,7 +70,7 @@ type InitiativeFinding struct {
 // initiativeOps are the operations that may name an initiative. Every other
 // one refuses it (initiativeField).
 var initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
-	OpInitiative, OpBrief, OpLoad, OpOutcomes, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
+	OpInitiative, OpBrief, OpLoad, OpOutcomes, OpSearch, OpFinding, OpFindingGet, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
 	OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpRoundReady,
 	OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen, OpAssignmentSpawn, OpAssignmentList}
 
@@ -193,6 +193,10 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.initiativeFile(tx, a, r)
 	case OpMeasureAdd, OpMeasureList, OpMeasureTarget:
 		return s.measurement(tx, a, r)
+	case OpSearch:
+		return s.searchInitiative(tx, item, *r.Search)
+	case OpFindingGet:
+		return readFinding(tx, item, r.After)
 	case OpFindingClose:
 		return s.closeFinding(tx, a, item, r.After)
 	case OpRound, OpRoundSaved, OpRoundReady:

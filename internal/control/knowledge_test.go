@@ -30,7 +30,10 @@ func matches(t *testing.T, s *Store, id string, terms ...string) knowledgePage {
 	var p knowledgePage
 	if err := s.Read(t.Context(), func(tx *Tx) error {
 		var err error
-		p, err = tx.knowledgeMatches(id, terms, 0)
+		p, err = tx.knowledgeMatches(tx.item(id), knowledgeSearch{Terms: terms, Limit: MaxSearchLimit, Text: searchTextMax})
+		if errors.Is(err, errKnowledgeOffline) {
+			return nil
+		}
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -78,7 +81,7 @@ func TestKnowledgeExistingArchive(t *testing.T) {
 	start := time.Now()
 	drainKnowledge(t, db)
 	t.Logf("indexed %d bytes in %s", len(data), time.Since(start))
-	if p := matches(t, db, in.ID, "éclair", "terminus"); !p.Complete || len(p.Sources) != 1 || p.Sources[0].Name != f.Name {
+	if p := matches(t, db, in.ID, "éclair", "terminus"); !p.Complete || len(p.Hits) != 1 || p.Hits[0].Name != f.Name {
 		t.Fatal(p)
 	}
 	if err := db.Read(t.Context(), func(tx *Tx) error {
@@ -103,14 +106,14 @@ func TestKnowledgeExistingArchive(t *testing.T) {
 	}
 	defer func() { _ = restored.Close() }()
 	drainKnowledge(t, restored)
-	if p := matches(t, restored, in.ID, "terminus"); !p.Complete || len(p.Sources) != 1 {
+	if p := matches(t, restored, in.ID, "terminus"); !p.Complete || len(p.Hits) != 1 {
 		t.Fatal(p)
 	}
 	if err := os.Remove(blobPath(db.ArchiveDir(), f.Hash)); err != nil {
 		t.Fatal(err)
 	}
 	drainKnowledge(t, db)
-	if p := matches(t, db, in.ID, "terminus"); !p.Complete || len(p.Sources) != 1 {
+	if p := matches(t, db, in.ID, "terminus"); !p.Complete || len(p.Hits) != 1 {
 		t.Fatal(p)
 	}
 }
@@ -131,26 +134,26 @@ func TestKnowledgeReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	call(t, s, op, saveOver(putFileRequest(id, put.File.Name, []byte("later")), 1))
-	if p := matches(t, s.Store, id, "earlier"); p.Complete || len(p.Sources) != 0 {
+	if p := matches(t, s.Store, id, "earlier"); p.Complete || len(p.Hits) != 0 {
 		t.Fatal(p)
 	}
 	if err := s.Store.publishKnowledge(t.Context(), id, knowledgeProgress{Pass: "stale"}, []knowledgeSource{old}); !errors.Is(err, errKnowledgeChanged) {
 		t.Fatal(err)
 	}
 	drainKnowledge(t, s.Store)
-	if p := matches(t, s.Store, id, "later"); !p.Complete || len(p.Sources) != 1 || p.Sources[0].Version != 2 {
+	if p := matches(t, s.Store, id, "later"); !p.Complete || len(p.Hits) != 1 || p.Hits[0].Version != 2 {
 		t.Fatal(p)
 	}
 	hide := Request{Op: OpFileRemove, ID: id, File: &InitiativeFileRequest{Name: put.File.Name}}
 	call(t, s, op, hide)
-	if p := matches(t, s.Store, id, "later"); p.Complete || len(p.Sources) != 0 {
+	if p := matches(t, s.Store, id, "later"); p.Complete || len(p.Hits) != 0 {
 		t.Fatal(p)
 	}
 	drainKnowledge(t, s.Store)
 	hide.Op = OpFileRestore
 	call(t, s, op, hide)
 	drainKnowledge(t, s.Store)
-	if p := matches(t, s.Store, id, "later"); !p.Complete || len(p.Sources) != 1 {
+	if p := matches(t, s.Store, id, "later"); !p.Complete || len(p.Hits) != 1 {
 		t.Fatal(p)
 	}
 }
@@ -174,7 +177,7 @@ func TestKnowledgeIncomplete(t *testing.T) {
 	}
 	drainKnowledge(t, s.Store)
 	for term, want := range map[string]int{"healthy": 1, "photograph": 1, "binary": 1, "unreadable": 0, "lost": 0, "missing": 0} {
-		if p := matches(t, s.Store, id, term); p.Complete || len(p.Sources) != want {
+		if p := matches(t, s.Store, id, term); p.Complete || len(p.Hits) != want {
 			t.Error(term, p)
 		}
 	}
@@ -186,7 +189,7 @@ func TestKnowledgeIncomplete(t *testing.T) {
 	call(t, s, op, Request{Op: OpFinding, ID: id, Body: "New evidence"})
 	drainKnowledge(t, s.Store)
 	for _, term := range []string{"lost", "missing", "healthy"} {
-		if p := matches(t, s.Store, id, term); !p.Complete || len(p.Sources) != 1 {
+		if p := matches(t, s.Store, id, term); !p.Complete || len(p.Hits) != 1 {
 			t.Error(term, p)
 		}
 	}
@@ -222,14 +225,14 @@ func TestKnowledgeOutcomes(t *testing.T) {
 	})
 	drainKnowledge(t, s.Store)
 	for _, term := range []string{"goal", "measured", "practice", "insight", "unchanged"} {
-		if p := matches(t, s.Store, in.ID, term); !p.Complete || len(p.Sources) != 1 {
+		if p := matches(t, s.Store, in.ID, term); !p.Complete || len(p.Hits) != 1 {
 			t.Error(term, p)
 		}
-		if p := matches(t, s.Store, other.ID, term); term != "goal" && len(p.Sources) != 0 {
+		if p := matches(t, s.Store, other.ID, term); term != "goal" && len(p.Hits) != 0 {
 			t.Error(term, p)
 		}
 	}
-	if p := matches(t, s.Store, in.ID, "privatecard"); len(p.Sources) != 0 {
+	if p := matches(t, s.Store, in.ID, "privatecard"); len(p.Hits) != 0 {
 		t.Fatal(p)
 	}
 	storeWrite(t, s, func(tx *Tx) {
@@ -238,11 +241,11 @@ func TestKnowledgeOutcomes(t *testing.T) {
 		plan.Initiative.Result = "amended"
 		tx.PutItem(plan)
 	})
-	if p := matches(t, s.Store, in.ID, "measured"); p.Complete || len(p.Sources) != 0 {
+	if p := matches(t, s.Store, in.ID, "measured"); p.Complete || len(p.Hits) != 0 {
 		t.Fatal(p)
 	}
 	drainKnowledge(t, s.Store)
-	if p := matches(t, s.Store, in.ID, "insight"); !p.Complete || len(p.Sources) != 1 || p.Sources[0].Status != "closed" {
+	if p := matches(t, s.Store, in.ID, "insight"); !p.Complete || len(p.Hits) != 1 || p.Hits[0].Status != "closed" {
 		t.Fatal(p)
 	}
 	storeWrite(t, s, func(tx *Tx) {
@@ -250,32 +253,32 @@ func TestKnowledgeOutcomes(t *testing.T) {
 		tx.PutItem(plan)
 	})
 	for _, id := range []string{in.ID, other.ID} {
-		if p := matches(t, s.Store, id, "unchanged"); p.Complete || len(p.Sources) != 0 {
+		if p := matches(t, s.Store, id, "unchanged"); p.Complete || len(p.Hits) != 0 {
 			t.Fatal(id, p)
 		}
 	}
 	drainKnowledge(t, s.Store)
-	if p := matches(t, s.Store, other.ID, "unchanged"); !p.Complete || len(p.Sources) != 1 {
+	if p := matches(t, s.Store, other.ID, "unchanged"); !p.Complete || len(p.Hits) != 1 {
 		t.Fatal(p)
 	}
 	storeWrite(t, s, func(tx *Tx) {
 		task.State = "todo"
 		tx.PutItem(task)
 	})
-	if p := matches(t, s.Store, other.ID, "unchanged"); p.Complete || len(p.Sources) != 0 {
+	if p := matches(t, s.Store, other.ID, "unchanged"); p.Complete || len(p.Hits) != 0 {
 		t.Fatal(p)
 	}
 	storeWrite(t, s, func(tx *Tx) {
 		other.Deleted = &Deletion{}
 		tx.PutItem(other)
 	})
-	if p := matches(t, s.Store, other.ID, "amended"); len(p.Sources) != 0 {
+	if p := matches(t, s.Store, other.ID, "amended"); len(p.Hits) != 0 {
 		t.Fatal(p)
 	}
 	drainKnowledge(t, s.Store)
 	storeWrite(t, s, func(tx *Tx) { other.Deleted = nil; tx.PutItem(other) })
 	drainKnowledge(t, s.Store)
-	if p := matches(t, s.Store, other.ID, "amended"); !p.Complete || len(p.Sources) != 1 {
+	if p := matches(t, s.Store, other.ID, "amended"); !p.Complete || len(p.Hits) != 1 {
 		t.Fatal(p)
 	}
 }
@@ -321,44 +324,55 @@ func TestKnowledgeConcurrentPublication(t *testing.T) {
 	if e := <-done; err != nil || e != nil {
 		t.Fatal(err, e)
 	}
-	if p := matches(t, s.Store, id, "vanished"); p.Complete || len(p.Sources) != 0 {
+	if p := matches(t, s.Store, id, "vanished"); p.Complete || len(p.Hits) != 0 {
 		t.Fatal(p)
 	}
 	drainKnowledge(t, s.Store)
-	if p := matches(t, s.Store, id, "vanished"); !p.Complete || len(p.Sources) != 0 {
+	if p := matches(t, s.Store, id, "vanished"); !p.Complete || len(p.Hits) != 0 {
 		t.Fatal(p)
 	}
 }
 
-func TestKnowledgeBoundedPages(t *testing.T) {
+func TestKnowledgeOfAnotherLayoutIsRemoved(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	old := s.Store.path + ".knowledge-v1"
+	for _, path := range []string{old, old + "-wal"} {
+		if err := os.WriteFile(path, []byte("a copy"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drainKnowledge(t, s.Store)
+	if left, err := filepath.Glob(old + "*"); err != nil || len(left) != 0 {
+		t.Errorf("left %v, %v", left, err)
+	}
+}
+
+func TestKnowledgeRanksFromTheIndex(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, _ := repoPlan(t, s)
 	in := newInitiative(t, s, repo.ID)
 	storeWrite(t, s, func(tx *Tx) {
 		for range knowledgeBatch + 1 {
-			tx.AddInitiativeFinding(InitiativeFinding{Initiative: in.ID, Text: "evidence"})
+			tx.AddInitiativeFinding(InitiativeFinding{Initiative: in.ID, Text: "further evidence"})
 		}
 	})
 	drainKnowledge(t, s.Store)
+	query, args := knowledgeQuery(in.ID, knowledgeSearch{Terms: []string{"further", "evidence"}, Limit: knowledgeBatch})
 	e := explaining{t: t, db: s.Store.knowledge.readers}
-	e.explain(t.Context(), knowledgeQuery, knowledgeExpression(in.ID, []string{"evidence"}), 0, in.ID, knowledgeBatch)
-	plan := strings.Join(e.plans, " ")
-	if !strings.Contains(plan, "VIRTUAL TABLE INDEX") || strings.Contains(plan, "TEMP B-TREE") || !strings.Contains(plan, "INTEGER PRIMARY KEY") {
+	e.explain(t.Context(), query, args...)
+	plan := strings.Join(e.plans, "\n")
+	if strings.Contains(plan, "SCAN s") || !strings.Contains(plan, "SEARCH s USING INTEGER PRIMARY KEY") {
 		t.Fatal(plan)
 	}
-	first := matches(t, s.Store, in.ID, "evidence")
-	if !first.Complete || len(first.Sources) != knowledgeBatch {
-		t.Fatal(first)
-	}
-	if err := s.Store.Read(t.Context(), func(tx *Tx) error {
-		second, err := tx.knowledgeMatches(in.ID, []string{"evidence"}, first.After)
-		if len(second.Sources) != 1 || second.After <= first.After {
-			t.Error(second)
+	for _, line := range strings.Split(plan, "\n") {
+		if strings.Contains(line, "SCAN w") && !strings.Contains(line, "VIRTUAL TABLE INDEX") {
+			t.Error(line)
 		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	}
+	if p := matches(t, s.Store, in.ID, "further", "evidence"); !p.Complete || len(p.Hits) != knowledgeBatch+1 || p.Next != 0 {
+		t.Fatal(p)
 	}
 }
 
@@ -418,10 +432,10 @@ func TestKnowledgeResumesCancelledBatch(t *testing.T) {
 	if got := savedKnowledge(t, db, id); got != before {
 		t.Fatalf("checkpoint changed: %+v -> %+v", before, got)
 	}
-	if p := matches(t, db, id, "persisted"); p.Complete || len(p.Sources) != 1 {
+	if p := matches(t, db, id, "persisted"); p.Complete || len(p.Hits) != 1 {
 		t.Fatal(p)
 	}
-	if p := matches(t, db, id, "interrupted"); p.Complete || len(p.Sources) != 0 {
+	if p := matches(t, db, id, "interrupted"); p.Complete || len(p.Hits) != 0 {
 		t.Fatal(p)
 	}
 	if _, err := db.indexBatch(t.Context(), id); err != nil {
@@ -430,7 +444,7 @@ func TestKnowledgeResumesCancelledBatch(t *testing.T) {
 	if got := savedKnowledge(t, db, id); got.Pass != before.Pass || got.File != "b" {
 		t.Fatal(got)
 	}
-	if p := matches(t, db, id, "interrupted"); len(p.Sources) != 1 {
+	if p := matches(t, db, id, "interrupted"); len(p.Hits) != 1 {
 		t.Fatal(p)
 	}
 }

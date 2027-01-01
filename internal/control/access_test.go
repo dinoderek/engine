@@ -18,6 +18,7 @@ type accessWorld struct {
 	farTask                              Item
 	idea                                 Item
 	main, planning, planner, executor    Actor
+	findings                             map[string]int // by initiative
 }
 
 func newAccessWorld(t *testing.T) *accessWorld {
@@ -175,12 +176,17 @@ func TestEverySessionReadsItsRepositoryAndNoOther(t *testing.T) {
 	w := newAccessWorld(t)
 	call(t, w.s, op, putFileRequest(w.other.ID, "raw", []byte("x")))
 	call(t, w.s, op, putFileRequest(w.far.ID, "raw", []byte("x")))
+	w.findings = map[string]int{}
+	for _, id := range []string{w.other.ID, w.far.ID} {
+		w.findings[id] = call(t, w.s, op, Request{Op: OpFinding, ID: id, Body: "It is slow"}).Initiative.Findings[0].ID
+	}
+	drainKnowledge(t, w.s.Store)
 	for _, id := range []string{w.far.ID, w.farPlan.ID, w.farTask.ID} {
 		call(t, w.s, op, Request{Op: "say", ID: id, Body: "Far away"})
 	}
 	perTask := []string{"get", "updates", "attempts", "reviews", "timeline", OpChangePreview}
 	perPlan := []string{"get", "list", "updates", "attempts", "plan-view", "unattended-show", OpChangePreview}
-	perInitiative := []string{"get", "updates", OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList}
+	perInitiative := []string{"get", "updates", OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList, OpSearch, OpFindingGet}
 	for kind, a := range w.sessions() {
 		for _, it := range []Item{w.next, w.near, w.strange, w.single} {
 			w.reads(t, kind, it, perTask, true)
@@ -213,6 +219,10 @@ func (w *accessWorld) reads(t *testing.T, kind string, it Item, ops []string, ma
 				r.State = "drop"
 			case OpFileGet:
 				r.File = &InitiativeFileRequest{Name: "raw"}
+			case OpSearch:
+				r.Search = &SearchRequest{Query: "slow"}
+			case OpFindingGet:
+				r.After = w.findings[it.ID]
 			}
 			got := refusedWith(t, w.s, a, r)
 			ok := got == 403 || got == 404 // as one there is not
