@@ -51,6 +51,9 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 		u.Task, u.Offers = asker, offers
 		tx.PutUpdate(u)
 	}
+	if as, ok := tx.Assignment(u.Item); ok && as.over() && tx.update(u.ReplyTo).Kind == KindAssignmentQuestion {
+		s.corrected(tx, as, u)
+	}
 	out := Response{Updates: []Update{u}, Next: askNext(a, u)}
 	if kind == "ask" && immediate(tx, questionTarget(u), r) {
 		out.Next = ""
@@ -174,6 +177,8 @@ func replyCommand(tx *Tx, a Actor, r Request) (Request, string, error) {
 			return r, "", problem(403, "a session writes on an initiative, a plan, a task or an assignment")
 		case on.Deleted != nil:
 			return r, "", problem(409, "%s is deleted", on.ID)
+		case on.Kind == KindAssignment && !tx.goesOn(on.ID):
+			return r, "", problem(409, "%s is %s: no session reads what is written there", on.ID, on.State)
 		}
 	}
 	r.ID = parent.Item

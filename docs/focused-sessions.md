@@ -32,8 +32,8 @@ once the assignment completed or stopped.
   conversation, or its plan has its tasks and the planner ended; a failed
   assignment can be retried, so it is still there): the pointer goes, marked
   `told`, on the open work and initiative it was for. The result is always on
-  the assignment. A decision that the operator overturns after the end is
-  pointed to in the same way.
+  the assignment. A decision or an answer that the operator changes after the
+  end is pointed to in the same way.
 - **The operator gets a message** only of an end they asked for, directly or in
   a request that a session passed on with `--quote`. The server finds those
   words in a message of theirs to that session, and keeps its number (`asked`),

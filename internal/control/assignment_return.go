@@ -23,7 +23,7 @@ type AssignmentNotice struct {
 	Version int    `json:"version"`
 	State   string `json:"state"`
 	// Question is the update that asks, and Correction the one by which the
-	// operator overturned a decision after the end; both are 0 for the end.
+	// operator changed an answer after the end; both are 0 for the end.
 	Question   int `json:"question,omitempty"`
 	Correction int `json:"correction,omitempty"`
 	// To is who it is for, without an attempt, as a later one is the same. Its
@@ -82,9 +82,9 @@ func (s Service) returnTo(tx *Tx, a Actor, as Assignment) {
 }
 
 // corrected says to whoever asked for as, which has ended, that the operator
-// overturned a decision it rested on, in the update u.
+// changed an answer or a decision it rested on, in the update u.
 func (s Service) corrected(tx *Tx, as Assignment, u Update) {
-	s.pointBack(tx, as, u.ID, false, fmt.Sprintf("The operator corrected a decision on %s, which is %s: %s", as.ID, as.State, Summary(u.Body)))
+	s.pointBack(tx, as, u.ID, false, fmt.Sprintf("The operator corrected an answer or a decision on %s, which is %s: %s", as.ID, as.State, Summary(u.Body)))
 }
 
 // pointBack puts a pointer that says text on the thread of whoever asked for

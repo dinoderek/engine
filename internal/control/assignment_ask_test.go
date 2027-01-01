@@ -197,6 +197,26 @@ func TestTheOperatorsDecisionIsOverASessionsAnswer(t *testing.T) {
 	}
 }
 
+// An answer that changes after the end is the operator's alone to change, and
+// whoever asked for the work hears of it.
+func TestAnAnswerChangedAfterTheEndReachesTheRequester(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	for _, by := range []string{"reply", "resolve"} {
+		as, a := started(t, w.s, spawned(t, w.s, w.executor, by))
+		q := asking(t, w.s, a, as, Request{Body: "Which?"})
+		call(t, w.s, op, Request{Op: "reply", ReplyTo: q.ID, Body: "One"})
+		stepped(t, w.s, a, onIt(OpAssignmentFinish, as, "Found"))
+		before := len(noticesOn(t, w.s, w.own.ID))
+		reject(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: "Three"}, 409)
+		u := call(t, w.s, op, Request{Op: by, ReplyTo: q.ID, Body: "Two"}).Updates[0]
+		got := noticesOn(t, w.s, w.own.ID)[before:]
+		if len(got) != 1 || got[0].About.Correction != u.ID || got[0].About.Assignment != as.ID {
+			t.Errorf("after a %s: %s", by, Encode(got))
+		}
+	}
+}
+
 // What the operator picks in the session's pane is their word, not the session's.
 func TestAPickInThePaneIsTheOperators(t *testing.T) {
 	t.Parallel()
