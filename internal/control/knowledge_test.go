@@ -361,3 +361,76 @@ func TestKnowledgeBoundedPages(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func savedKnowledge(t *testing.T, s *Store, id string) knowledgeProgress {
+	t.Helper()
+	var p knowledgeProgress
+	if err := s.knowledge.run(t.Context(), false, func(tx *Tx) error {
+		p = tx.knowledgeProgress(id)
+		return tx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestKnowledgeResumesCancelledBatch(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	id := newInitiative(t, s, repo.ID).ID
+	call(t, s, op, putFileRequest(id, "a", []byte("persisted")))
+	call(t, s, op, putFileRequest(id, "b", []byte("interrupted")))
+	if err := s.Store.knowledge.open(s.Store.path); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if _, err := s.Store.indexBatch(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := savedKnowledge(t, s.Store, id)
+	if before.Pass == "" || before.File != "a" {
+		t.Fatal(before)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	reads := 0
+	s.Store.Trace(func(q string, _ []any) {
+		// The second lookup validates the staged FTS row immediately before commit.
+		if strings.HasPrefix(q, "SELECT data,hidden FROM initiative_files") {
+			reads++
+			if reads == 2 {
+				cancel()
+			}
+		}
+	})
+	if _, err := s.Store.indexBatch(ctx, id); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err := s.Store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db := openAt(t, s.Store.path)
+	if err := db.knowledge.open(db.path); err != nil {
+		t.Fatal(err)
+	}
+	if got := savedKnowledge(t, db, id); got != before {
+		t.Fatalf("checkpoint changed: %+v -> %+v", before, got)
+	}
+	if p := matches(t, db, id, "persisted"); p.Complete || len(p.Sources) != 1 {
+		t.Fatal(p)
+	}
+	if p := matches(t, db, id, "interrupted"); p.Complete || len(p.Sources) != 0 {
+		t.Fatal(p)
+	}
+	if _, err := db.indexBatch(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := savedKnowledge(t, db, id); got.Pass != before.Pass || got.File != "b" {
+		t.Fatal(got)
+	}
+	if p := matches(t, db, id, "interrupted"); len(p.Sources) != 1 {
+		t.Fatal(p)
+	}
+}
