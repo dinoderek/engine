@@ -240,6 +240,25 @@ func TestEveryDelegationIsLogged(t *testing.T) {
 	}
 }
 
+// A change of an assignment's files is logged within its own group too.
+func TestEveryChangeOfItsFilesIsLogged(t *testing.T) {
+	t.Parallel()
+	w, l := auditedWorld(t)
+	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Find out"))
+	l.taken(t)
+	file := &InitiativeFileRequest{Name: "raw.csv"}
+	for _, by := range []Actor{w.executor, a} {
+		for _, r := range []Request{putFileRequest(as.ID, "raw.csv", []byte(by.Name)), {Op: OpFileRemove, ID: as.ID, File: file}, {Op: OpFileRestore, ID: as.ID, File: file}} {
+			if r.Op == OpFilePut && by.Name == a.Name {
+				r.Version = 1
+			}
+			if got := w.logged(t, l, r, by, 0); got.Op != r.Op || got.Result != accessCommitted || got.Targets[0].ID != as.ID {
+				t.Errorf("%s by %s: %s", r.Op, by.Name, Encode(got))
+			}
+		}
+	}
+}
+
 // A line of an assignment's session says which it is and what asked for it, and
 // so does one about an assignment.
 func TestTheLogFollowsAnAssignmentsAncestry(t *testing.T) {

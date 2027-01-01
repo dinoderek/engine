@@ -412,9 +412,13 @@ func (t *trail) relation(g group) string {
 }
 
 // crosses reports whether the line is worth its place: it is about another
-// group's work, a refusal of access, or a delegation, in whichever group.
+// group's work, a refusal of access, or a delegation or a change of its files,
+// in whichever group.
 func (l accessLine) crosses() bool {
 	if slices.Contains(delegationOps, l.Op) || l.Status == 403 || l.Whole || l.More > 0 {
+		return true
+	}
+	if slices.Contains([]string{OpFilePut, OpFileRemove, OpFileRestore}, l.Op) && slices.ContainsFunc(l.Targets, func(t accessTarget) bool { return IsAssignment(t.ID) }) {
 		return true
 	}
 	for relation := range l.Found {
