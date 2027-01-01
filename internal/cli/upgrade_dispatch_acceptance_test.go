@@ -112,12 +112,29 @@ func TestAnUpgradesHoldGuardsDispatchUntilAFreshProbeAfterItsSetup(t *testing.T)
 		t.Fatalf("box after its release: hold %+v, paused %v; want the operator's pause kept", rec.Upgrade, rec.Paused)
 	}
 
-	f.pass()
+	// A fast probe can answer during the pass that asked for it. Hold
+	// mac's reply until placement has run with the answer still pending.
+	release := make(chan struct{})
+	f.hostReply = func(host string, args []string, env Env) int {
+		code := Run(args, env)
+		if host == "mac" && args[1] == "ready" {
+			<-release
+		}
+		return code
+	}
+	func() {
+		defer close(release)
+		if err := f.coord.Pass(t.Context()); err != nil {
+			t.Fatalf("pass: %v\n%s", err, f.logs)
+		}
+		if got := f.get(task.ID).Attempt; got != "" {
+			t.Fatalf("the task was placed before the fresh probe answered: attempt %s", got)
+		}
+	}()
+	f.coord.Ready.Settle()
+	f.obs.Settle()
 	if probes(mac) != before["mac"]+1 {
 		t.Fatalf("released mac was probed %d time(s) on an unchanged head; want one probe past the old engine's result", probes(mac)-before["mac"])
-	}
-	if got := f.get(task.ID).Attempt; got != "" {
-		t.Fatalf("the task was placed before the fresh probe answered: attempt %s", got)
 	}
 	f.passes(2)
 	if at := f.current(task); at.Host != "mac" || at.State != "running" {
