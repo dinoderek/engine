@@ -441,6 +441,8 @@ type Request struct {
 	// Seen is LaunchSlot's, for a claim made in process: no client sets it, and
 	// a replay under the same key may differ in it.
 	Seen time.Time `json:"-"`
+	// Assignment is an assignment-spawn's (assignmentField).
+	Assignment *AssignmentRequest `json:"assignment,omitempty"`
 	// Assist is an assist-start's or an assist-close's (assistField).
 	Assist *AssistRequest `json:"assist,omitempty"`
 }

@@ -26,7 +26,8 @@ var (
 		"repo-short", "create", "priority", "complete-external", KindOverride, "approve", "run", "stop", "state", "cancel", "drop", "reopen", OpPlanFinish, OpChangePreview,
 		"claim", "task-stop", OpTaskFinish, "follow-up", "repo-behind", "repo-follow-ups", "task-wait", "task-resume", "task-move", "merge-extend",
 		"merge-approve", "merge-request", "merge-queue", "integrate-request", "final-turn", "checkpoint", "final-wait", "final-extend", "final-release", "cleaned", "answered",
-		"list", "gate-runs", "gate-report", "review-metrics", "review-export", "timeline-export"}
+		"list", "gate-runs", "gate-report", "review-metrics", "review-export", "timeline-export",
+		OpAssignmentGet, OpAssignmentStop, OpAssignmentRetry, OpAssignmentClaim, OpAssignmentCheckpoint, OpAssignmentWait, OpAssignmentResume, OpAssignmentFinish, OpAssignmentFail}
 	namelessOps = []string{"decisions", "decisions-seen", "session-view", "summary", "overview", "balance-show", "balance-change", "host-status", "host-log",
 		OpStatus, OpFleetQueue, OpProgress, OpReportSettings, OpReportSettingsChange, OpInitiativeSettings, OpInitiativeSettingsChange, OpInitiatives, "archive-list", "archive-get", "gate-submit", "gate-adoption", "recovery-status",
 		OpDeleted, "attempt-reconcile", "host-pause", "host-resume", "host-move", OpHostQuiet, OpHostQuietEnd, OpHostQuietShow, "pane-input", "upgrade", "outage-report",

@@ -6,7 +6,7 @@ import (
 )
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", OpHostQuietShow, "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress, OpStatus, OpFleetQueue, OpReportSettings, OpChangePreview, OpDeleted, OpInitiative, OpInitiatives, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList, OpInitiativeSettings, OpAssists}
+var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", OpHostQuietShow, "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress, OpStatus, OpFleetQueue, OpReportSettings, OpChangePreview, OpDeleted, OpInitiative, OpInitiatives, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList, OpInitiativeSettings, OpAssists, OpAssignmentGet, OpAssignmentList}
 
 func (s Service) readItems(tx *Tx, a Actor, r Request) (Response, error) {
 	reads := reachOf(tx, a)
@@ -67,8 +67,7 @@ func workerItem(tx *Tx, a Actor, id string) bool {
 	if a.Role == "operator" || a.Role == "coordinator" {
 		return true
 	}
-	at := tx.attempt(a.Attempt)
-	owner := tx.item(at.Item)
+	owner := executionOwner(tx, a)
 	item := tx.item(id)
 	return id == owner.ID || owner.Kind == "plan" && item.Plan == owner.ID || owner.Kind == KindInitiative && initiativeOf(tx, item) == owner.ID
 }

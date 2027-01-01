@@ -16,12 +16,12 @@ CREATE TABLE IF NOT EXISTS initiative_sessions (initiative TEXT PRIMARY KEY, dat
 ` + "CREATE INDEX IF NOT EXISTS items_initiative ON items(" + linked + ") WHERE " + linked + " IS NOT NULL;\n"
 
 // work is the condition that a row of items is not an initiative, and
-// workAttempt that a row of attempts is not one's. Every query that lists
-// items or attempts of any kind carries one: an initiative is neither a plan
-// nor a task, and no pass coordinates it.
+// workAttempt that a row of attempts is not one's, nor an assignment's. Every
+// query that lists items or attempts of any kind carries one: neither is a plan
+// or a task, and no pass coordinates it.
 const (
 	work        = "kind<>'" + KindInitiative + "'"
-	workAttempt = "substr(item, 1, 1)<>'" + initiativePrefix + "'"
+	workAttempt = "substr(item, 1, 1) NOT IN ('" + initiativePrefix + "','" + assignmentPrefix + "')"
 )
 
 // PlansOfInitiative are the plans and ideas linked to initiative that are not

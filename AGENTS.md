@@ -30,8 +30,7 @@
      linter exclusion, a bigger word budget, or an `exempt`, `ephemeral`,
      `budget-only` or `set` row added or widened in `scripts/doc-budgets.tsv`.
 5. **One Go version.** `go.mod`'s `toolchain` line is the only source. Run
-   every verb and lane through `./dev`, which pins it. Docs cite `go.mod`,
-   never the version.
+   every verb and lane through `./dev`, which pins it.
 6. **Docs describe the current state.** No history, no "previously", no
    changelog. Sole exception: `docs/what-changed-2026.md` may cover 2026
    decisions and `README.md` may link to it.
@@ -63,6 +62,7 @@
 | session liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
 | Telegram commands, callbacks, bot setup or the watcher | `docs/telegram.md`; its sends: `docs/notifications.md` |
 | server records, API or credentials | `docs/control-server.md` |
+| assignments: records, access or audit | `docs/focused-sessions.md` |
 | delivery modes, gate contracts, acceptance rule, integration branch or its host ops | `docs/plan-delivery.md` |
 | a plan's final PR, finalisation turn, delivery or cleanup | `docs/plan-finalisation.md` |
 | integration requests, evidence, queue or its coordinator pass, a plan task's start, refresh revalidation or integrated tasks' dependants | `docs/plan-integration.md` |
@@ -100,8 +100,7 @@
 - **Keep the docs true.** A change to layout, layers, tests, gates or
   versions updates its owning doc in the same PR.
 
-`./dev test docs-check` enforces the rules in `docs/quality-gates.md`;
-the rest is yours and the reviewer's.
+`./dev test docs-check` enforces the rules in `docs/quality-gates.md`.
 
 ## Workflow
 

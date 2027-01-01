@@ -156,7 +156,7 @@ func TestASessionsPendingMoveIsCheckedAgain(t *testing.T) {
 			if u := latestOf(t, w.s, w.strange.ID, planMoved); u.Author != w.executor.Name {
 				t.Errorf("who moved it: %+v", u)
 			}
-			want := []accessTarget{{"item", w.strange.ID, w.cross.ID, w.other.ID, relationInitiative}, {"to", w.alone.ID, w.alone.ID, "", relationUngrouped}, {"now", w.strange.ID, w.alone.ID, "", relationUngrouped}}
+			want := []accessTarget{{"item", w.strange.ID, w.cross.ID, w.other.ID, relationInitiative, ""}, {"to", w.alone.ID, w.alone.ID, "", relationUngrouped, ""}, {"now", w.strange.ID, w.alone.ID, "", relationUngrouped, ""}}
 			if !slices.Equal(lines[0].Targets, want) {
 				t.Errorf("logged %s", Encode(lines[0]))
 			}

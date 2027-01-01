@@ -47,6 +47,9 @@ type Service struct {
 	// FreeSpace is the free space of a directory's volume, which bounds the
 	// observation cache; nil asks the system.
 	FreeSpace func(dir string) (uint64, error)
+	// Delegation serves the operations on assignments. engine serve leaves it
+	// off, as no pass starts one, so each is an unknown operation to a client.
+	Delegation bool
 	// observationCaps, when set, replaces the observation cache's limits.
 	observationCaps *observationLimits
 	// exportPage, when set, replaces the export page's byte bound, and
@@ -177,6 +180,9 @@ func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string, t *trail)
 	if err != nil {
 		return Response{}, err
 	}
+	if out.replayed {
+		t.replays()
+	}
 	if write {
 		s.closeInvalidPlanning(tx, a, r)
 		tx.PutReceipt(key, receipt{Digest: hash, Response: out}, s.now())
@@ -201,6 +207,9 @@ func (s Service) checkReconcile(a Actor, r Request) (string, error) {
 	var state string
 	err := s.Store.Read(context.Background(), func(tx *Tx) error {
 		at, _ := tx.Attempt(r.ID)
+		if assignmentRef.MatchString(at.Item) {
+			return &Problem{Status: 409, Reason: ReasonReconcileRefused, Message: r.ID + " ends with its assignment, " + at.Item + ", not alone"}
+		}
 		if state = at.State; tx.item(at.Item).Kind == KindInitiative {
 			// No run records its window, so the host check would find none.
 			return &Problem{Status: 409, Reason: ReasonReconcileRefused, Message: "end an initiative's session with engine initiative session close " + at.Item}
@@ -236,26 +245,35 @@ func authorizeExecution(tx *Tx, a Actor) error {
 	return nil
 }
 
-func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
+// requestFields refuses what r names that a may not, and a field on an operation
+// that takes none.
+func requestFields(tx *Tx, a Actor, r Request) error {
 	if err := initiativeField(tx, a, r); err != nil {
-		return Response{}, err
+		return err
 	}
 	if r.FollowUp != nil && r.Op != "follow-up" {
-		return Response{}, problem(400, "only follow-up accepts a repair report")
+		return problem(400, "only follow-up accepts a repair report")
 	}
 	if err := messageFields(a, r); err != nil {
-		return Response{}, err
+		return err
 	}
 	if r.Move != nil && r.Op != "task-move" && r.Op != "host-move" {
-		return Response{}, problem(400, "only task-move and host-move take a move")
+		return problem(400, "only task-move and host-move take a move")
 	}
 	if r.Evidence != nil && r.Op != "integrate-request" && r.Op != "merge-request" && r.Op != "final-release" {
-		return Response{}, problem(400, "only integrate-request, merge-request and final-release take evidence")
+		return problem(400, "only integrate-request, merge-request and final-release take evidence")
 	}
 	if err := cmp.Or(ruleField(r), assistField(r), deliveryFields(a, r)); err != nil {
-		return Response{}, err
+		return err
 	}
-	if err := cmp.Or(behindFields(a, r), overrideField(r), idsField(r), quoteField(a, r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), quietField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r), roundField(r), changeField(r), waitersField(r)); err != nil {
+	return cmp.Or(behindFields(a, r), overrideField(r), idsField(r), quoteField(a, r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), quietField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r), roundField(r), changeField(r), waitersField(r), assignmentField(r))
+}
+
+func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
+	if !s.Delegation && slices.Contains(assignmentOps, r.Op) {
+		return Response{}, problem(400, unknownOperation+" %q", r.Op)
+	}
+	if err := requestFields(tx, a, r); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -368,6 +386,9 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.session(tx, a, r)
 	case OpAssistStart, OpAssistClose, OpAssists:
 		return s.assist(tx, a, r)
+	case OpAssignmentSpawn, OpAssignmentGet, OpAssignmentList, OpAssignmentStop, OpAssignmentRetry, OpAssignmentClaim,
+		OpAssignmentCheckpoint, OpAssignmentWait, OpAssignmentResume, OpAssignmentFinish, OpAssignmentFail:
+		return s.assignments(tx, a, r)
 	case OpInitiativeSettings, OpInitiativeSettingsChange:
 		return s.initiativeSettings(tx, a, r)
 	case OpPlanFinish:

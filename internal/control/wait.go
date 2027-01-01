@@ -106,7 +106,12 @@ func underWay(tx *Tx, item Item) error {
 
 // selfEnding are the operations by which a session ends its own execution,
 // with the reason its attempt then ends for.
-var selfEnding = map[string]string{OpPlanningClose: endPlanning, "task-wait": EndWaiting, "follow-up": EndWaiting, "task-stop": EndStopped, "stop": EndStopped, "task-move": EndMoved}
+var selfEnding = map[string]string{OpPlanningClose: endPlanning, "task-wait": EndWaiting, "follow-up": EndWaiting, "task-stop": EndStopped, "stop": EndStopped, "task-move": EndMoved,
+	OpAssignmentFinish: EndAssignmentDone, OpAssignmentFail: EndAssignmentFailed, OpAssignmentStop: EndStopped}
+
+// ownEnds are the reasons of an attempt that its session may have ended, but for
+// a move, which OwnMove tells: its credential still finds the receipt of that.
+var ownEnds = []string{endPlanning, EndWaiting, EndStopped, EndAssignmentDone, EndAssignmentFailed}
 
 // replayedEnd is the stored reply to the command by which a ended its own
 // execution: the only ones whose success revokes the credential their retry

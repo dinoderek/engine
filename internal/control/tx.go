@@ -324,7 +324,7 @@ func (t *Tx) PutAttempt(at Attempt) {
 }
 
 // AttemptsFor are the attempts of item, by ID. An empty item matches every
-// attempt but an initiative's.
+// attempt but an initiative's or an assignment's.
 func (t *Tx) AttemptsFor(item string) []Attempt {
 	if item == "" {
 		return fetchAll[Attempt](t, "SELECT data FROM attempts WHERE "+workAttempt+" AND "+live("item")+byNumber)
@@ -351,14 +351,15 @@ func (t *Tx) CurrentAttemptsOfPlan(plan string) []Attempt {
 		" WHERE (i.plan=?1 OR i.id=?1) AND "+live("i.id")+byNumberOf("a.id"), plan)
 }
 
-// UnendedAttempts are the attempts not yet ended, by ID, but an initiative's.
+// UnendedAttempts are the attempts not yet ended, by ID, but an initiative's
+// or an assignment's.
 func (t *Tx) UnendedAttempts() []Attempt {
 	// Two ranges, not !=, so the state index answers it.
 	return fetchAll[Attempt](t, "SELECT data FROM attempts WHERE (state<'ended' OR state>'ended') AND "+workAttempt+byNumber)
 }
 
 // AttemptsOnHost are the attempts that ran or run on host, by ID, but an
-// initiative's.
+// initiative's or an assignment's.
 func (t *Tx) AttemptsOnHost(host string) []Attempt {
 	return fetchAll[Attempt](t, "SELECT data FROM attempts WHERE host=? AND "+workAttempt+byNumber, host)
 }

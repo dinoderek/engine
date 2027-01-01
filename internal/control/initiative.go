@@ -72,7 +72,7 @@ type InitiativeFinding struct {
 var initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
 	OpInitiative, OpBrief, OpLoad, OpOutcomes, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
 	OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpRoundReady,
-	OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen}
+	OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen, OpAssignmentSpawn, OpAssignmentList}
 
 // initiativeRef matches an initiative's ID, whether or not there is one.
 var initiativeRef = regexp.MustCompile(`^` + initiativePrefix + `[0-9]+$`)
@@ -86,7 +86,7 @@ func initiativeID(tx *Tx, id string) bool {
 // reply is about the item of the update it answers; elsewhere ReplyTo counts
 // only for the operator and the coordinator, whose operations may act on it.
 func namedItems(tx *Tx, a Actor, r Request) []string {
-	ids := slices.Concat([]string{r.Item.Plan}, r.IDs, r.Item.Depends, r.Item.After, r.Waiters)
+	ids := slices.Concat([]string{r.Item.Plan}, r.IDs, r.Item.Depends, r.Item.After, r.Waiters, r.Assignment.named())
 	if !slices.Contains(foreignIDs, r.Op) {
 		ids = append(ids, r.ID)
 	}

@@ -6,11 +6,12 @@ import (
 )
 
 // sharedWork are the operations of accessWork that every session has alike, on
-// any plan, task or initiative of its repository (sharedScope). A message is
-// checked by itself, as it alone takes a recipient.
+// any plan, task, initiative or assignment of its repository (sharedScope). A
+// message is checked by itself, as it alone takes a recipient.
 var sharedWork = []string{"create", "edit", "priority", "conversion-preview", "delivery", OpFinding, OpFindingClose,
 	"run", "stop", "task-stop", "task-resume", "task-move", "task-wait", "drop", "reopen", "cancel", "task-cancel",
-	OpFilePut, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules}
+	OpFilePut, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules,
+	OpAssignmentSpawn, OpAssignmentStop, OpAssignmentRetry}
 
 // manages refuses anyone but the operator and a session, whose request
 // sharedScope let through.
@@ -30,7 +31,7 @@ func sharedScope(tx *Tx, a Actor, r Request) error {
 	}
 	reads := reachOf(tx, a)
 	for _, id := range append(namedItems(tx, a, r), r.Item.Repo) {
-		if id != "" && !reads.item(tx.item(id)) {
+		if id != "" && !reads.item(tx.subject(id)) {
 			return problem(403, "%s is outside this execution's scope", id)
 		}
 	}

@@ -151,17 +151,18 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 			return err
 		}
 	}
-	refs := []*string{&r.Item.Plan}
+	refs, repos := assignmentRefs(tx, r)
+	refs = append(refs, &r.Item.Plan)
 	if r.Item.Initiative != nil {
 		link := *r.Item.Initiative
 		r.Item.Initiative = &link
 		refs = append(refs, &link.ID)
 	}
-	repos := []*string{&r.Item.Repo}
+	repos = append(repos, &r.Item.Repo)
 	switch r.Op {
 	case "timeline-floor", "gate-report", "gate-runs", "repo-short", "repo-follow-ups", "repo-behind", "gates":
 		repos = append(repos, &r.ID)
-	case "list", "merge-queue", "unattended", "unattended-show":
+	case "list", "merge-queue", "unattended", "unattended-show", OpAssignmentList:
 		// A repository's short name may look like an initiative's ID.
 		if id := WorkID(r.ID); id == "" || id == strings.ToLower(r.ID) && strings.HasPrefix(id, initiativePrefix) {
 			repos = append(repos, &r.ID)
