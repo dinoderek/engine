@@ -184,11 +184,11 @@ func asRead(r Request, as Assignment) error {
 	return nil
 }
 
-// stopAssignment ends as for good, queued or under way: its session loses its
-// credential, and what it still sends is refused. A version is checked when r
-// gives one. Its children go on, unless r asks for the tree: then every one
-// below it that has not ended stops too, also under one that has, as all of them
-// do or none.
+// stopAssignment ends as for good, queued, under way or failed, which no retry
+// then brings back: its session loses its credential, and what it still sends is
+// refused. A version is checked when r gives one. Its children go on, unless r
+// asks for the tree: then every one below it that is not over stops too, also
+// under one that is, as all of them do or none.
 func (s Service) stopAssignment(tx *Tx, a Actor, r Request, as Assignment) (Response, error) {
 	if err := manages(a); err != nil {
 		return Response{}, err
@@ -218,14 +218,14 @@ func (s Service) stopAssignment(tx *Tx, a Actor, r Request, as Assignment) (Resp
 	if r.Tree {
 		// The lowest first, so that each finds the one that asked for it.
 		for _, one := range slices.Backward(tx.under(as.ID)) {
-			if one.live() {
+			if !one.over() {
 				stop(one)
 				stopped = append(stopped, out.Assignment.row())
 			}
 		}
 	}
 	switch {
-	case as.live():
+	case !as.over():
 		stop(as)
 	case len(stopped) == 0:
 		return Response{}, problem(409, "%s is %s already", as.ID, as.State)
@@ -235,6 +235,11 @@ func (s Service) stopAssignment(tx *Tx, a Actor, r Request, as Assignment) (Resp
 	out.Assignments = stopped
 	out.Attempt = cmp.Or(own, out.Attempt) // by which its session's retry is told
 	return out, nil
+}
+
+// over reports whether as ended for good: a failed one can be tried again.
+func (a Assignment) over() bool {
+	return a.State == AssignmentCompleted || a.State == AssignmentStopped
 }
 
 // live reports whether as has not ended.

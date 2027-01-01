@@ -12,14 +12,16 @@ import (
 // by itself.
 const KindAssignmentNotice = "assignment-notice"
 
-// AssignmentNotice is a pointer to an assignment: what it came to, or a
-// question it asked, never the text of either. It is of Version, so a reader
-// that finds the assignment past it knows that the notice is out of date, as
-// that of a failure is after a retry.
+// AssignmentNotice is a pointer to an assignment's end, whose result it does not
+// quote, or to a question it asked, whose start it does. An end's is out of date
+// once the assignment is past Version, as that of a failure is after a retry. A
+// question's is so once the question has its answer, and never by Version: its
+// asker goes on, and waits, with the question open.
 type AssignmentNotice struct {
 	Assignment string `json:"assignment"`
-	Version    int    `json:"version"`
-	State      string `json:"state"`
+	// Version and State are the assignment's when this was said.
+	Version int    `json:"version"`
+	State   string `json:"state"`
 	// Question is the update that asks, or 0 for the end.
 	Question int `json:"question,omitempty"`
 	// To is who it is for, without an attempt, as a later one is the same. Its
@@ -44,7 +46,7 @@ func (t *Tx) present(who Requester) bool {
 // failed one can be tried again.
 func (t *Tx) goesOn(id string) bool {
 	if as, ok := t.Assignment(id); ok {
-		return as.live() || as.State == AssignmentFailed
+		return !as.over()
 	}
 	item := t.item(id)
 	return item.ID != "" && item.Deleted == nil && Root(t, item).Deleted == nil && !Closed(item.State) && item.State != InitiativeClosed
@@ -105,7 +107,9 @@ func (t *Tx) isRequester(a Actor, as Assignment) bool {
 
 // askedFor is where the operator asked the session a, in the words of quote, for
 // what it now delegates: in a verified message typed in its conversation, or one
-// they wrote on its thread, in an earlier attempt too. No quote is no such claim.
+// they wrote on its thread, in an earlier attempt too. A planning conversation's
+// thread is its plan's, as its initiative's is the main session's. No quote is no
+// such claim.
 func askedFor(tx *Tx, a Actor, quote string) (*HumanRequest, error) {
 	quote = strings.TrimSpace(quote)
 	if quote == "" {
@@ -115,11 +119,11 @@ func askedFor(tx *Tx, a Actor, quote string) (*HumanRequest, error) {
 		return nil, problem(400, "a quote is for a session that passes on the operator's request")
 	}
 	at := tx.attempt(a.Attempt)
-	threads := slices.Compact([]string{at.Item, cmp.Or(at.Planning, at.Item)})
-	for _, id := range threads {
+	thread := cmp.Or(at.Planning, at.Item)
+	for _, id := range slices.Compact([]string{at.Item, thread}) {
 		for u := range tx.UpdatesAboutNewestFirst(id) {
 			typed := u.Kind == KindPaneMessage && u.Pane != nil && u.Pane.Vouched && !isHarnessCommand(u.Body) && tx.attempt(u.Author).sessionKey() == at.sessionKey()
-			wrote := u.Author == operatorActor.Name && (u.Kind == "say" || u.Kind == "reply") && u.Recipient != "operator"
+			wrote := id == thread && u.Author == operatorActor.Name && (u.Kind == "say" || u.Kind == "reply") && u.Recipient != "operator"
 			if (typed || wrote) && hasQuote(u.Body, quote) {
 				return &HumanRequest{Update: u.ID, Attempt: a.Attempt}, nil
 			}

@@ -122,19 +122,20 @@ func messageListing(tx *Tx, a Actor, r Request) Response {
 	if r.Op == "inbox" {
 		updates = tx.OpenQuestions(r.After, r.ID)
 	}
-	size, whole := 0, !assignmentRef.MatchString(r.ID)
+	size, paged := 0, assignmentRef.MatchString(r.ID)
 	for u := range updates {
 		if !reads.update(tx, u) {
 			continue
 		}
 		// An assignment's updates hold whole checkpoints, of which a page of
-		// this many would not fit a reply.
-		if size += len(tx.encode(u)); !whole && size > maxBody/2 && len(out.Updates) > 0 {
+		// this many would not fit a reply. Its page says that more follow.
+		full := len(out.Updates) == 200
+		if size += len(tx.encode(u)); paged && (full || size > maxBody/2 && len(out.Updates) > 0) {
 			out.RecordNext = &RecordCursor{Name: r.ID, Sequence: out.Updates[len(out.Updates)-1].ID}
 			break
 		}
 		out.Updates = append(out.Updates, reads.shown(u))
-		if len(out.Updates) == 200 {
+		if !paged && len(out.Updates) == 200 {
 			break
 		}
 	}

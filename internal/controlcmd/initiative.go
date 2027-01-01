@@ -50,7 +50,7 @@ func initiativeMain(args []string, e Env) int {
 		case "settings":
 			return initiativeSettings(args[1:], e)
 		case "file", "measure":
-			return recordMain(args, e)
+			return recordMain(recordsOf{"engine initiative", "an initiative", recordUsage}, args, e)
 		case "round", "saved", "ready":
 			return roundMain(args, e)
 		case "page", "rules", "close", "reopen":

@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	// contextRows is the most children, questions and files of a context.
+	// contextRows is the most children, questions, messages and files of a context.
 	contextRows = 20
 	// contextText is the most characters of each text of one.
 	contextText = 4000
@@ -28,6 +28,11 @@ type AssignmentContext struct {
 	MoreChildren  bool              `json:"more_children,omitempty"`
 	Questions     []ContextQuestion `json:"questions,omitempty"`
 	MoreQuestions bool              `json:"more_questions,omitempty"`
+	// RequesterGone says that no one is left to answer a question to them.
+	RequesterGone bool `json:"requester_gone,omitempty"`
+	// Messages are what others wrote to its session, the latest first.
+	Messages     []ContextMessage `json:"messages,omitempty"`
+	MoreMessages bool             `json:"more_messages,omitempty"`
 	// Settled are those of Assignment.WaitFor that need no more waiting.
 	Settled   []string         `json:"settled,omitempty"`
 	Files     []InitiativeFile `json:"files,omitempty"`
@@ -69,6 +74,13 @@ type ContextQuestion struct {
 	Answered string `json:"answered,omitempty"`
 }
 
+// ContextMessage is the start of a message to an assignment's session.
+type ContextMessage struct {
+	ID   int    `json:"id"`
+	By   string `json:"by"`
+	Text string `json:"text"`
+}
+
 func contextOf(tx *Tx, a Actor, as Assignment) *AssignmentContext {
 	out := &AssignmentContext{}
 	cut := func(name, text string) string {
@@ -108,6 +120,8 @@ func contextOf(tx *Tx, a Actor, as Assignment) *AssignmentContext {
 		out.Children = append(out.Children, child)
 	}
 	out.Questions, out.MoreQuestions = questionsOf(tx, reachOf(tx, a), as.ID)
+	out.RequesterGone = as.Requester.ID != "" && !tx.present(as.Requester)
+	out.Messages, out.MoreMessages = firstRows(tx.messagesTo(as.ID, contextRows+1))
 	for _, ref := range as.WaitFor {
 		if done, _ := tx.settled(as, ref); done {
 			out.Settled = append(out.Settled, ref)
@@ -142,6 +156,20 @@ func (t *Tx) linkTo(id string) ContextLink {
 		return ContextLink{}
 	}
 	return ContextLink{ID: item.ID, Kind: item.Kind, Title: item.Title, State: StateWord(item.State), Version: item.Version}
+}
+
+// messagesTo are the latest limit messages to the session of the assignment id:
+// none of its own, nor one to the operator.
+func (t *Tx) messagesTo(id string, limit int) (out []ContextMessage) {
+	for u := range t.said(id) {
+		if u.Recipient == "operator" || t.attempt(u.Author).Item == id {
+			continue
+		}
+		if out = append(out, ContextMessage{ID: u.ID, By: u.Author, Text: Summary(u.Body)}); len(out) == limit {
+			break
+		}
+	}
+	return out
 }
 
 // questionsOf are what the assignment id asked, the open ones first, then the

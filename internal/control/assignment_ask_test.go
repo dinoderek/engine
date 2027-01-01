@@ -152,6 +152,55 @@ func TestAnAssignmentTakesMessages(t *testing.T) {
 	reject(t, w.s, op, Request{Op: "say", ID: "s999", Body: "x"}, 404)
 }
 
+// The notice of a question holds while its asker goes on, until the answer.
+// A requester that ends leaves no one to answer, so nothing waits for that, and
+// the question can go to the operator.
+func TestAQuestionOutlivesItsNoticeAndItsRequester(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	parent, p := started(t, w.s, spawned(t, w.s, w.executor, "Parent"))
+	as, a := started(t, w.s, spawned(t, w.s, p, "Child"))
+	early, late := asking(t, w.s, a, as, Request{Body: "Which?"}), asking(t, w.s, a, as, Request{Body: "How deep?"})
+	as = stepped(t, w.s, a, Request{Op: OpAssignmentWait, ID: as.ID, Version: as.Version, WaitFor: []string{fmt.Sprint(early.ID)}})
+	got := noticesOn(t, w.s, parent.ID)
+	if len(got) != 2 || got[0].About.Question != early.ID || got[0].About.Version == as.Version || !strings.Contains(got[0].Body, "Which?") {
+		t.Errorf("the notices: %s", Encode(got))
+	}
+	inTx(t, w.s, func(tx *Tx) {
+		if tx.answer(early) != 0 || tx.unheard(as, early) {
+			t.Error("a question went with the version it was asked at")
+		}
+	})
+	if got := contextBy(t, w.s, a, as.ID); got.RequesterGone || len(got.Settled) != 0 {
+		t.Errorf("its requester is there: %s", Encode(got))
+	}
+
+	stepped(t, w.s, p, onIt(OpAssignmentFinish, parent, "Done without it"))
+	if got := contextBy(t, w.s, a, as.ID); !got.RequesterGone || !slices.Equal(got.Settled, as.WaitFor) || got.Questions[0].Answer != 0 {
+		t.Errorf("its requester is gone: %s", Encode(got))
+	}
+	as = stepped(t, w.s, a, onIt(OpAssignmentResume, as, ""))
+	again := call(t, w.s, a, Request{Op: OpAssignmentWait, ID: as.ID, Version: as.Version, WaitFor: []string{fmt.Sprint(late.ID)}})
+	if !slices.Equal(again.Settled, []string{fmt.Sprint(late.ID)}) || again.Assignment.State != AssignmentRunning {
+		t.Errorf("a wait for no one: %s", Encode(again))
+	}
+	human := asking(t, w.s, a, as, Request{Body: "How deep?"})
+	if human.Recipient != "operator" {
+		t.Errorf("asked again: %+v", human)
+	}
+	as = stepped(t, w.s, a, Request{Op: OpAssignmentWait, ID: as.ID, Version: as.Version, WaitFor: []string{fmt.Sprint(human.ID)}})
+	if as.State != AssignmentWaiting {
+		t.Errorf("a wait for the operator: %+v", as)
+	}
+	// Whoever reads it can still answer.
+	call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: early.ID, Body: "The first"})
+	inTx(t, w.s, func(tx *Tx) {
+		if tx.answer(early) == 0 {
+			t.Error("a late answer is none")
+		}
+	})
+}
+
 // A wait names what it is for, and does not begin when that came first. It can
 // only be for what its own session asked, so no two wait for each other.
 func TestAWaitKnowsWhatCameFirst(t *testing.T) {

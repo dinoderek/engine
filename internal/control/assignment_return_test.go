@@ -124,6 +124,8 @@ func TestOnlyWhatTheOperatorAskedForReturnsToThem(t *testing.T) {
 	})
 	call(t, w.s, op, Request{Op: "say", ID: w.own.ID, Body: "Look into the slow start"})
 	call(t, w.s, w.planner, Request{Op: "say", ID: w.own.ID, Body: "Written by a session"})
+	call(t, w.s, op, Request{Op: "say", ID: w.in.ID, Body: "Written to the main session"})
+	call(t, w.s, op, Request{Op: "say", ID: w.idea.ID, Body: "Written on the plan"})
 	quoting := func(words string) func(*AssignmentRequest) { return func(q *AssignmentRequest) { q.Quote = words } }
 	relayed := spawned(t, w.s, w.main, "Compare caches", quoting("compare the two  caches"))
 	written := spawned(t, w.s, w.executor, "Slow start", quoting("slow start"))
@@ -131,7 +133,12 @@ func TestOnlyWhatTheOperatorAskedForReturnsToThem(t *testing.T) {
 	if relayed.Asked == nil || relayed.Asked.Attempt != w.main.Attempt || written.Asked == nil || direct.Asked != nil || strings.Contains(Encode(relayed), "two  caches") {
 		t.Errorf("relayed %s, written %s", Encode(relayed), Encode(written.Asked))
 	}
-	for words, by := range map[string]Actor{"Forged words": w.main, "Typed to the planning session": w.main, "Written by a session": w.executor, "compare the two caches": w.executor, "never said": w.main} {
+	for _, words := range []string{"Typed to the planning session", "Written on the plan"} {
+		if got := spawned(t, w.s, w.planning, words, quoting(words)); got.Asked == nil {
+			t.Errorf("passed on by planning: %+v", got)
+		}
+	}
+	for words, by := range map[string]Actor{"Written to the main session": w.planning, "Forged words": w.main, "Typed to the planning session": w.main, "Written by a session": w.executor, "compare the two caches": w.executor, "never said": w.main} {
 		reject(t, w.s, by, spawning("x", quoting(words)), 409)
 	}
 	reject(t, w.s, op, spawning("x", quoting("slow start"), func(q *AssignmentRequest) { q.Repo = w.plan.Repo }), 400)
@@ -243,6 +250,31 @@ func TestAStopTakesItsTreeOnlyWhenAsked(t *testing.T) {
 	}
 	if slices.Contains(history(t, w.s, mid.ID), OpAssignmentStop) {
 		t.Error("an ended one was stopped")
+	}
+}
+
+// A stop is for good, of what failed too: no retry brings back any of a tree.
+func TestAStopClosesWhatFailed(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	top, a := started(t, w.s, spawned(t, w.s, w.executor, "Top"))
+	low, l := started(t, w.s, spawned(t, w.s, a, "Low"))
+	q := asking(t, w.s, l, low, Request{Body: "May I?", Class: "security"})
+	stepped(t, w.s, l, onIt(OpAssignmentFail, low, "No network"))
+	out := call(t, w.s, op, Request{Op: OpAssignmentStop, ID: top.ID, Tree: true})
+	if len(out.Assignments) != 1 || out.Assignments[0].ID != low.ID || out.Assignments[0].State != AssignmentStopped {
+		t.Errorf("the tree: %s", Encode(out))
+	}
+	if got := call(t, w.s, op, Request{Op: "inbox"}).Updates; len(got) != 0 {
+		t.Errorf("question %d is still open: %s", q.ID, Encode(got))
+	}
+	alone, b := started(t, w.s, spawned(t, w.s, w.executor, "Alone"))
+	stepped(t, w.s, b, onIt(OpAssignmentFail, alone, "No network"))
+	call(t, w.s, w.executor, Request{Op: OpAssignmentStop, ID: alone.ID, Body: "Not worth it"})
+	for _, id := range []string{low.ID, alone.ID} {
+		now := assignmentOf(t, w.s, id)
+		reject(t, w.s, w.executor, onIt(OpAssignmentRetry, now, ""), 409)
+		reject(t, w.s, w.executor, Request{Op: OpAssignmentStop, ID: id, Body: "Again"}, 409)
 	}
 }
 

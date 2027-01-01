@@ -26,7 +26,7 @@ func assignmentAnswer(c assignmentCommand, out control.Response) string {
 	as := *out.Assignment
 	var b strings.Builder
 	if len(out.Settled) > 0 {
-		fmt.Fprintf(&b, "No wait: %s came first. Read what it gave, then go on or wait for the rest.\n", strings.Join(out.Settled, ", "))
+		fmt.Fprintf(&b, "No wait: %s needs none. Read what came of it with engine session show %s, then go on or wait for the rest.\n", strings.Join(out.Settled, ", "), as.ID)
 	}
 	for _, below := range out.Assignments {
 		fmt.Fprintf(&b, "%s is %s, version %d\n", below.ID, below.State, below.Version)
@@ -128,6 +128,8 @@ func contextQuestions(b *strings.Builder, c control.AssignmentContext) {
 	for _, q := range c.Questions {
 		fmt.Fprintf(b, "   %d  to the %s%s: %s\n", q.ID, q.To, label(", ", q.Class), summaryText(q.Text))
 		switch {
+		case q.Answer == 0 && q.To == control.RecipientRequester && c.RequesterGone:
+			b.WriteString("      open, and no requester is left to answer it: its session can ask it again with --operator\n")
 		case q.Answer == 0:
 			b.WriteString("      open\n")
 		case q.Answered != "":
@@ -137,6 +139,13 @@ func contextQuestions(b *strings.Builder, c control.AssignmentContext) {
 		}
 	}
 	more(b, c.MoreQuestions, "engine updates "+c.Assignment.ID)
+	if len(c.Messages) > 0 {
+		b.WriteString("\nMessages to it, the latest first\n")
+	}
+	for _, m := range c.Messages {
+		fmt.Fprintf(b, "   %d  %s: %s\n", m.ID, m.By, summaryText(m.Text))
+	}
+	more(b, c.MoreMessages, "engine updates "+c.Assignment.ID)
 }
 
 // contextLinks are what an assignment refers to, and where its own history is.

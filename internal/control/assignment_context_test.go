@@ -24,6 +24,9 @@ func TestAContextRebuildsTheWorkWithoutTheConversation(t *testing.T) {
 	over := ends(t, w.s, spawned(t, w.s, a, "Measure the second"), "Forty")
 	answered := asking(t, w.s, a, as, Request{Body: "Which load?"})
 	call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: answered.ID, Body: "The nightly one"})
+	call(t, w.s, w.planner, Request{Op: "say", ID: as.ID, Body: "Mind the disk"})
+	call(t, w.s, op, Request{Op: "say", ID: as.ID, Body: "Mind the clock"})
+	call(t, w.s, a, Request{Op: "say", ID: as.ID, Body: "A note of its own"})
 	open := asking(t, w.s, a, as, Request{Body: "Publish the numbers?", Class: "outward or costly"})
 	call(t, w.s, a, putFileRequest(as.ID, "raw.csv", []byte("1,2")))
 	as = stepped(t, w.s, a, onIt(OpAssignmentCheckpoint, as, "The first is measured"))
@@ -55,6 +58,9 @@ func TestAContextRebuildsTheWorkWithoutTheConversation(t *testing.T) {
 		if len(got.Questions) != 2 || i < 0 || got.Questions[i].Answered != "The nightly one" || got.Questions[i].By != w.executor.Name || got.Questions[1-i].Class == "" {
 			t.Errorf("%s: questions %s", name, Encode(got.Questions))
 		}
+		if m := got.Messages; len(m) != 2 || m[0].Text != "Mind the clock" || m[0].By != op.Name || m[1].Text != "Mind the disk" || m[1].By != w.planner.Name {
+			t.Errorf("%s: messages %s", name, Encode(m))
+		}
 		if private := strings.Contains(Encode(got), "typed secret") || by.Name != next.Name && strings.Contains(Encode(got), "picked secret"); private {
 			t.Errorf("%s reads what was typed: %s", name, Encode(got))
 		}
@@ -75,11 +81,15 @@ func TestAContextIsBounded(t *testing.T) {
 		call(t, w.s, a, putFileRequest(as.ID, fmt.Sprintf("f%02d", i), []byte("x")))
 		q := asking(t, w.s, a, as, Request{Body: fmt.Sprint("Question ", i)})
 		call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: q.ID, Body: long})
+		call(t, w.s, w.executor, Request{Op: "say", ID: as.ID, Body: long})
 	}
 	stepped(t, w.s, a, onIt(OpAssignmentFinish, as, long))
 	got := contextBy(t, w.s, w.executor, as.ID)
 	if len(got.Children) != contextRows || len(got.Questions) != contextRows || len(got.Files) != contextRows || !got.MoreChildren || !got.MoreQuestions || !got.MoreFiles {
 		t.Errorf("%d children, %d questions, %d files", len(got.Children), len(got.Questions), len(got.Files))
+	}
+	if len(got.Messages) != contextRows || !got.MoreMessages {
+		t.Errorf("%d messages", len(got.Messages))
 	}
 	if want := []string{"deliverable", "constraints", "brief", "checkpoint", "result"}; !slices.Equal(got.Cut, want) || len(Encode(got)) > 80_000 {
 		t.Errorf("cut %v, %d bytes", got.Cut, len(Encode(got)))
@@ -100,24 +110,36 @@ func TestHistoriesAndListsArePaged(t *testing.T) {
 	t.Parallel()
 	w := newAccessWorld(t)
 	as, a := started(t, w.s, spawned(t, w.s, w.executor, "Long"))
-	const checkpoints = 40
-	for range checkpoints {
+	short, b := started(t, w.s, spawned(t, w.s, w.executor, "Many"))
+	for range 40 {
 		as = stepped(t, w.s, a, onIt(OpAssignmentCheckpoint, as, strings.Repeat("x", MaxRepairBody)))
 	}
-	seen, pages := 0, 0
-	for after := 0; ; pages++ {
-		out := call(t, w.s, w.executor, Request{Op: "updates", ID: as.ID, After: after})
-		if size := len(Encode(out)); size > maxBody {
-			t.Fatalf("a page of %d bytes", size)
-		}
-		seen += len(out.Updates)
-		if out.RecordNext == nil {
-			break
-		}
-		after = out.RecordNext.Sequence
+	for range 198 {
+		short = stepped(t, w.s, b, onIt(OpAssignmentCheckpoint, short, "x"))
 	}
-	if seen != checkpoints+2 || pages == 0 {
-		t.Errorf("%d updates in %d pages", seen, pages+1)
+	read := func(id string) (seen, pages int) {
+		for after := 0; ; {
+			out := call(t, w.s, w.executor, Request{Op: "updates", ID: id, After: after})
+			if size := len(Encode(out)); size > maxBody {
+				t.Fatalf("a page of %d bytes", size)
+			}
+			seen, pages = seen+len(out.Updates), pages+1
+			if out.RecordNext == nil {
+				return seen, pages
+			}
+			after = out.RecordNext.Sequence
+		}
+	}
+	if seen, pages := read(as.ID); seen != 42 || pages == 1 {
+		t.Errorf("%d long updates in %d pages", seen, pages)
+	}
+	// Two hundred are one page, with nothing after it, and one more makes two.
+	if seen, pages := read(short.ID); seen != 200 || pages != 1 {
+		t.Errorf("%d updates in %d pages", seen, pages)
+	}
+	stepped(t, w.s, b, onIt(OpAssignmentCheckpoint, short, "x"))
+	if seen, pages := read(short.ID); seen != 201 || pages != 2 {
+		t.Errorf("%d updates in %d pages", seen, pages)
 	}
 
 	for i := range assignmentPage + 1 {

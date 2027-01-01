@@ -263,8 +263,13 @@ func TestEveryAssignmentAccessorIsAnIndexedQuery(t *testing.T) {
 		"of a repository": {func() { tx.assignmentsUnder(Item{ID: "r1", Kind: "repo"}, "", 0) }, []string{"assignments_repo"}},
 		"of a task": {func() { tx.assignmentsUnder(Item{ID: "t1", Kind: "task"}, "", 0) },
 			[]string{"assignments_requester", "assignments_initiative", "assignment_work"}},
-		"childrenOf":  {func() { tx.childrenOf("s7", 5) }, []string{"assignments_requester"}},
-		"under":       {func() { tx.under("s7") }, []string{"assignments_requester"}},
+		"childrenOf": {func() { tx.childrenOf("s7", 5) }, []string{"assignments_requester"}},
+		"under":      {func() { tx.under("s7") }, []string{"assignments_requester"}},
+		"said": {func() {
+			for range tx.said("s7") {
+				break
+			}
+		}, []string{"updates_item"}},
 		"latestFiles": {func() { tx.latestFiles("s7", 5) }, []string{"PRIMARY KEY"}},
 	} {
 		e.plans = nil

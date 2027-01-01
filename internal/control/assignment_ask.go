@@ -81,9 +81,15 @@ func waitsFor(tx *Tx, as Assignment, refs []string) (settled []string, err error
 	return settled, nil
 }
 
+// unheard reports whether q, which as asked, is open to a requester that is
+// gone: no one is left to answer it, and its session can ask the operator.
+func (t *Tx) unheard(as Assignment, q Update) bool {
+	return q.Kind == KindAssignmentQuestion && t.answer(q) == 0 && !t.present(as.Requester)
+}
+
 // settled reports whether ref, a child of as or a question it asked, needs no
 // more waiting: the child ended or asks something itself, or the question has
-// its answer. ok is false for anything else.
+// its answer or is unheard. ok is false for anything else.
 func (t *Tx) settled(as Assignment, ref string) (done, ok bool) {
 	if child, found := t.Assignment(ref); found {
 		return !child.live() || len(t.asks(child.ID)) > 0, child.Parent == as.ID
@@ -93,5 +99,5 @@ func (t *Tx) settled(as Assignment, ref string) (done, ok bool) {
 		return false, false
 	}
 	q := t.update(n)
-	return t.answer(q) != 0, q.RequiresReply && q.Item == as.ID
+	return t.answer(q) != 0 || t.unheard(as, q), q.RequiresReply && q.Item == as.ID
 }

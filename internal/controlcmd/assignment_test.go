@@ -107,7 +107,7 @@ func TestAQuestionIsDelegatedAndItsAnswerRecovered(t *testing.T) {
 		t.Errorf("the operator was asked %+v", got)
 	}
 	command(t, f.lead, "reply", itoa(q.ID), "The nightly one")
-	holds(t, "a wait for what came", prints(t, child, 0, "session", "wait", id, "--version", "2", "--for", itoa(q.ID)), "No wait: "+itoa(q.ID)+" came first", id+" is running, version 2")
+	holds(t, "a wait for what came", prints(t, child, 0, "session", "wait", id, "--version", "2", "--for", itoa(q.ID)), "No wait: "+itoa(q.ID)+" needs none", id+" is running, version 2")
 	command(t, f.lead, "tell", strings.ToUpper(id), "Mind the disk")
 
 	holds(t, "a save without a version", prints(t, child, 2, "session", "checkpoint", id, "Halfway"), "requires --version", "usage: engine session")
@@ -118,7 +118,7 @@ func TestAQuestionIsDelegatedAndItsAnswerRecovered(t *testing.T) {
 		t.Errorf("it is %s", state)
 	}
 	holds(t, "a fresh look", prints(t, f.operator, 0, "session", "show", id), id+"  research, waiting, version 4", "Waits: the night to pass", "Asked for by "+f.task+" (executor)",
-		"Objective\nCompare the two caches", "Constraints\nNo new library", "Checkpoint\nThe first is measured", "to the requester: Which load?", "The nightly one", f.task+"  task", f.side+"  initiative", "engine initiative load "+f.goal)
+		"Objective\nCompare the two caches", "Constraints\nNo new library", "Checkpoint\nThe first is measured", "to the requester: Which load?", "The nightly one", "Messages to it", "Mind the disk", f.task+"  task", f.side+"  initiative", "engine initiative load "+f.goal)
 	stands(t, child, "resume", id, "--version", "4")
 	if _, state, _ = stands(t, child, "finish", id, "--version", "5", "The second is better"); state != "completed" {
 		t.Errorf("it is %s", state)
@@ -255,6 +255,7 @@ func TestATreeIsStoppedAndAFailureRetried(t *testing.T) {
 	t1 := f.start(t, top)
 	low, _, _ := stands(t, t1, "spawn", "research", "--objective", "Low")
 	l1 := f.start(t, low)
+	command(t, l1, "ask", low, "Which?")
 	holds(t, "a failure without a reason", prints(t, l1, 2, "session", "fail", low, "--version", "2"), "requires --why")
 	_, _, version := stands(t, l1, "fail", low, "--version", "2", "--why", "No network")
 	holds(t, "the parent's view", prints(t, t1, 0, "session", "show", top), low+"  failed", "No network")
@@ -266,6 +267,15 @@ func TestATreeIsStoppedAndAFailureRetried(t *testing.T) {
 	}
 	holds(t, "a stop without a reason", prints(t, f.lead, 1, "session", "stop", top, "--tree"), "--why")
 	holds(t, "a tree", prints(t, f.lead, 0, "session", "stop", top, "--tree", "--why", "Enough"), low+" is stopped", top+" is stopped")
+
+	// A child goes on without its parent, and is told who can still answer.
+	over, _, _ := stands(t, f.lead, "spawn", "research", "--objective", "Over")
+	o := f.start(t, over)
+	left, _, _ := stands(t, o, "spawn", "research", "--objective", "Left")
+	l := f.start(t, left)
+	command(t, l, "ask", left, "Which?")
+	stands(t, o, "finish", over, "--version", "2", "Done")
+	holds(t, "left", prints(t, l, 0, "session", "show", left), left+"  research, running", "no requester is left to answer it")
 }
 
 func TestAnAttachJoinsTheSessionsWindow(t *testing.T) {
@@ -319,6 +329,9 @@ func TestASessionCommandThatSaysTooLittle(t *testing.T) {
 		{"show"}, {"show", "s1", "--request-key", "k"}, {"list", "--after", "5"}, {"wait", "s1", "--version", "1"}, {"resume", "s1", "more", "--version", "1"}, {"finish", "s1", "--version", "1"},
 		{"finish", "s1", "x", "--file", "y", "--version", "1"}, {"finish", "s1", "-", "--version", "1"}, {"retry", "s1"}, {"retry", "s1", "--version", "0"}, {"stop", "s1", "--for", "s2"}} {
 		holds(t, strings.Join(args, " "), prints(t, f.lead, 2, append([]string{"session"}, args...)...), "usage: engine session spawn")
+	}
+	for args, want := range map[string]string{"file put": "engine session: a session is required", "file put s1": "engine session: a file name is required"} {
+		holds(t, args, prints(t, f.lead, 2, append([]string{"session"}, strings.Fields(args)...)...), want, "usage: engine session spawn")
 	}
 	holds(t, "help", prints(t, f.lead, 0, "session", "--help"), "engine session wait")
 	for _, args := range [][]string{{"session", "spawn", "research", "--objective", "x", "--brief-file", "/none"}, {"session", "checkpoint", "s1", "--version", "1", "--file", "/none"}} {

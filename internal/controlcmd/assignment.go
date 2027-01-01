@@ -20,11 +20,11 @@ const assignmentUsage = "usage: engine session spawn research|planning --objecti
 	"       engine session show <session> [--full]   (where it stands, for a fresh reader; --full has every text whole)\n" +
 	"       engine session checkpoint <session> --version <n> <text...|-> | --file <path|->\n" +
 	"       engine session wait <session> --version <n> --for <session or question>,… [--why <text>]   (or --why alone; save a checkpoint first.\n" +
-	"         It does not begin when what it is for came first)\n" +
+	"         It does not begin when that needs no more waiting)\n" +
 	"       engine session resume <session> --version <n>\n" +
 	"       engine session finish <session> --version <n> <text...|-> | --file <path|->   (keeps the result and tells who asked for it)\n" +
 	"       engine session fail <session> --version <n> --why <text>\n" +
-	"       engine session stop <session> [--tree] [--why <text>] [--version <n>]   (--tree stops all below it too; without it they go on)\n" +
+	"       engine session stop <session> [--tree] [--why <text>] [--version <n>]   (for good, a failed one too. --tree stops all below it too; without it they go on)\n" +
 	"       engine session retry <session> --version <n>   (a failed one: the same session, from its checkpoint, in a new attempt)\n" +
 	"       engine session attach <session>   (the operator's: joins its window)\n" +
 	"       engine session file put|get|list|rm|restore <session> …   (its evidence, as engine initiative file keeps an initiative's)\n" +
@@ -64,7 +64,7 @@ func assignmentMain(args []string, e Env) int {
 			fmt.Fprint(e.Out, assignmentUsage)
 			return 0
 		case "file":
-			return recordMain(args, e)
+			return recordMain(recordsOf{"engine session", "a session", assignmentUsage}, args, e)
 		case "attach":
 			return attachMain(args[1:], e)
 		}

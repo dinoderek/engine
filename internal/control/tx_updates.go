@@ -107,6 +107,11 @@ func (t *Tx) UpdatesAboutNewestFirst(item string) iter.Seq[Update] {
 	return t.scan("SELECT data FROM updates WHERE id<? AND (item=?2 OR task=?2) ORDER BY id DESC LIMIT ?", math.MaxInt64, item)
 }
 
+// said are the messages on item, newest first.
+func (t *Tx) said(item string) iter.Seq[Update] {
+	return t.scan("SELECT data FROM updates WHERE id<? AND item=? AND kind='say' ORDER BY id DESC LIMIT ?", math.MaxInt64, item)
+}
+
 // UpdatesAbout are the updates about item, or about a question item asked
 // on its plan, oldest first.
 func (t *Tx) UpdatesAbout(item string) iter.Seq[Update] {

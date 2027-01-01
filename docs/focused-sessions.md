@@ -27,7 +27,7 @@ once the assignment completed or stopped.
   and puts an `assignment-notice` on the requester's thread
   (`assignment_return.go`), which names the assignment and never quotes the
   result. Its `to` tells a planning conversation from the planner of the same
-  plan. Its `version` is behind the assignment's once a retry outdated it.
+  plan. An end's is outdated once the assignment is past its `version`.
 - **No requester left** (its work, conversation or assignment ended): the
   pointer goes, marked `told`, on the open work and initiative it was for. The
   result is always on the assignment.
@@ -39,13 +39,18 @@ once the assignment completed or stopped.
   (`assignment_ask.go`): no hold, no inbox, no default answer. Any other
   session's reply answers it, as that session's word. With a class, `--operator`
   or no requester left, it is the operator's ordinary question
-  (`operator-inbox.md`), which no session answers.
+  (`operator-inbox.md`), which no session answers. Its notice quotes its start
+  and is outdated by the answer alone, never by `version`. If the requester ends
+  first, the question stays open, `show` says so (`requester_gone`), and the
+  session can ask the operator.
 - **A wait** records what it is for: children and its own questions, so two never
-  wait for each other. If one of them is settled already, the reply names it
-  (`settled`) and no wait begins. Nothing wakes a session yet; `resume` ends a
+  wait for each other. If one of them needs no wait (ended, answered, asking, or
+  with no requester left to answer), the reply names it (`settled`) and no wait
+  begins. Nothing wakes a session yet; `resume` ends a
   wait.
 - **A stop** is of one assignment. `--tree` takes all below it in the same
-  transaction, also under one that has ended.
+  transaction, also under one that has ended. A failed one stops too, so that no
+  retry brings it back.
 - A session cannot delegate the objective that it, or one above it, has.
 
 ## Storage
