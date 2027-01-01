@@ -16,9 +16,11 @@ the text does). A brief's or document's command names the version that
 matched, which a later edit leaves readable. `finding --show` reads closed
 findings too. Any session may search any initiative of its repository.
 
-- **Query.** Every word must match a whole word, in any case, in the source's
-  title, `--about` line or text. Nothing is an operator. Punctuation splits a
-  word: `foo_bar` matches those parts side by side.
+- **Query.** Every word must match a whole word in the source's title,
+  `--about` line or text. Nothing is an operator. Punctuation splits a word:
+  `foo_bar` matches those parts side by side. Case is ignored as SQLite's
+  `unicode61` folds it: a few letters, such as `İ` and Cherokee, match only as
+  typed.
 - **Sources.** The brief, the latest version of each visible file (also
   without `--about`), findings, linked plans' titles, results and lessons, and
   finished tasks' titles and results. A binary file has only its name and

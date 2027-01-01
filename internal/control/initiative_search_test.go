@@ -261,8 +261,7 @@ func TestSearchPagesOnceThroughWhatItRanked(t *testing.T) {
 	refused("deleted", c.in.ID, SearchRequest{Query: "evidence"}, 409, "")
 }
 
-// An index that lags says so, shows nothing outdated and, as it fills, lets
-// no earlier cursor go on.
+// An index that lags says so, and shows nothing outdated.
 func TestSearchTellsAPartialIndexFromNoMatch(t *testing.T) {
 	t.Parallel()
 	c := newSearchCase(t)
@@ -303,6 +302,63 @@ func TestSearchTellsAPartialIndexFromNoMatch(t *testing.T) {
 	if got := c.found("evidence"); !slices.Equal(got, []string{"document b.md"}) {
 		t.Errorf("found %q", got)
 	}
+}
+
+// As an index fills or drops a row, the revision stays and no earlier cursor
+// goes on: the rows it counted may have moved.
+func TestACursorEndsAsTheIndexChanges(t *testing.T) {
+	t.Parallel()
+	c := newSearchCase(t)
+	batch := func() {
+		t.Helper()
+		if _, err := c.s.Store.indexBatch(t.Context(), c.in.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	until := func(phase string) {
+		t.Helper()
+		for range 20 {
+			if batch(); savedKnowledge(t, c.s.Store, c.in.ID).Phase == phase {
+				return
+			}
+		}
+		t.Fatalf("the pass never came to %s", phase)
+	}
+	firstOf := func(want string) string {
+		t.Helper()
+		out := c.search(SearchRequest{Query: "evidence", Limit: 1})
+		if !slices.Equal(hitNames(out), []string{want}) || out.Next == "" {
+			t.Fatalf("a first page: %+v, want %s and a cursor", out, want)
+		}
+		return out.Next
+	}
+	ended := func(what, cursor string) {
+		t.Helper()
+		out, err := c.s.Execute(op, Request{Op: OpSearch, ID: c.in.ID, Search: &SearchRequest{Query: "evidence", After: cursor}})
+		var p *Problem
+		if !errors.As(err, &p) || p.Reason != ReasonSearchChanged {
+			t.Errorf("%s: %+v, %v", what, out.Search, err)
+		}
+	}
+	c.put("a", "evidence", "", 0)
+	c.finding("evidence")
+	last := c.finding("evidence")
+	if err := c.s.Store.knowledge.open(c.s.Store.path); err != nil {
+		t.Fatal(err)
+	}
+	until("document")                               // the findings are in
+	cursor := firstOf(fmt.Sprint("finding ", last)) // before the file is in
+	drainKnowledge(t, c.s.Store)
+	ended("once the file is in", cursor)
+
+	// A file restored after the pass went by is live, and still dropped.
+	file := &InitiativeFileRequest{Name: "a"}
+	call(t, c.s, op, Request{Op: OpFileRemove, ID: c.in.ID, File: file})
+	until("plan") // the files are behind it
+	call(t, c.s, op, Request{Op: OpFileRestore, ID: c.in.ID, File: file})
+	cursor = firstOf("document a")
+	until("done")
+	ended("once the file is dropped", cursor)
 }
 
 // Until the index forgets text that is hidden or replaced, neither hits nor

@@ -13,7 +13,23 @@ const excerptLead = 80 // characters
 // termWords is how many words of one term an excerpt looks for.
 const termWords = 8
 
-// nextWord is the first word of text from byte at on, in lower case, and where
+// foldCase is r in the one case that words are compared in: lower case, where
+// letters that differ only by case, such as the two small sigmas, are one.
+func foldCase(r rune) rune {
+	if r >= 0x80 {
+		first := r
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			first = min(first, next)
+		}
+		r = first
+	}
+	if r >= 'A' && r <= 'Z' {
+		r += 'a' - 'A'
+	}
+	return r
+}
+
+// nextWord is the first word of text from byte at on, by foldCase, and where
 // it starts and ends; "" after the last. Words are those of the index's
 // unicode61 tokenizer: runs of letters, digits and private-use characters,
 // with the combining marks within them.
@@ -32,7 +48,7 @@ func nextWord(text string, at int) (word string, start, end int) {
 	if start < 0 {
 		return "", end, end
 	}
-	return strings.ToLower(text[start:end]), start, end
+	return strings.Map(foldCase, text[start:end]), start, end
 }
 
 // wordsOf are the first words of a term, which a text holds side by side.

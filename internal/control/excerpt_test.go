@@ -25,6 +25,8 @@ func TestAnExcerptShowsTheDensestPlainText(t *testing.T) {
 		"terms within another":        {"a " + far + "a b c", "a b c", []string{"a-b-c", "b", "a"}, true},
 		"not its words apart":         {"foo then bar " + far + "foo.bar", "foo.bar", []string{"foo.bar"}, true},
 		"another case":                {far + "ÉCLAIR Größe", "ÉCLAIR Größe", []string{"éclair", "größe"}, true},
+		"two small sigmas":            {far + "ΟΔΟΣ οδοσ", "ΟΔΟΣ", []string{"οδος"}, true},
+		"a sign that is a letter":     {far + "5 \u212aelvin", "elvin", []string{"kelvin"}, true},
 		"a combining mark":            {far + "cafe\u0301 noir", "cafe\u0301 noir", []string{"cafe\u0301"}, true},
 		"no match":                    {"Alpha\n\n  beta", "Alpha beta", []string{"gamma"}, false},
 		"no word":                     {"Alpha", "Alpha", []string{"++"}, false},
