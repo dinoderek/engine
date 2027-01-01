@@ -1,6 +1,6 @@
 # Initiatives
 
-> **Owns:** initiative records, rights, operation scope and dashboard pages. **Not here:** its files, index and measurements (`initiative-documents.md`), its page for people without engine and closing (`initiative-page.md`), plans and tasks (`control-server.md`), dropping and deleting them (`changing-work.md`).
+> **Owns:** initiative records, rights, operation scope and dashboard pages. **Not here:** its files, startup context and measurements (`initiative-documents.md`), its page for people without engine and closing (`initiative-page.md`), plans and tasks (`control-server.md`), dropping and deleting them (`changing-work.md`).
 
 ## The record
 
