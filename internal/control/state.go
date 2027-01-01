@@ -334,14 +334,14 @@ func (s Service) setAttempt(id, state, window, paneKey, branch string) error {
 		if !ok {
 			return problem(404, "unknown execution")
 		}
-		if state == "ended" && assignmentRef.MatchString(at.Item) {
-			return problem(409, "%s ends with its assignment, %s, not alone", id, at.Item)
-		}
 		if at.State == "ended" {
 			if state == "ended" {
 				return nil
 			}
 			return problem(409, "execution has ended")
+		}
+		if state == "ended" && assignmentRef.MatchString(at.Item) {
+			return problem(409, "%s ends with its assignment, %s, not alone", id, at.Item)
 		}
 		if !slices.Contains([]string{"dispatching", "running", "ended"}, state) {
 			return problem(400, "invalid execution state")

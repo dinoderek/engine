@@ -156,6 +156,46 @@ func TestAnAssignmentIsNoPlanOrTask(t *testing.T) {
 	reject(t, w.s, op, Request{Op: "attempt-reconcile", ID: a.Attempt, Body: "gone"}, 409)
 	stepped(t, w.s, a, onIt(OpAssignmentFinish, as, "Found"))
 	storeWrite(t, w.s, func(tx *Tx) { storeListsLeaveOut(t, tx, as.item(), a.Attempt) })
+	if err := w.s.setAttempt(a.Attempt, "ended", "", "", ""); err != nil {
+		t.Errorf("a host that saw it end after the assignment did: %v", err)
+	}
+}
+
+// The own work of an assignment's session is that assignment alone: what it
+// does to a plan of the initiative it was placed in is logged, its requester's
+// own task too, and what it does to itself is no work of another's.
+func TestAnAssignmentsSessionIsLoggedOutsideItsAssignment(t *testing.T) {
+	t.Parallel()
+	w, l, _, placed := assigned(t)
+	none := ""
+	_, loose := started(t, w.s, spawned(t, w.s, w.executor, "Loose", func(q *AssignmentRequest) { q.Initiative = &none }))
+	for _, c := range []struct {
+		by       Actor
+		task     Item
+		relation string
+	}{{placed, w.near, relationPlan}, {placed, w.own, relationPlan}, {placed, w.strange, relationInitiative}, {placed, w.single, relationUngrouped},
+		{loose, w.next, relationInitiative}, {loose, w.single, relationUngrouped}} {
+		for _, r := range []Request{{Op: "get", ID: c.task.ID}, {Op: "priority", ID: c.task.ID, Version: itemOf(t, w.s, c.task.ID).Version, Item: Item{Priority: "P1"}}} {
+			if got := w.logged(t, l, withKey(r), c.by, 0); len(got.Targets) != 1 || got.Targets[0].Relation != c.relation {
+				t.Errorf("%s of %s: %s, want %s", r.Op, c.task.ID, Encode(got), c.relation)
+			}
+		}
+	}
+	if got := w.logged(t, l, withKey(Request{Op: "task-stop", ID: w.own.ID, Body: "It changes"}), placed, 0); got.Result != accessCommitted || got.Targets[0].Relation != relationPlan {
+		t.Errorf("a stop of its requester's task: %s", Encode(got))
+	}
+	for _, a := range []Actor{placed, loose} {
+		as := assignmentOf(t, w.s, w.ownerOf(t, a))
+		if got := w.logged(t, l, withKey(onIt(OpAssignmentCheckpoint, as, "Halfway")), a, 0); got.Targets[0].Relation != relationSame {
+			t.Errorf("its own checkpoint: %s", Encode(got))
+		}
+		l.taken(t)
+		call(t, w.s, a, Request{Op: OpAssignmentGet, ID: as.ID})
+		call(t, w.s, a, Request{Op: "updates", ID: as.ID})
+		if got := l.taken(t); len(got) != 0 {
+			t.Errorf("its reads of itself are logged: %+v", got)
+		}
+	}
 }
 
 // logged is the one line of r by the session by, which status answers.
@@ -166,7 +206,7 @@ func (w *accessWorld) logged(t *testing.T, l *accessLog, r Request, by Actor, st
 			t.Fatalf("%s: HTTP %d, want %d", r.Op, had, status)
 		}
 	})
-	if (got.Result == accessRefused) != (status != 0) || got.Status != status || got.Op != r.Op || got.Attempt != by.Attempt || got.Request == "" {
+	if (got.Result == accessRefused) != (status != 0) || got.Status != status || got.Op != r.Op || got.Attempt != by.Attempt || (got.Request == "") != slices.Contains(readOps, r.Op) {
 		t.Errorf("%s is logged as %s", r.Op, Encode(got))
 	}
 	return got

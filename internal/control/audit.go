@@ -21,10 +21,11 @@ const (
 	accessFound = 500
 )
 
-// How the work a session names or reads stands to its own.
+// How the work a session names or reads stands to its own. The own work of an
+// assignment's session is that assignment alone.
 const (
-	relationSame       = "same"       // its plan, or its initiative itself; for an initiative's main session also its plans
-	relationPlan       = "plan"       // another plan of its initiative
+	relationSame       = "same"       // its plan, its assignment, or its initiative itself; for an initiative's main session also its plans
+	relationPlan       = "plan"       // another plan of its initiative; for an assignment's session, anything in the one it was placed in
 	relationInitiative = "initiative" // another initiative, or a plan of one
 	relationUngrouped  = "ungrouped"  // another plan, which is in no initiative
 	relationRepository = "repository" // another repository's: always refused, or named only
@@ -322,7 +323,7 @@ func answeredWith(out Response) []string {
 }
 
 // group is where an item belongs.
-type group struct{ repo, plan, initiative string }
+type group struct{ repo, plan, initiative, assignment string }
 
 // placed are the groups of items by ID, in at most two queries. A deleted
 // initiative groups nothing (linkOf).
@@ -357,7 +358,7 @@ func (t *Tx) placed(items []Item) map[string]group {
 		case "plan":
 			g.plan, linked = item.ID, item.ID
 		case KindAssignment:
-			linked = item.ID
+			g.assignment, linked = item.ID, item.ID
 		case "task":
 			g.plan = item.Plan
 		}
@@ -375,12 +376,16 @@ func (t *trail) relation(g group) string {
 	switch {
 	case g.repo != t.line.Repo:
 		return relationRepository
+	case g.assignment != "" && g.assignment == t.line.Assignment:
+		return relationSame
 	case g.plan != "" && g.plan == t.line.Plan:
 		return relationSame
 	case g.initiative == "":
 		return relationUngrouped
 	case g.initiative != t.line.Initiative:
 		return relationInitiative
+	case t.line.Assignment != "":
+		return relationPlan
 	case g.plan == "" || t.line.Plan == "":
 		return relationSame
 	}

@@ -60,6 +60,8 @@ own session's alone.
 Every session request that changes an assignment gets a `session-access` line,
 within its own group too, whatever its result. The line of an assignment's
 session has its `assignment` and `parent`, and `role` is then the assignment's.
+Only that assignment is its own work (`same`): what it does to a plan of the
+initiative it was placed in, or to its requester's task, is logged as `plan`.
 A target that is an assignment has its `parent`; work a spawn names is a target
 `for`. Lines hold identifiers and outcomes, never an objective, a checkpoint, a
 result, a reason or a key. To follow one assignment:
