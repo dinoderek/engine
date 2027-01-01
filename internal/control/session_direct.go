@@ -81,8 +81,8 @@ func pendingMove(tx *Tx, task Item) Attempt {
 	return Attempt{}
 }
 
-// director is the task, plan or initiative whose session the actor named name
-// is, or "" for the operator and the coordinator.
+// director is the task, plan, initiative or assignment whose session the actor
+// named name is, or "" for the operator and the coordinator.
 func (t *Tx) director(name string) string { return t.attempt(name).sessionKey() }
 
 // directorText names who directs work, as updates say it: the session of the
@@ -99,9 +99,13 @@ func directorText(id string) string {
 func (at Attempt) DirectedBy() string { return directorText(at.Director) }
 
 // sessionName is the display name of the task, plan or initiative whose session
-// a is, or of the plan it prepares.
+// a is, or of the plan it prepares, or the ID of its assignment, which has none.
 func sessionName(tx *Tx, a Actor) string {
-	item := tx.item(tx.attempt(a.Attempt).sessionKey())
+	key := tx.attempt(a.Attempt).sessionKey()
+	if assignmentRef.MatchString(key) {
+		return key
+	}
+	item := tx.item(key)
 	return WorkName(tx.item(item.Repo), item)
 }
 

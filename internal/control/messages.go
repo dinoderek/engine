@@ -119,7 +119,7 @@ func messageListing(tx *Tx, a Actor, r Request) Response {
 			break
 		}
 	}
-	if r.Op == "updates" && r.ID != "" && reads.item(tx.item(r.ID)) {
+	if r.Op == "updates" && r.ID != "" && reads.item(tx.subject(r.ID)) {
 		out.Questions = tx.QuestionStatuses(r.ID)
 	}
 	return out
@@ -270,10 +270,10 @@ func (s Service) Authenticate(token, operatorToken string) (Actor, error) {
 			return problem(401, "invalid credential")
 		}
 		at, _ := tx.Attempt(a.Attempt)
-		// The retry of a session's own wait, stop or move must reach its receipt:
+		// The retry of a session's own end, such as a wait, stop or move, must reach its receipt:
 		// Execute refuses that ended execution everything else
 		// (authorizeExecution).
-		if item, _ := tx.Item(at.Item); at.Reason != endPlanning && at.Reason != EndWaiting && at.Reason != EndStopped && at.OwnMove.IsZero() && (at.State == "ended" || !tx.currentAttempt(item, at)) {
+		if item, _ := tx.Item(at.Item); !slices.Contains(ownEnds, at.Reason) && at.OwnMove.IsZero() && (at.State == "ended" || !tx.currentAttempt(item, at)) {
 			return problem(403, "execution credential has ended")
 		}
 		actor = a

@@ -75,8 +75,8 @@ func TestALineSaysWhoseWorkASessionTouched(t *testing.T) {
 		}
 		home[role] = h
 	}
-	near, strange := accessTarget{"item", w.near.ID, w.sibling.ID, w.in.ID, relationPlan}, accessTarget{"item", w.strange.ID, w.cross.ID, w.other.ID, relationInitiative}
-	single, far := accessTarget{"item", w.single.ID, w.alone.ID, "", relationUngrouped}, accessTarget{"item", w.farTask.ID, w.farPlan.ID, "", relationRepository}
+	near, strange := accessTarget{"item", w.near.ID, w.sibling.ID, w.in.ID, relationPlan, ""}, accessTarget{"item", w.strange.ID, w.cross.ID, w.other.ID, relationInitiative, ""}
+	single, far := accessTarget{"item", w.single.ID, w.alone.ID, "", relationUngrouped, ""}, accessTarget{"item", w.farTask.ID, w.farPlan.ID, "", relationRepository, ""}
 	for role, a := range map[string]Actor{KindInitiative: w.main, "planning": w.planning, "planner": w.planner, "executor": w.executor} {
 		for _, c := range []struct {
 			r      Request
@@ -210,9 +210,9 @@ func TestAMoveIsLoggedWithBothItsEnds(t *testing.T) {
 	t.Parallel()
 	w, l := auditedWorld(t)
 	r := Request{Op: "edit", ID: w.next.ID, Version: itemOf(t, w.s, w.next.ID).Version, Set: []string{"plan"}, Item: Item{Plan: w.alone.ID}, Key: Secret()}
-	was := accessTarget{"item", w.next.ID, w.plan.ID, w.in.ID, relationSame}
-	to := accessTarget{"to", w.alone.ID, w.alone.ID, "", relationUngrouped}
-	now := accessTarget{"now", w.next.ID, w.alone.ID, "", relationUngrouped}
+	was := accessTarget{"item", w.next.ID, w.plan.ID, w.in.ID, relationSame, ""}
+	to := accessTarget{"to", w.alone.ID, w.alone.ID, "", relationUngrouped, ""}
+	now := accessTarget{"now", w.next.ID, w.alone.ID, "", relationUngrouped, ""}
 	stale := r
 	stale.Version--
 	if got := l.one(t, func() { reject(t, w.s, w.main, stale, 409) }); got.Result != accessRefused || !slices.Equal(got.Targets, []accessTarget{was, to}) {
@@ -227,7 +227,7 @@ func TestAMoveIsLoggedWithBothItsEnds(t *testing.T) {
 	// A plan taken to another initiative is logged with both of them.
 	r = linking(w.sibling.ID, InitiativeLink{ID: w.other.ID}, fieldInitiative)
 	r.Version = itemOf(t, w.s, w.sibling.ID).Version
-	want := []accessTarget{{"item", w.sibling.ID, w.sibling.ID, w.in.ID, relationPlan}, {"to", w.other.ID, "", w.other.ID, relationInitiative}, {"now", w.sibling.ID, w.sibling.ID, w.other.ID, relationInitiative}}
+	want := []accessTarget{{"item", w.sibling.ID, w.sibling.ID, w.in.ID, relationPlan, ""}, {"to", w.other.ID, "", w.other.ID, relationInitiative, ""}, {"now", w.sibling.ID, w.sibling.ID, w.other.ID, relationInitiative, ""}}
 	if got := l.one(t, func() { call(t, w.s, w.executor, r) }); !slices.Equal(got.Targets, want) {
 		t.Errorf("a plan's move: %s", Encode(got))
 	}
@@ -321,7 +321,7 @@ func TestEveryKindOfAnswerIsCounted(t *testing.T) {
 		}
 	}
 	got := l.one(t, func() { call(t, w.s, w.executor, Request{Op: "reply", ReplyTo: said.ID, Body: "x"}) })
-	if want := (accessTarget{"reply", strange.ID, w.cross.ID, w.other.ID, relationInitiative}); !slices.Contains(got.Targets, want) {
+	if want := (accessTarget{"reply", strange.ID, w.cross.ID, w.other.ID, relationInitiative, ""}); !slices.Contains(got.Targets, want) {
 		t.Errorf("the reply: %s", Encode(got))
 	}
 	// One refused before any transaction still says whose it was.
@@ -343,7 +343,7 @@ func TestAFollowUpIsLoggedWithItsRepair(t *testing.T) {
 	}{{first, accessCommitted, "created"}, {report(), accessCommitted, "reused"}, {first, accessReplayed, "created"}} {
 		var repair Repair
 		got := l.one(t, func() { repair = *call(t, w.s, w.executor, c.r).Repair })
-		want := accessTarget{"repair", repair.Task, repair.Plan, "", relationUngrouped}
+		want := accessTarget{"repair", repair.Task, repair.Plan, "", relationUngrouped, ""}
 		if got.Result != c.result || repair.Disposition != c.disposition || !slices.Contains(got.Targets, want) {
 			t.Errorf("a %s repair: %s", repair.Disposition, Encode(got))
 		}

@@ -147,6 +147,7 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	defaultReportSettings(t, s, ops)
 	changeReads(t, s, ops)
 	initiativeReads(t, s, ops)
+	noAssignments(t, s, ops)
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" && name != "timeline-floor" {
 			t.Errorf("the fixture has no %s read", name)

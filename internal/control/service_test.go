@@ -14,7 +14,7 @@ var op = Actor{Name: "operator", Role: "operator"}
 
 func service(t *testing.T) Service {
 	t.Helper()
-	return Service{Store: seededStore(t), Now: func() time.Time { return time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC) }}
+	return Service{Store: seededStore(t), Now: func() time.Time { return time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC) }, Delegation: true}
 }
 
 func call(t *testing.T, s Service, a Actor, r Request) Response {

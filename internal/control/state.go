@@ -154,12 +154,13 @@ func approved(tx *Tx, item Item) bool {
 }
 
 // Root is the plan that approves and coordinates item: a task's plan, or a
-// plan itself. An initiative, which no one approves or runs, has none.
+// plan itself. An initiative or an assignment, which no one approves or runs,
+// has none.
 func Root(tx *Tx, item Item) Item {
 	switch item.Kind {
 	case "task":
 		return tx.item(item.Plan)
-	case KindInitiative:
+	case KindInitiative, KindAssignment:
 		return Item{}
 	}
 	return item
@@ -338,6 +339,9 @@ func (s Service) setAttempt(id, state, window, paneKey, branch string) error {
 				return nil
 			}
 			return problem(409, "execution has ended")
+		}
+		if state == "ended" && assignmentRef.MatchString(at.Item) {
+			return problem(409, "%s ends with its assignment, %s, not alone", id, at.Item)
 		}
 		if !slices.Contains([]string{"dispatching", "running", "ended"}, state) {
 			return problem(400, "invalid execution state")
