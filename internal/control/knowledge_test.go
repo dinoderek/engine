@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -192,6 +193,37 @@ func TestKnowledgeIncomplete(t *testing.T) {
 		if p := matches(t, s.Store, id, term); !p.Complete || len(p.Hits) != 1 {
 			t.Error(term, p)
 		}
+	}
+}
+
+// The index tries an unreadable file again and again. A pass that finds
+// nothing new ends no cursor.
+func TestKnowledgeRetryKeepsACursor(t *testing.T) {
+	t.Parallel()
+	c := newSearchCase(t)
+	c.put("a", "evidence", "", 0)
+	c.put("b", "evidence", "", 0)
+	lost := call(t, c.s, op, putFileRequest(c.in.ID, "lost", []byte("lost"))).Files[0]
+	if err := os.Remove(blobPath(c.s.Store.ArchiveDir(), lost.Hash)); err != nil {
+		t.Fatal(err)
+	}
+	drainKnowledge(t, c.s.Store)
+	first := c.search(SearchRequest{Query: "evidence", Limit: 1})
+	before := savedKnowledge(t, c.s.Store, c.in.ID)
+	due := before
+	due.Retry = 0
+	if err := c.s.Store.knowledge.run(t.Context(), true, func(tx *Tx) error {
+		tx.exec("UPDATE progress SET data=? WHERE initiative=?", tx.encode(due), c.in.ID)
+		return tx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	drainKnowledge(t, c.s.Store)
+	if after := savedKnowledge(t, c.s.Store, c.in.ID); after.Pass == before.Pass || !after.Missing {
+		t.Fatalf("no second pass: %+v", after)
+	}
+	if got := c.search(SearchRequest{Query: "evidence", Limit: 1, After: first.Next}); !slices.Equal(hitNames(got), []string{"document b"}) {
+		t.Errorf("after %+v: %+v", first, got)
 	}
 }
 

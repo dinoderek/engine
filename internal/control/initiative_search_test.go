@@ -248,11 +248,8 @@ func TestSearchPagesOnceThroughWhatItRanked(t *testing.T) {
 	refused("no word", c.in.ID, SearchRequest{Query: "--"}, 400, "")
 	refused("a plan", c.plan.ID, SearchRequest{Query: "evidence"}, 404, "")
 
-	// The same words in another case, and another limit, go on. A pass that
-	// finds nothing new changes nothing.
+	// The same words in another case, and another limit, go on.
 	c.search(SearchRequest{Query: "Evidence", Limit: 3, After: next})
-	drainKnowledge(t, c.s.Store)
-	c.search(SearchRequest{Query: "evidence", After: next})
 	c.put("more.md", "evidence", "", 0)
 	refused("before the index has it", c.in.ID, SearchRequest{Query: "evidence", After: next}, 409, ReasonSearchChanged)
 	drainKnowledge(t, c.s.Store)
