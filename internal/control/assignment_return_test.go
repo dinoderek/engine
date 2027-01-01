@@ -253,23 +253,19 @@ func TestAStopTakesItsTreeOnlyWhenAsked(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 	}
-	// The lowest stopped first, so its pointer is where its requester reads it.
-	if got := noticesOn(t, w.s, top.ID); !slices.ContainsFunc(got, func(u Update) bool { return u.About.Assignment == queued.ID }) {
-		t.Errorf("%s lacks the pointer to %s: %s", top.ID, queued.ID, Encode(got))
-	}
-	for _, id := range []string{w.own.ID, w.in.ID} {
-		for _, u := range noticesOn(t, w.s, id) {
-			if u.About.Assignment == queued.ID {
-				t.Errorf("%s has the pointer to a child: %s", id, Encode(u))
-			}
-		}
-	}
 	// One below may stop all above it, and itself: its retry finds the reply.
 	top, l := started(t, w.s, spawned(t, w.s, w.executor, "Top again"))
-	_, c := started(t, w.s, spawned(t, w.s, l, "Child"))
+	child, c := started(t, w.s, spawned(t, w.s, l, "Child"))
+	grandchild := spawned(t, w.s, c, "Grandchild")
 	r = stop(top.ID, true)
 	r.Key = "from below"
 	call(t, w.s, c, r)
+	// The lowest stopped first, so its pointer went to whoever asked for it.
+	for id, want := range map[string]bool{child.ID: true, top.ID: false, w.own.ID: false, w.in.ID: false} {
+		if got := slices.ContainsFunc(noticesOn(t, w.s, id), func(u Update) bool { return u.About.Assignment == grandchild.ID }); got != want {
+			t.Errorf("%s has the pointer to the grandchild: %v", id, got)
+		}
+	}
 	call(t, w.s, c, r)
 	reject(t, w.s, c, Request{Op: "get", ID: w.own.ID}, 403)
 	for name, r := range map[string]Request{"a tree": {Op: OpAssignmentRetry, ID: top.ID, Version: 1, Tree: true}, "a wait": {Op: OpAssignmentCheckpoint, ID: top.ID, Body: "x", WaitFor: []string{"s1"}}} {
