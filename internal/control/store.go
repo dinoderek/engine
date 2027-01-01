@@ -16,6 +16,7 @@ import (
 // lock on a crash. Reads run in WAL read transactions on a small read-only
 // pool, beside the one writer connection (Store.Read, Store.Write).
 type Store struct {
+	knowledge  knowledgeDB
 	mergeCalls sync.Map // task ID to mergeCall for the lifetime of a host call
 	// mu guards lock and the handles against a concurrent Close.
 	mu      sync.RWMutex
@@ -104,7 +105,7 @@ func (s *Store) Close() error {
 	if s.lock == nil {
 		return nil
 	}
-	err := errors.Join(s.closeDatabases(), s.lock.Close())
+	err := errors.Join(s.knowledge.close(), s.closeDatabases(), s.lock.Close())
 	s.lock = nil
 	return err
 }

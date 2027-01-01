@@ -1,37 +1,43 @@
-# An initiative's files and index
+# Initiative documents and search
 
-> **Owns:** an initiative's files, their versions and lines, its measurements, and what `load` and `outcomes` read. **Not here:** the brief and the rights (`initiatives.md`), what a session keeps in which document (`plugins/engine/skills/engine/references/documents.md`), blob storage and backups (`run-archive.md`).
+> **Owns:** files, measurements, startup context, outcomes and the derived search index. **Not here:** access (`initiatives.md`), session practices (`plugins/engine/skills/engine/references/documents.md`), archive storage (`run-archive.md`).
 
-## Loading an initiative
+## Starting context
 
-`engine initiative load` is all a new conversation starts from: the brief, and
-the index, a line for each document. The initiative's own session loads it at
-each round (`initiative-rounds.md`). With the skill's `load` mode the operator's
-sessions and any session of the repository may too. Reading it changes no record and takes nothing over. Nothing checks which
-documents are read, nor prescribes which there are.
+`engine initiative load` reads the brief and each visible file's description.
+Files without descriptions are counted. Any repository session can load
+without taking over. The initiative session loads each round (`initiative-rounds.md`).
 
-The index is built from the lines the files carry, so no one keeps a list that
-can go stale. A file without a line is only counted, which keeps raw output out
-of a new conversation.
-
-`engine initiative outcomes` lists the ended plans with their result and lesson,
-and every finished task with the line its merge request gave, also of a plan
-that goes on.
+`engine initiative outcomes` lists ended plans with results and lessons,
+and finished tasks even on continuing plans.
 
 ## Files
 
-`file put` adds a version, listed once the server has checked its whole hash.
-`--about` sets the file's line; a version without one keeps the line before it.
+`file put` publishes after whole-file hash verification. Omitting `--about`
+retains the description. Save over the version read (`savesOver`). Every
+part checks it and the last decides. On `control.ReasonFileVersion` the
+command shows intervening changes (`changedSince`). Merge them before retrying.
 
-**A save names the version it was made from** (`savesOver`), so that two
-conversations cannot undo each other's changes. Every part of an upload is
-checked, and the last one decides. Over an existing file, a save with another
-version or none is refused with the reason `control.ReasonFileVersion`; the
-command then shows what changed since the version it named (`changedSince`).
+`file rm` hides all versions until `file restore`. Hidden versions count
+towards `control.InitiativeBytesLimit`. A reading (`measure add`) naming a
+file pins its version.
 
-`file rm` hides every version until `file restore`. Hidden
-versions count towards the limit too (`control.InitiativeBytesLimit`).
+## Full-text index
 
-## Measurements
+`engine serve` builds an owner-only FTS5 database beside the control
+database (`<db>.knowledge-v1`). It covers the brief, latest visible files
+(including undescribed files), open and closed findings, linked plan titles,
+results and lessons, and completed task titles and results. Files contribute
+name and description, plus text for valid UTF-8 without NUL. The worker
+verifies one compressed file per batch and indexes its text together so
+words can span reads. Searches need no archive access.
 
-A reading (`measure add`) that names a file pins its version.
+A source write changes its initiative's revision transactionally, including
+both sides of moves. Reads validate each candidate against live records.
+Only a finished pass at the current revision certifies coverage. Missing
+or damaged blobs leave partial results and retry after a minute. Repair
+them from the archive backup.
+
+Progress commits with each batch. Restart resumes it. Backups omit the
+index. To rebuild after damage or restore, stop the server, move the
+sidecar and its WAL and shared-memory files aside together, then restart.

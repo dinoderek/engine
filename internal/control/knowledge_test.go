@@ -1,0 +1,363 @@
+package control
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func drainKnowledge(t *testing.T, s *Store) {
+	t.Helper()
+	w := knowledgeWorker{store: s}
+	for range 500 {
+		more, err := w.step(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !more {
+			return
+		}
+	}
+	t.Fatal("worker did not settle")
+}
+
+func matches(t *testing.T, s *Store, id string, terms ...string) knowledgePage {
+	t.Helper()
+	var p knowledgePage
+	if err := s.Read(t.Context(), func(tx *Tx) error {
+		var err error
+		p, err = tx.knowledgeMatches(id, terms, 0)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestKnowledgeExistingArchive(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	// First read ends inside a multi-byte rune. The other term is over
+	// a megabyte away. No About line is needed for deliberate search.
+	data := strings.Repeat(" ", knowledgeChunk-1) + "ÉCLAIR " + strings.Repeat("archive evidence ", 1<<16) + "terminus"
+	f := InitiativeFile{Name: "raw.md", Hash: digest([]byte(data)), Size: int64(len(data)), Version: 1}
+	storeWrite(t, s, func(tx *Tx) {
+		tx.addInitiativeFile(in.ID, f)
+		tx.exec("DELETE FROM knowledge_revision")
+	})
+	saveKnowledgeBlob(t, s.Store, f, data)
+	if p := matches(t, s.Store, in.ID, "goal"); p.Complete {
+		t.Fatal(p)
+	}
+	w := knowledgeWorker{store: s.Store}
+	for range 3 {
+		if _, err := w.step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := w.step(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	path := s.Store.path
+	if err := s.Store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	start := time.Now()
+	drainKnowledge(t, db)
+	t.Logf("indexed %d bytes in %s", len(data), time.Since(start))
+	if p := matches(t, db, in.ID, "éclair", "terminus"); !p.Complete || len(p.Sources) != 1 || p.Sources[0].Name != f.Name {
+		t.Fatal(p)
+	}
+	if err := db.Read(t.Context(), func(tx *Tx) error {
+		if got := tx.item(in.ID); got.Version != in.Version || got.Body != in.Body {
+			t.Error(got)
+		}
+		return tx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A restored database has no derived file. Its archive suffices.
+	backup := filepath.Join(t.TempDir(), "saved")
+	if err := db.Backup(t.Context(), backup); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(BackupArchive(backup), filepath.Join(filepath.Dir(backup), ArchiveDirName)); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := Open(backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = restored.Close() }()
+	drainKnowledge(t, restored)
+	if p := matches(t, restored, in.ID, "terminus"); !p.Complete || len(p.Sources) != 1 {
+		t.Fatal(p)
+	}
+	if err := os.Remove(blobPath(db.ArchiveDir(), f.Hash)); err != nil {
+		t.Fatal(err)
+	}
+	drainKnowledge(t, db)
+	if p := matches(t, db, in.ID, "terminus"); !p.Complete || len(p.Sources) != 1 {
+		t.Fatal(p)
+	}
+}
+
+func TestKnowledgeReplacement(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	id := newInitiative(t, s, repo.ID).ID
+	put := putFileRequest(id, "report.txt", []byte("earlier"))
+	call(t, s, op, put)
+	drainKnowledge(t, s.Store)
+	var old knowledgeSource
+	if err := s.Store.Read(t.Context(), func(tx *Tx) error {
+		old = tx.knowledgeSource(tx.item(id), "document", put.File.Name)
+		return tx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	call(t, s, op, saveOver(putFileRequest(id, put.File.Name, []byte("later")), 1))
+	if p := matches(t, s.Store, id, "earlier"); p.Complete || len(p.Sources) != 0 {
+		t.Fatal(p)
+	}
+	if err := s.Store.publishKnowledge(t.Context(), id, knowledgeProgress{Pass: "stale"}, []knowledgeSource{old}); !errors.Is(err, errKnowledgeChanged) {
+		t.Fatal(err)
+	}
+	drainKnowledge(t, s.Store)
+	if p := matches(t, s.Store, id, "later"); !p.Complete || len(p.Sources) != 1 || p.Sources[0].Version != 2 {
+		t.Fatal(p)
+	}
+	hide := Request{Op: OpFileRemove, ID: id, File: &InitiativeFileRequest{Name: put.File.Name}}
+	call(t, s, op, hide)
+	if p := matches(t, s.Store, id, "later"); p.Complete || len(p.Sources) != 0 {
+		t.Fatal(p)
+	}
+	drainKnowledge(t, s.Store)
+	hide.Op = OpFileRestore
+	call(t, s, op, hide)
+	drainKnowledge(t, s.Store)
+	if p := matches(t, s.Store, id, "later"); !p.Complete || len(p.Sources) != 1 {
+		t.Fatal(p)
+	}
+}
+
+func TestKnowledgeIncomplete(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	id := newInitiative(t, s, repo.ID).ID
+	binary := putFileRequest(id, "binary.data", []byte("unreadable\x00text"))
+	binary.File.About = "photograph"
+	call(t, s, op, binary)
+	good := call(t, s, op, putFileRequest(id, "good", []byte("healthy"))).Files[0]
+	damaged := call(t, s, op, putFileRequest(id, "damaged", []byte("lost"))).Files[0]
+	absent := call(t, s, op, putFileRequest(id, "absent", []byte("missing"))).Files[0]
+	if err := os.Remove(blobPath(s.Store.ArchiveDir(), absent.Hash)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blobPath(s.Store.ArchiveDir(), damaged.Hash), []byte("broken gzip"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	drainKnowledge(t, s.Store)
+	for term, want := range map[string]int{"healthy": 1, "photograph": 1, "binary": 1, "unreadable": 0, "lost": 0, "missing": 0} {
+		if p := matches(t, s.Store, id, term); p.Complete || len(p.Sources) != want {
+			t.Error(term, p)
+		}
+	}
+	saveKnowledgeBlob(t, s.Store, absent, "missing")
+	saveKnowledgeBlob(t, s.Store, damaged, "lost")
+	if err := os.Remove(blobPath(s.Store.ArchiveDir(), good.Hash)); err != nil {
+		t.Fatal(err)
+	}
+	call(t, s, op, Request{Op: OpFinding, ID: id, Body: "New evidence"})
+	drainKnowledge(t, s.Store)
+	for _, term := range []string{"lost", "missing", "healthy"} {
+		if p := matches(t, s.Store, id, term); !p.Complete || len(p.Sources) != 1 {
+			t.Error(term, p)
+		}
+	}
+}
+
+func saveKnowledgeBlob(t *testing.T, s *Store, f InitiativeFile, data string) {
+	t.Helper()
+	path := blobPath(s.ArchiveDir(), f.Hash)
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if err := (Service{Store: s}).storeInitiativeBlob(&InitiativeFileRequest{Size: f.Size, Hash: f.Hash}, []byte(data)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestKnowledgeOutcomes(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	other := newInitiative(t, s, repo.ID)
+	plan := newPlanIn(t, s, op, in, false)
+	task := newTask(t, s, repo.ID, plan.ID)
+	var finding InitiativeFinding
+	storeWrite(t, s, func(tx *Tx) {
+		finding = tx.AddInitiativeFinding(InitiativeFinding{Initiative: in.ID, Text: "insight"})
+		plan.State, plan.Initiative.Result, plan.Initiative.Lesson = "done", "measured", "practice"
+		plan.Body = "privatecard"
+		tx.PutItem(plan)
+		task.State, task.Result = "done", "unchanged"
+		tx.PutItem(task)
+	})
+	drainKnowledge(t, s.Store)
+	for _, term := range []string{"goal", "measured", "practice", "insight", "unchanged"} {
+		if p := matches(t, s.Store, in.ID, term); !p.Complete || len(p.Sources) != 1 {
+			t.Error(term, p)
+		}
+		if p := matches(t, s.Store, other.ID, term); term != "goal" && len(p.Sources) != 0 {
+			t.Error(term, p)
+		}
+	}
+	if p := matches(t, s.Store, in.ID, "privatecard"); len(p.Sources) != 0 {
+		t.Fatal(p)
+	}
+	storeWrite(t, s, func(tx *Tx) {
+		finding.Closed = s.now()
+		tx.PutInitiativeFinding(finding)
+		plan.Initiative.Result = "amended"
+		tx.PutItem(plan)
+	})
+	if p := matches(t, s.Store, in.ID, "measured"); p.Complete || len(p.Sources) != 0 {
+		t.Fatal(p)
+	}
+	drainKnowledge(t, s.Store)
+	if p := matches(t, s.Store, in.ID, "insight"); !p.Complete || len(p.Sources) != 1 || p.Sources[0].Status != "closed" {
+		t.Fatal(p)
+	}
+	storeWrite(t, s, func(tx *Tx) {
+		plan.Initiative.ID = other.ID
+		tx.PutItem(plan)
+	})
+	for _, id := range []string{in.ID, other.ID} {
+		if p := matches(t, s.Store, id, "unchanged"); p.Complete || len(p.Sources) != 0 {
+			t.Fatal(id, p)
+		}
+	}
+	drainKnowledge(t, s.Store)
+	if p := matches(t, s.Store, other.ID, "unchanged"); !p.Complete || len(p.Sources) != 1 {
+		t.Fatal(p)
+	}
+	storeWrite(t, s, func(tx *Tx) {
+		task.State = "todo"
+		tx.PutItem(task)
+	})
+	if p := matches(t, s.Store, other.ID, "unchanged"); p.Complete || len(p.Sources) != 0 {
+		t.Fatal(p)
+	}
+	storeWrite(t, s, func(tx *Tx) {
+		other.Deleted = &Deletion{}
+		tx.PutItem(other)
+	})
+	if p := matches(t, s.Store, other.ID, "amended"); len(p.Sources) != 0 {
+		t.Fatal(p)
+	}
+	drainKnowledge(t, s.Store)
+	storeWrite(t, s, func(tx *Tx) { other.Deleted = nil; tx.PutItem(other) })
+	drainKnowledge(t, s.Store)
+	if p := matches(t, s.Store, other.ID, "amended"); !p.Complete || len(p.Sources) != 1 {
+		t.Fatal(p)
+	}
+}
+
+// Hold the final validation snapshot while a competing write commits.
+// Even a sidecar commit *after* that replacement cannot publish old text
+// to a new reader. No control writer is held by the index transaction.
+func TestKnowledgeConcurrentPublication(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	id := newInitiative(t, s, repo.ID).ID
+	f := call(t, s, op, putFileRequest(id, "memo", []byte("vanished"))).Files[0]
+	if err := s.Store.knowledge.open(s.Store.path); err != nil {
+		t.Fatal(err)
+	}
+	var src knowledgeSource
+	if err := s.Store.Read(t.Context(), func(tx *Tx) error {
+		src = tx.knowledgeSource(tx.item(id), "document", f.Name)
+		return tx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ready, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	s.Store.Trace(func(q string, _ []any) {
+		if strings.HasPrefix(q, "SELECT data,hidden FROM initiative_files") {
+			close(ready)
+			<-release
+		}
+	})
+	go func() {
+		done <- s.Store.publishKnowledge(t.Context(), id, knowledgeProgress{Pass: "running"}, []knowledgeSource{src})
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("did not validate: %v", err)
+	case <-ready:
+	}
+	s.Store.Trace(nil)
+	err := s.Store.Write(t.Context(), func(tx *Tx) error { tx.hideInitiativeFile(id, f.Name, true); return tx.Err() })
+	close(release)
+	if e := <-done; err != nil || e != nil {
+		t.Fatal(err, e)
+	}
+	if p := matches(t, s.Store, id, "vanished"); p.Complete || len(p.Sources) != 0 {
+		t.Fatal(p)
+	}
+	drainKnowledge(t, s.Store)
+	if p := matches(t, s.Store, id, "vanished"); !p.Complete || len(p.Sources) != 0 {
+		t.Fatal(p)
+	}
+}
+
+func TestKnowledgeBoundedPages(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	storeWrite(t, s, func(tx *Tx) {
+		for range knowledgeBatch + 1 {
+			tx.AddInitiativeFinding(InitiativeFinding{Initiative: in.ID, Text: "evidence"})
+		}
+	})
+	drainKnowledge(t, s.Store)
+	e := explaining{t: t, db: s.Store.knowledge.readers}
+	e.explain(t.Context(), knowledgeQuery, knowledgeExpression(in.ID, []string{"evidence"}), 0, in.ID, knowledgeBatch)
+	plan := strings.Join(e.plans, " ")
+	if !strings.Contains(plan, "VIRTUAL TABLE INDEX") || strings.Contains(plan, "TEMP B-TREE") || !strings.Contains(plan, "INTEGER PRIMARY KEY") {
+		t.Fatal(plan)
+	}
+	first := matches(t, s.Store, in.ID, "evidence")
+	if !first.Complete || len(first.Sources) != knowledgeBatch {
+		t.Fatal(first)
+	}
+	if err := s.Store.Read(t.Context(), func(tx *Tx) error {
+		second, err := tx.knowledgeMatches(in.ID, []string{"evidence"}, first.After)
+		if len(second.Sources) != 1 || second.After <= first.After {
+			t.Error(second)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -19,6 +19,7 @@ import (
 // A failed query leaves the Tx failed: every later accessor returns the zero
 // value, and the Read or Write returns the first error, a Write rolling back.
 type Tx struct {
+	store *Store
 	// Retain the pre-sweep targets of incoming pane picks without timestamps.
 	expired map[int]bool
 	ctx     context.Context
@@ -82,7 +83,7 @@ func (s *Store) run(ctx context.Context, write bool, fn func(*Tx) error) error {
 	// released its connection.
 	defer func() { cache.prepare(ctx, q.missed) }()
 	defer func() { _ = tx.Rollback() }()
-	t := &Tx{ctx: ctx, q: q, write: write}
+	t := &Tx{store: s, ctx: ctx, q: q, write: write}
 	if trace != nil {
 		t.q = tracing{q, trace}
 	}
