@@ -21,13 +21,14 @@ func (s Service) asked(tx *Tx, a Actor) bool {
 	return a.Role == "worker" && operatorSpokeOf(tx, executionOwner(tx, a), tx.attempt(a.Attempt), s.now())
 }
 
-// tells allows a message on any initiative, plan or task of the repository.
+// tells allows a message on any initiative, plan, task or assignment of the
+// repository.
 func tells(tx *Tx, own Item, r Request) error {
-	item, _ := tx.Item(r.ID)
+	item := tx.subject(r.ID)
 	if item.ID != "" && item.Kind != "repo" && item.Repo == own.Repo && item.Deleted == nil {
 		return nil
 	}
-	return problem(403, "the session of %s writes on an initiative, a plan or a task of its repository", own.ID)
+	return problem(403, "the session of %s writes on an initiative, a plan, a task or an assignment of its repository", own.ID)
 }
 
 // begun reports whether plan was approved, so that a change of it takes

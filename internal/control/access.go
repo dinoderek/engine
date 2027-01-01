@@ -28,7 +28,7 @@ const (
 var accessOps = map[access][]string{
 	accessRead: {"get", "list", "attempts", "updates", "plan-view", "merge-queue", "unattended-show", OpChangePreview,
 		"reviews", "review-metrics", "review-export", "timeline", "timeline-floor", "timeline-export",
-		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList, OpSearch, OpFindingGet, OpAssignmentGet, OpAssignmentList},
+		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList, OpSearch, OpFindingGet, OpAssignmentGet, OpAssignmentShow, OpAssignmentList},
 	accessWork: {"create", "edit", "priority", "conversion-preview", "delivery", "say", "reply",
 		"run", "stop", "task-stop", "task-resume", "task-move", "task-wait", "drop", "reopen", "cancel", "task-cancel",
 		OpFinding, OpFindingClose, OpFilePut, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules,

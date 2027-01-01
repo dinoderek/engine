@@ -228,6 +228,13 @@ func (t *trail) did(tx *Tx, r Request, out Response) {
 		if out.Assignment != nil {
 			t.wrote(tx, "now", out.Assignment.ID)
 		}
+		for i, as := range out.Assignments { // a stopped tree
+			if i == accessNamed {
+				t.line.More += len(out.Assignments) - i
+				break
+			}
+			t.wrote(tx, "now", as.ID)
+		}
 	default:
 		t.found(tx, out)
 		t.line.Whole = r.Op == "timeline-floor" || r.Op == "review-metrics" && (r.Filter == nil || r.Filter.Plan == "" && r.Filter.Task == "")
@@ -311,6 +318,18 @@ func answeredWith(out Response) []string {
 	for _, e := range out.Queue {
 		ids = append(ids, e.Task)
 	}
+	if c := out.Context; c != nil {
+		ids = append(ids, c.Assignment.ID)
+		if c.Initiative != nil {
+			ids = append(ids, c.Initiative.ID)
+		}
+		for _, w := range c.Work {
+			ids = append(ids, w.ID)
+		}
+		for _, child := range c.Children {
+			ids = append(ids, child.ID)
+		}
+	}
 	if out.Export != nil {
 		for _, r := range out.Export.Reviews {
 			ids = append(ids, r.Task)
@@ -393,9 +412,13 @@ func (t *trail) relation(g group) string {
 }
 
 // crosses reports whether the line is worth its place: it is about another
-// group's work, a refusal of access, or a delegation, in whichever group.
+// group's work, a refusal of access, or a delegation or a change of its files,
+// in whichever group.
 func (l accessLine) crosses() bool {
 	if slices.Contains(delegationOps, l.Op) || l.Status == 403 || l.Whole || l.More > 0 {
+		return true
+	}
+	if slices.Contains([]string{OpFilePut, OpFileRemove, OpFileRestore}, l.Op) && slices.ContainsFunc(l.Targets, func(t accessTarget) bool { return IsAssignment(t.ID) }) {
 		return true
 	}
 	for relation := range l.Found {

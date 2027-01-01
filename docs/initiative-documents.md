@@ -28,3 +28,6 @@ command shows intervening changes (`changedSince`). Merge them before retrying.
 versions until `file restore`. Hidden versions count
 towards `control.InitiativeBytesLimit`. A reading (`measure add`) naming a
 file pins its version.
+
+An assignment (`focused-sessions.md`) keeps files by the same rules, under its
+own ID. Save there only what belongs to no initiative: no index covers them.

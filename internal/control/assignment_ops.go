@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -27,6 +28,8 @@ func (s Service) assignments(tx *Tx, a Actor, r Request) (Response, error) {
 	switch r.Op {
 	case OpAssignmentGet:
 		return Response{Assignment: &as, Attempts: tx.AttemptsFor(as.ID)}, nil
+	case OpAssignmentShow:
+		return Response{Context: contextOf(tx, a, as)}, nil
 	case OpAssignmentStop:
 		return s.stopAssignment(tx, a, r, as)
 	case OpAssignmentRetry:
@@ -64,10 +67,30 @@ func (s Service) spawn(tx *Tx, a Actor, r Request) (Response, error) {
 	as.Updated, as.Root = as.Created, as.ID
 	if parent, ok := tx.Assignment(by.ID); ok {
 		as.Parent, as.Root = parent.ID, parent.Root
+		if err := passesOn(tx, parent, as); err != nil {
+			return Response{}, err
+		}
+	}
+	if as.Asked, err = askedFor(tx, a, r.Assignment.Quote); err != nil {
+		return Response{}, err
 	}
 	tx.addAssignment(as, request, digest)
 	tx.AppendUpdate(a, Request{ID: as.ID}, r.Op, as.Objective, as.Created)
 	return Response{Assignment: &as}, nil
+}
+
+// passesOn refuses what a session delegates when it is the very problem that it,
+// or one above it, was given: each would hand it down again.
+func passesOn(tx *Tx, above, as Assignment) error {
+	same := func(x, y string) bool {
+		return strings.EqualFold(strings.Join(strings.Fields(x), " "), strings.Join(strings.Fields(y), " "))
+	}
+	for ok := true; ok; above, ok = tx.Assignment(above.Parent) {
+		if above.Role == as.Role && same(above.Objective, as.Objective) {
+			return problem(409, "%s has this objective already: work on it, or delegate a part of it", above.ID)
+		}
+	}
+	return nil
 }
 
 // placeAssignment sets the repository, the initiative and the work of as from
@@ -142,9 +165,13 @@ func listAssignments(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 	}
 	out := Response{Assignments: tx.assignmentsUnder(under, r.State, r.After)}
-	for i := range out.Assignments {
-		as := &out.Assignments[i]
-		as.Objective, as.Reason = Summary(as.Objective), Summary(as.Reason)
+	if len(out.Assignments) > assignmentPage {
+		out.Assignments = out.Assignments[:assignmentPage]
+		last := out.Assignments[assignmentPage-1].ID
+		out.RecordNext = &RecordCursor{Name: last, Sequence: Number(last)}
+	}
+	for i, as := range out.Assignments {
+		out.Assignments[i] = as.row()
 	}
 	return out, nil
 }
@@ -157,9 +184,11 @@ func asRead(r Request, as Assignment) error {
 	return nil
 }
 
-// stopAssignment ends as for good, queued or under way: its session loses its
-// credential, and what it still sends is refused. A version is checked when r
-// gives one. Its children go on.
+// stopAssignment ends as for good, queued, under way or failed, which no retry
+// then brings back: its session loses its credential, and what it still sends is
+// refused. A version is checked when r gives one. Its children go on, unless r
+// asks for the tree: then every one below it that is not over stops too, also
+// under one that is, as all of them do or none.
 func (s Service) stopAssignment(tx *Tx, a Actor, r Request, as Assignment) (Response, error) {
 	if err := manages(a); err != nil {
 		return Response{}, err
@@ -170,22 +199,64 @@ func (s Service) stopAssignment(tx *Tx, a Actor, r Request, as Assignment) (Resp
 		}
 	}
 	why, err := stopWhy(r)
-	switch {
-	case err != nil:
+	if err != nil {
 		return Response{}, err
-	case why == "" && a.Role == "worker":
-		return Response{}, problem(400, "say why with --why")
-	case as.State != AssignmentQueued && !as.underWay():
-		return Response{}, problem(409, "%s is %s already", as.ID, as.State)
 	}
-	as.Reason = why
-	return s.endAssignment(tx, a, r, as, AssignmentStopped), nil
+	if why == "" && a.Role == "worker" {
+		return Response{}, problem(400, "say why with --why")
+	}
+	var out Response
+	var own *Attempt
+	stop := func(one Assignment) {
+		one.Reason = why
+		out = s.endAssignment(tx, a, r, one, AssignmentStopped)
+		if out.Attempt != nil && out.Attempt.ID == a.Attempt {
+			own = out.Attempt
+		}
+	}
+	var stopped []Assignment
+	if r.Tree {
+		// The lowest first, so that each finds the one that asked for it.
+		for _, one := range slices.Backward(tx.under(as.ID)) {
+			if !one.over() {
+				stop(one)
+				stopped = append(stopped, out.Assignment.row())
+			}
+		}
+	}
+	switch {
+	case !as.over():
+		stop(as)
+	case len(stopped) == 0:
+		return Response{}, problem(409, "%s is %s already", as.ID, as.State)
+	default:
+		out.Assignment, out.Attempt = &as, nil
+	}
+	out.Assignments = stopped
+	out.Attempt = cmp.Or(own, out.Attempt) // by which its session's retry is told
+	return out, nil
+}
+
+// over reports whether as ended for good: a failed one can be tried again.
+func (a Assignment) over() bool {
+	return a.State == AssignmentCompleted || a.State == AssignmentStopped
+}
+
+// live reports whether as has not ended.
+func (a Assignment) live() bool { return a.State == AssignmentQueued || a.underWay() }
+
+// row is a as a list shows it, without its long texts.
+func (a Assignment) row() Assignment {
+	a.Deliverable, a.Constraints, a.Brief, a.Checkpoint, a.Result = "", "", "", nil, nil
+	a.Objective, a.Reason = Summary(a.Objective), Summary(a.Reason)
+	return a
 }
 
 // endReasons are why the attempt of an assignment that reached a state ended.
 var endReasons = map[string]string{AssignmentCompleted: EndAssignmentDone, AssignmentFailed: EndAssignmentFailed, AssignmentStopped: EndStopped}
 
-// endAssignment records that as came to state, which ends its execution. The
+// endAssignment records that as came to state, which ends its execution, and
+// says so to whoever asked for it (returnTo), all in this transaction. The
 // reply holds that attempt, by which its session's retry of the request is told
 // from any other use of the credential (replayedEnd).
 func (s Service) endAssignment(tx *Tx, a Actor, r Request, as Assignment, state string) Response {
@@ -195,12 +266,17 @@ func (s Service) endAssignment(tx *Tx, a Actor, r Request, as Assignment, state 
 		tx.PutAttempt(at)
 		out.Attempt = &at
 	}
-	as.State, as.Ended, as.EndedBy = state, s.now(), a.Name
+	as.State, as.Ended, as.EndedBy, as.WaitFor = state, s.now(), a.Name, nil
 	text := as.Reason
 	if state == AssignmentCompleted {
 		text = as.Result.Text
 	}
 	out.Assignment = s.changed(tx, a, r, as, text)
+	if state != AssignmentFailed {
+		// A failed one can be tried again, and then still needs its answers.
+		s.withdrawQuestions(tx, as.item(), as.ID+" is "+state)
+	}
+	s.returnTo(tx, a, *out.Assignment)
 	return out
 }
 
@@ -267,9 +343,19 @@ func (s Service) reportAssignment(tx *Tx, a Actor, r Request, as Assignment) (Re
 	}
 	switch r.Op {
 	case OpAssignmentWait, OpAssignmentFail:
+		settled, err := waitsFor(tx, as, r.WaitFor)
+		if err != nil {
+			return Response{}, err
+		}
+		if len(settled) > 0 {
+			return Response{Assignment: &as, Settled: settled}, nil
+		}
 		why, err := stopWhy(r)
 		if err != nil {
 			return Response{}, err
+		}
+		if why == "" && len(r.WaitFor) > 0 {
+			why = "for " + strings.Join(r.WaitFor, ", ")
 		}
 		if why == "" {
 			return Response{}, problem(400, "%s says why", r.Op)
@@ -278,14 +364,14 @@ func (s Service) reportAssignment(tx *Tx, a Actor, r Request, as Assignment) (Re
 		if r.Op == OpAssignmentFail {
 			return s.endAssignment(tx, a, r, as, AssignmentFailed), nil
 		}
-		as.State = AssignmentWaiting
+		as.State, as.WaitFor = AssignmentWaiting, r.WaitFor
 		return Response{Assignment: s.changed(tx, a, r, as, why)}, nil
 	case OpAssignmentResume:
 		if as.State != AssignmentWaiting {
 			return Response{}, problem(409, "%s does not wait", as.ID)
 		}
 		was := as.Reason
-		as.State, as.Reason = AssignmentRunning, ""
+		as.State, as.Reason, as.WaitFor = AssignmentRunning, "", nil
 		return Response{Assignment: s.changed(tx, a, r, as, "waited for: "+was)}, nil
 	}
 	text, err := passage("its text", r.Body, true)

@@ -57,7 +57,7 @@ func TestAHitNamesTheCommandThatReadsIt(t *testing.T) {
 			t.Errorf("%+v: %s, want %s", h, got, want)
 		}
 	}
-	c, err := parseRecord([]string{"file", "get", "n1", "--version", "1", "--", "--out"})
+	c, err := parseRecord(recordsOf{}, []string{"file", "get", "n1", "--version", "1", "--", "--out"})
 	if err != nil || c.req.File.Name != "--out" || c.req.Version != 1 {
 		t.Errorf("a name like a flag: %+v, %v", c.req, err)
 	}

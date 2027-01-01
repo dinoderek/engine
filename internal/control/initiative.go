@@ -154,6 +154,9 @@ func theInitiative(tx *Tx, a Actor, r Request) (Item, error) {
 
 // initiative runs an operation of its own on the initiative r names.
 func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
+	if as, ok := tx.Assignment(r.ID); ok && s.Delegation && slices.Contains(fileOps, r.Op) {
+		return s.assignmentFile(tx, a, r, as)
+	}
 	item, err := theInitiative(tx, a, r)
 	if err != nil {
 		return Response{}, err

@@ -11,7 +11,7 @@ import (
 
 func attachMain(args []string, e Env) int {
 	if len(args) != 1 {
-		fmt.Fprintln(e.Err, "usage: engine attach <task or initiative>")
+		fmt.Fprintln(e.Err, "usage: engine attach <task, initiative or session>")
 		return 2
 	}
 	client, err := makeClient(e)
@@ -29,6 +29,9 @@ func attachTask(client control.Client, id string, e Env) error {
 	ctx := e.Context
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if control.IsAssignment(id) {
+		return attachAssignment(ctx, client, id, e)
 	}
 	item, err := client.Call(ctx, control.Request{Op: "get", ID: id})
 	if err != nil {

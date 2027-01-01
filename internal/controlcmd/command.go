@@ -81,6 +81,9 @@ func Main(args []string, e Env) int {
 	if args[0] == "initiative" || args[0] == "init" {
 		return initiativeMain(args[1:], e)
 	}
+	if args[0] == "session" {
+		return assignmentMain(args[1:], e)
+	}
 	if args[0] == "export" {
 		return exportMain(args[1:], e)
 	}
@@ -368,7 +371,9 @@ func questionFlags(fs *flag.FlagSet, r *control.Request) {
 	fs.StringVar(&r.Quote, "quote", "", "")
 }
 
-func splitFlags(args []string) ([]string, []string) {
+// splitFlags parts args into flags, each with its value, and positionals. A flag
+// without a value is one of a few that every command has alike, or of switches.
+func splitFlags(args []string, switches ...string) ([]string, []string) {
 	var flags, pos []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -382,7 +387,7 @@ func splitFlags(args []string) ([]string, []string) {
 		}
 		flags = append(flags, a)
 		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--force" || a == "--alone" || a == "--idea" ||
-			a == "--review" || a == "--unchanged" || a == "--quiet" || a == "--write" || a == "--end" {
+			a == "--review" || a == "--unchanged" || a == "--quiet" || a == "--write" || a == "--end" || slices.Contains(switches, a) {
 			continue
 		}
 		if i+1 < len(args) {

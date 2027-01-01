@@ -271,7 +271,7 @@ func requestFields(tx *Tx, a Actor, r Request) error {
 
 func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if !s.Delegation && slices.Contains(assignmentOps, r.Op) {
-		return Response{}, problem(400, unknownOperation+" %q", r.Op)
+		return Response{}, problem(400, unknownOperation+" %q: this server does not serve focused sessions yet", r.Op)
 	}
 	if err := requestFields(tx, a, r); err != nil {
 		return Response{}, err
@@ -386,7 +386,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.session(tx, a, r)
 	case OpAssistStart, OpAssistClose, OpAssists:
 		return s.assist(tx, a, r)
-	case OpAssignmentSpawn, OpAssignmentGet, OpAssignmentList, OpAssignmentStop, OpAssignmentRetry, OpAssignmentClaim,
+	case OpAssignmentSpawn, OpAssignmentGet, OpAssignmentShow, OpAssignmentList, OpAssignmentStop, OpAssignmentRetry, OpAssignmentClaim,
 		OpAssignmentCheckpoint, OpAssignmentWait, OpAssignmentResume, OpAssignmentFinish, OpAssignmentFail:
 		return s.assignments(tx, a, r)
 	case OpInitiativeSettings, OpInitiativeSettingsChange:

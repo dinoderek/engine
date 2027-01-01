@@ -85,7 +85,7 @@ func TestAnAssignmentsPlaceAndAncestryComeFromItsCallersSession(t *testing.T) {
 		above := first
 		for range 2 {
 			_, a := started(t, w.s, above)
-			child := spawned(t, w.s, a, "Find out more", func(q *AssignmentRequest) { q.Role = RolePlanning })
+			child := spawned(t, w.s, a, "Find out more than "+above.ID, func(q *AssignmentRequest) { q.Role = RolePlanning })
 			if want := (Requester{KindAssignment, above.ID, a.Attempt}); child.Requester != want || child.Parent != above.ID || child.Root != first.ID || child.Initiative != c.initiative {
 				t.Errorf("a child of %s: %+v", above.ID, child)
 			}

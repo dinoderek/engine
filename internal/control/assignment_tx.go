@@ -52,10 +52,10 @@ func (t *Tx) requested(request, digest string) (as Assignment, same, ok bool) {
 }
 
 // assignmentRow is a row of a list: the record without its long texts.
-const assignmentRow = "SELECT json_remove(data, '$.deliverable', '$.constraints', '$.checkpoint', '$.result') FROM assignments WHERE "
+const assignmentRow = "SELECT json_remove(data, '$.deliverable', '$.constraints', '$.brief', '$.checkpoint', '$.result') FROM assignments WHERE "
 
 // assignmentsUnder are the assignments numbered above after, oldest first, at
-// most assignmentPage: those of a repository; those that a session of any other
+// most assignmentPage and one, which tells that there are more: those of a repository; those that a session of any other
 // item or assignment asked for, that belong to it or that are for it; or, under
 // none, every one. An empty state matches each.
 func (t *Tx) assignmentsUnder(under Item, state string, after int) []Assignment {
@@ -65,11 +65,11 @@ func (t *Tx) assignmentsUnder(under Item, state string, after int) []Assignment 
 	case under.Kind == "repo":
 		where = "repo=?1"
 	case under.ID == "" && state != "":
-		return fetchAll[Assignment](t, assignmentRow+"state=?1 AND num>?2 ORDER BY num LIMIT ?3", state, after, assignmentPage)
+		return fetchAll[Assignment](t, assignmentRow+"state=?1 AND num>?2 ORDER BY num LIMIT ?3", state, after, assignmentPage+1)
 	case under.ID == "":
-		return fetchAll[Assignment](t, assignmentRow+"num>?1 ORDER BY num LIMIT ?2", after, assignmentPage)
+		return fetchAll[Assignment](t, assignmentRow+"num>?1 ORDER BY num LIMIT ?2", after, assignmentPage+1)
 	}
-	return fetchAll[Assignment](t, assignmentRow+where+" AND num>?2 AND (?3='' OR state=?3) ORDER BY num LIMIT ?4", under.ID, after, state, assignmentPage)
+	return fetchAll[Assignment](t, assignmentRow+where+" AND num>?2 AND (?3='' OR state=?3) ORDER BY num LIMIT ?4", under.ID, after, state, assignmentPage+1)
 }
 
 // addAssignment stores the new assignment as, which request spawned.
@@ -86,4 +86,22 @@ func (t *Tx) addAssignment(as Assignment, request, digest string) {
 func (t *Tx) putAssignment(as Assignment) {
 	t.mustWrite()
 	t.exec("UPDATE assignments SET state=?, data=? WHERE num=?", as.State, t.encode(as), Number(as.ID))
+}
+
+// childrenOf are the rows of the assignments that the session of id asked for,
+// those not ended first, then the newest, at most limit.
+func (t *Tx) childrenOf(id string, limit int) []Assignment {
+	const live = "state IN ('" + AssignmentQueued + "','" + AssignmentRunning + "','" + AssignmentWaiting + "')"
+	out := fetchAll[Assignment](t, assignmentRow+"requester=? AND "+live+" ORDER BY num DESC LIMIT ?", id, limit)
+	return append(out, fetchAll[Assignment](t, assignmentRow+"requester=? AND NOT "+live+" ORDER BY num DESC LIMIT ?", id, limit-len(out))...)
+}
+
+// under are the assignments below id, however deep, each after the one whose
+// session asked for it. An ended one is there too, as what it asked for goes on.
+func (t *Tx) under(id string) []Assignment {
+	out := fetchAll[Assignment](t, "SELECT data FROM assignments WHERE requester=? ORDER BY num", id)
+	for i := 0; i < len(out); i++ {
+		out = append(out, fetchAll[Assignment](t, "SELECT data FROM assignments WHERE requester=? ORDER BY num", out[i].ID)...)
+	}
+	return out
 }

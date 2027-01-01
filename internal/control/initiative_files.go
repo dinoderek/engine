@@ -95,6 +95,21 @@ func validFileName(name string) bool {
 	return true
 }
 
+// fileOps are the operations on files, which an assignment has too.
+var fileOps = []string{OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore}
+
+// assignmentFile runs r on the files of as, its evidence, kept by the rules of
+// an initiative's. They stay as they were once it ended for good.
+func (s Service) assignmentFile(tx *Tx, a Actor, r Request, as Assignment) (Response, error) {
+	if !readable(tx, a, as.ID) {
+		return Response{}, problem(403, "%s is outside this execution's scope", as.ID)
+	}
+	if r.Op != OpFileGet && r.Op != OpFileList && !tx.goesOn(as.ID) {
+		return Response{}, problem(409, "%s is %s: its files stay as they are", as.ID, as.State)
+	}
+	return s.initiativeFile(tx, a, r)
+}
+
 func (s Service) initiativeFile(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := manages(a); err != nil {
 		return Response{}, err
@@ -143,7 +158,7 @@ func savesOver(r Request, latest InitiativeFile) error {
 		return problem(409, "%q is a new file, with no version %d: save it without --version", name, r.Version)
 	case r.Version == 0:
 		return &Problem{Status: 409, Reason: ReasonFileVersion, Message: fmt.Sprintf(
-			"%q is there already, at version %d: read it with engine initiative file get, then save over it with --version %d", name, at, at)}
+			"%q is there already, at version %d: read it with file get, then save over it with --version %d", name, at, at)}
 	}
 	return &Problem{Status: 409, Reason: ReasonFileVersion, Message: fmt.Sprintf(
 		"%q is at version %d, not %d: take in what changed since, then save with --version %d", name, at, r.Version, at)}
