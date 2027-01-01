@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -102,11 +103,22 @@ func readCommand(initiative string, h control.SearchHit) string {
 	return fmt.Sprintf("engine %s show %s", h.Kind, h.ID)
 }
 
+// unordered is a file name without the marks that reorder what a terminal
+// shows. The command that reads the file needs them.
+func unordered(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Bidi_Control, r) {
+			return -1
+		}
+		return r
+	}, name)
+}
+
 func searchText(p searchPage) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s  %s\n", cmp.Or(p.Initiative.Name, p.Initiative.ID), summaryText(p.Initiative.Title))
 	for _, h := range p.Hits {
-		fmt.Fprintf(&b, "\n%s %s", h.Kind, summaryText(h.ID))
+		fmt.Fprintf(&b, "\n%s %s", h.Kind, summaryText(unordered(h.ID)))
 		if h.Title != "" {
 			fmt.Fprintf(&b, "  %s", summaryText(h.Title))
 		}

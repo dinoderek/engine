@@ -1,6 +1,7 @@
 package control
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -9,8 +10,7 @@ import (
 // excerptLead is how much text an excerpt shows before its first match.
 const excerptLead = 80 // characters
 
-// termWords is how many words of one term an excerpt looks for, which bounds
-// the time a text that repeats them takes.
+// termWords is how many words of one term an excerpt looks for.
 const termWords = 8
 
 // nextWord is the first word of text from byte at on, in lower case, and where
@@ -44,49 +44,84 @@ func wordsOf(term string) []string {
 	return out
 }
 
-// follows reports whether text goes on with words from byte at.
-func follows(text string, at int, words []string) bool {
-	for _, want := range words {
-		word, _, end := nextWord(text, at)
-		if word != want {
-			return false
-		}
-		at = end
+// recentWords are the last termWords words read of a text: each the number of
+// a word that the terms hold, or 0, and where it starts.
+type recentWords struct {
+	words [termWords]struct{ id, start int }
+	read  int
+}
+
+func (r *recentWords) add(id, start int) {
+	r.words[r.read%termWords].id, r.words[r.read%termWords].start = id, start
+	r.read++
+}
+
+// ending is where the words of phrase start if they are the last ones, or -1.
+func (r *recentWords) ending(phrase []int) int {
+	first := r.read - len(phrase)
+	if first < 0 {
+		return -1
 	}
-	return true
+	for i, id := range phrase {
+		if r.words[(first+i)%termWords].id != id {
+			return -1
+		}
+	}
+	return r.words[first%termWords].start
 }
 
 // densest is where the stretch of text that holds the most of terms starts, the
-// first of equal ones. It reads text once, and no further than all the terms.
+// first of equal ones. It reads each word of text once, whatever the terms, and
+// no further than all of them.
 func densest(text string, terms []string) (at int, found bool) {
-	starting := map[string][]int{} // terms by their first word
-	phrases := make([][]string, len(terms))
+	ids := map[string]int{}
+	endingIn := map[int][]int{} // terms by their last word
+	phrases := make([][]int, len(terms))
 	last := make([]int, len(terms)) // where each term was last seen
 	for i, term := range terms {
 		last[i] = -1
-		if phrases[i] = wordsOf(term); len(phrases[i]) > 0 {
-			starting[phrases[i][0]] = append(starting[phrases[i][0]], i)
+		for _, word := range wordsOf(term) {
+			if ids[word] == 0 {
+				ids[word] = len(ids) + 1
+			}
+			phrases[i] = append(phrases[i], ids[word])
+		}
+		if n := len(phrases[i]); n > 0 {
+			endingIn[phrases[i][n-1]] = append(endingIn[phrases[i][n-1]], i)
 		}
 	}
 	best := 0
+	var recent recentWords
 	for word, start, end := nextWord(text, 0); word != "" && best < len(terms); word, start, end = nextWord(text, end) {
-		for _, i := range starting[word] {
-			if !follows(text, end, phrases[i][1:]) {
-				continue
+		id := ids[word]
+		recent.add(id, start)
+		seen := false
+		for _, i := range endingIn[id] {
+			if from := recent.ending(phrases[i]); from >= 0 {
+				last[i], seen = from, true
 			}
-			last[i] = start
-			count, first := 0, start
-			for _, seen := range last {
-				if seen >= 0 && seen > start-(searchExcerpt-excerptLead) {
-					count, first = count+1, min(first, seen)
-				}
-			}
-			if count > best {
-				best, at = count, first
-			}
+		}
+		if !seen {
+			continue
+		}
+		if count, first := together(last); count > best {
+			best, at = count, first
 		}
 	}
 	return at, best > 0
+}
+
+// together counts the terms last seen within one excerpt of the latest, and is
+// where the first of them starts.
+func together(last []int) (count, first int) {
+	latest := slices.Max(last)
+	first = latest
+	for _, at := range last {
+		if at >= 0 && at > latest-(searchExcerpt-excerptLead) {
+			count, first = count+1, min(first, at)
+		}
+	}
+	return count, first
 }
 
 // excerptAt is the part of text around byte at, as plain text.

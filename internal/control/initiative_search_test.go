@@ -12,7 +12,7 @@ func TestAQueryIsItsDistinctWords(t *testing.T) {
 	t.Parallel()
 	for query, want := range map[string][]string{
 		" Cache\tcache  CACHE\nsize ":               {"cache", "size"},
-		"ÉCLAIR Größe 東京 ٣":                         {"éclair", "größe", "東京", "٣"},
+		"ÉCLAIR Größe 東京 ٣":                         {"Éclair", "größe", "東京", "٣"},
 		`foo_bar x.y-z "a*" NOT title:b`:            {"foo_bar", "x.y-z", `"a*"`, "not", "title:b"},
 		"&& a || ( ) 'b' ; -- \x00 \x1b!":           {"a", "'b'"},
 		"":                                          nil,
@@ -179,13 +179,13 @@ func TestSearchTakesAQueryAsText(t *testing.T) {
 	t.Parallel()
 	c := newSearchCase(t)
 	c.put("code.txt", `func read_item(x int) // it's "quoted" v1.2.3 a*b title:body`, "", 0)
-	c.put("words.txt", "item read NOT near OR Ünïcode 東京", "", 0)
+	c.put("words.txt", "item read NOT near OR Ünïcode 東京 İstanbul ᏣᎳᎩ", "", 0)
 	drainKnowledge(t, c.s.Store)
 	code, words := []string{"document code.txt"}, []string{"document words.txt"}
 	for query, want := range map[string][]string{
 		"read_item": code, "READ-ITEM": code, "read item": {"document code.txt", "document words.txt"}, `"quoted"`: code, `""quoted`: code, "v1.2.3": code, "1.2.3": {}, "v1.2": code,
 		"a*b": code, "title:body": code, "title:words": {}, "rea*": {}, "rea": {}, "it's": code, "x) OR (near": {}, "NOT near OR": words, "near": words, "^func": code,
-		"func -- ; DROP": {}, "ünïcode": words, "unicode": {}, "東京": words, "東": {}, "{title}:code": {}, "NEAR(item read)": {}, "func read_item(x) int": code,
+		"func -- ; DROP": {}, "ünïcode": words, "ÜNÏCODE": words, "İstanbul": words, "ᏣᎳᎩ": words, "unicode": {}, "東京": words, "東": {}, "{title}:code": {}, "NEAR(item read)": {}, "func read_item(x) int": code,
 	} {
 		if got := c.found(query); !slices.Equal(got, want) {
 			t.Errorf("%s: %q, want %q", query, got, want)
@@ -296,17 +296,45 @@ func TestSearchTellsAPartialIndexFromNoMatch(t *testing.T) {
 		t.Errorf("found %q", got)
 	}
 	c.put("a.md", "nothing now", "", 1)
-	// The outdated row takes its place on the page, and the next goes on after it.
-	got := c.search(SearchRequest{Query: "evidence", Limit: 1})
-	if got.Complete || len(got.Hits) != 0 || got.Next == "" {
-		t.Errorf("an outdated first page: %+v", got)
-	}
-	if got = c.search(SearchRequest{Query: "evidence", Limit: 1, After: got.Next}); got.Complete || !slices.Equal(hitNames(got), []string{"document b.md"}) || got.Next != "" {
-		t.Errorf("the page after it: %+v", got)
+	if got := c.search(SearchRequest{Query: "evidence", Limit: 1}); got.Complete || !slices.Equal(hitNames(got), []string{"document b.md"}) || got.Next != "" {
+		t.Errorf("beside an outdated row: %+v", got)
 	}
 	drainKnowledge(t, c.s.Store)
 	if got := c.found("evidence"); !slices.Equal(got, []string{"document b.md"}) {
 		t.Errorf("found %q", got)
+	}
+}
+
+// Until the index forgets text that is hidden or replaced, neither hits nor
+// cursors tell that it matches.
+func TestSearchTellsNothingOfOutdatedRows(t *testing.T) {
+	t.Parallel()
+	c := newSearchCase(t)
+	hide := func(name string) {
+		call(t, c.s, op, Request{Op: OpFileRemove, ID: c.in.ID, File: &InitiativeFileRequest{Name: name}})
+	}
+	for _, name := range []string{"a", "b", "c", "d", "e"} {
+		c.put(name, "evidence hunter2", "", 0)
+	}
+	drainKnowledge(t, c.s.Store)
+	hide("a")
+	hide("d")
+	c.put("e", "evidence", "", 1)
+	// Of the rows a to e only b and c are as they were.
+	r := SearchRequest{Query: "hunter2", Limit: 1}
+	first := c.search(r)
+	if first.Complete || !slices.Equal(hitNames(first), []string{"document b"}) || !strings.HasPrefix(first.Next, "1.") {
+		t.Errorf("the first page: %+v", first)
+	}
+	r.After = first.Next
+	if second := c.search(r); second.Complete || !slices.Equal(hitNames(second), []string{"document c"}) || second.Next != "" {
+		t.Errorf("the second page: %+v", second)
+	}
+	hide("b")
+	hide("c")
+	held, never := c.search(SearchRequest{Query: "hunter2", Limit: 1}), c.search(SearchRequest{Query: "hunter3", Limit: 1})
+	if Encode(held) != Encode(never) || held.Complete || len(held.Hits) != 0 {
+		t.Errorf("hidden text: %+v, no text: %+v", held, never)
 	}
 }
 

@@ -44,7 +44,8 @@ worker verifies one compressed file per batch and indexes its text together so
 words can span reads. Searches need no archive access.
 
 A source write changes its initiative's revision transactionally, including
-both sides of moves. Searches validate each candidate against live records.
+both sides of moves. Searches validate each candidate against live records
+and count no outdated one, in hits or cursors.
 Only a finished pass at the current revision certifies coverage. Missing
 or damaged blobs leave partial results and retry after a minute. Repair
 them from the archive backup.

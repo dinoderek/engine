@@ -86,14 +86,20 @@ func searchField(r Request) error {
 }
 
 // searchTerms are the distinct words of a query. What holds no letter or digit
-// is no word: the index keeps none.
+// is no word: the index keeps none. Only ASCII is in lower case: of the rest,
+// the index alone knows which letters it holds for one.
 func searchTerms(query string) ([]string, error) {
 	if n := utf8.RuneCountInString(query); n > searchQueryMax {
 		return nil, problem(400, "a search has %d characters: at most %d fit", n, searchQueryMax)
 	}
 	var terms []string
 	for _, word := range strings.FieldsFunc(query, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
-		word = strings.ToLower(word)
+		word = strings.Map(func(r rune) rune {
+			if r >= 'A' && r <= 'Z' {
+				r += 'a' - 'A'
+			}
+			return r
+		}, word)
 		if strings.ContainsFunc(word, func(r rune) bool { return unicode.In(r, unicode.L, unicode.N, unicode.Co) }) && !slices.Contains(terms, word) {
 			terms = append(terms, word)
 		}

@@ -20,6 +20,9 @@ func TestAnExcerptShowsTheDensestPlainText(t *testing.T) {
 		"most of the terms":           {"one " + far + "one two", "one two", []string{"one", "two", "absent"}, true},
 		"an identifier":               {far + "foo bar, " + far + " foo_bar(x)", "foo bar,", []string{"foo-bar"}, true},
 		"a term of many words":        {far + "a-b-c-d-e-f-g-h-i-j", "a-b-c-d-e-f-g-h-i-j", []string{"a.b.c.d.e.f.g.h.i.j"}, true},
+		"a term after its own start":  {far + "a a a a b", "a a a a b", []string{"a-a-b"}, true},
+		"a term of long words":        {far + strings.Repeat("x", 300) + " end " + far, "xxx", []string{strings.Repeat("x", 300) + "-end"}, true},
+		"terms within another":        {"a " + far + "a b c", "a b c", []string{"a-b-c", "b", "a"}, true},
 		"not its words apart":         {"foo then bar " + far + "foo.bar", "foo.bar", []string{"foo.bar"}, true},
 		"another case":                {far + "ÉCLAIR Größe", "ÉCLAIR Größe", []string{"éclair", "größe"}, true},
 		"a combining mark":            {far + "cafe\u0301 noir", "cafe\u0301 noir", []string{"cafe\u0301"}, true},
@@ -37,6 +40,15 @@ func TestAnExcerptShowsTheDensestPlainText(t *testing.T) {
 		if n := utf8.RuneCountInString(got); n > searchExcerpt || !utf8.ValidString(got) {
 			t.Errorf("%s: %d characters, %q", name, n, got)
 		}
+	}
+	// Terms that nearly match everywhere.
+	terms := []string{"a-a-a-a-a-a-a-b"}
+	for n := 2; n < searchTermsMax; n++ {
+		terms = append(terms, strings.Repeat("a-", n%7)+"c"+strings.Repeat("-a", n/7))
+	}
+	long := strings.Repeat("a ", 1<<19)
+	if at, found := densest(long+"b", terms); !found || at != len(long)-14 {
+		t.Errorf("found %v at %d of %d", found, at, len(long))
 	}
 	// Cut on both sides, and never inside a character.
 	text := strings.Repeat("é", 300) + "needle" + strings.Repeat("é", 3000)

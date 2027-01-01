@@ -25,8 +25,8 @@ type knowledgePage struct {
 	Complete bool
 	// State names what was ranked: the same one ranks the same way.
 	State string
-	// Next is the offset of the next page, 0 after the last. It counts the
-	// outdated rows this page left out.
+	// Next is the offset of the next page, 0 after the last. Like Hits it
+	// counts confirmed sources only: an outdated row must not show.
 	Next int
 }
 
@@ -55,20 +55,19 @@ func (t *Tx) knowledgeMatches(in Item, q knowledgeSearch) (knowledgePage, error)
 		if q.State != "" && q.State != page.State {
 			return errKnowledgeMoved
 		}
-		read := int64(0)
-		for i, row := range index.knowledgeRows(in.ID, q) {
-			if i == q.Limit {
-				page.Next = q.Offset + i
-				break
-			}
+		confirmed, read := 0, int64(0)
+		for _, row := range index.knowledgeRows(in.ID, q) {
 			src := t.knowledgeSource(in, row.kind, row.name)
 			if src.Kind == "" || fingerprint(src) != row.stamp {
 				page.Complete = false
 				continue
 			}
+			if confirmed++; confirmed <= q.Offset {
+				continue
+			}
 			read += max(src.Size, int64(len(src.Body)))
-			if len(page.Hits) > 0 && read > q.Text {
-				page.Next = q.Offset + i
+			if n := len(page.Hits); n == q.Limit || n > 0 && read > q.Text {
+				page.Next = confirmed - 1
 				break
 			}
 			page.Hits = append(page.Hits, knowledgeHit{src, index.knowledgeExcerpt(row.id, src, q.Terms)})
@@ -88,8 +87,8 @@ type knowledgeRow struct {
 	kind, name, stamp string
 }
 
-// knowledgeRows are the candidates of q's page in rank order, and the one
-// after it. A source ranks by its standing, then by where the terms are, then
+// knowledgeRows are the candidates of q in rank order, on every page: which of
+// them count is for the caller to confirm. A source ranks by its standing, then by where the terms are, then
 // by kind, newest first and by name. No corpus statistic has a part, as it
 // would carry what other initiatives hold.
 func (t *Tx) knowledgeRows(id string, q knowledgeSearch) []knowledgeRow {
@@ -135,9 +134,8 @@ func knowledgeQuery(id string, q knowledgeSearch) (string, []any) {
  WHERE w.words MATCH ? AND s.initiative=? AND ? IN ('',s.kind)
  ORDER BY s.standing,0` + score.String() + ` DESC,
  CASE s.kind WHEN 'brief' THEN 0 WHEN 'document' THEN 1 WHEN 'finding' THEN 2 WHEN 'plan' THEN 3 ELSE 4 END,
- s.number DESC,s.name LIMIT ? OFFSET ?`
-	args := append([]any{all, id, q.Kind}, weights...)
-	return query, append(args, q.Limit+1, q.Offset)
+ s.number DESC,s.name`
+	return query, append([]any{all, id, q.Kind}, weights...)
 }
 
 // ftsText is s as FTS5 text. Its punctuation separates words, which then

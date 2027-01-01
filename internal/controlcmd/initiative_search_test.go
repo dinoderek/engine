@@ -47,6 +47,8 @@ func TestAHitNamesTheCommandThatReadsIt(t *testing.T) {
 		"engine initiative file get n1 --version 2 -- notes/a.md":             {Kind: "document", ID: "notes/a.md", Version: 2},
 		"engine initiative file get n1 --version 1 -- '$(rm x); it'\\''s.md'": {Kind: "document", ID: "$(rm x); it's.md", Version: 1},
 		"engine initiative file get n1 --version 1 -- --out":                  {Kind: "document", ID: "--out", Version: 1},
+		"engine initiative file get n1 --version 1 -- '=ls'":                  {Kind: "document", ID: "=ls", Version: 1},
+		"engine initiative file get n1 --version 1 -- a=b.md":                 {Kind: "document", ID: "a=b.md", Version: 1},
 		"engine initiative finding n1 --show 7":                               {Kind: "finding", ID: "7"},
 		"engine plan show p3":                                                 {Kind: "plan", ID: "p3", Version: 9},
 		"engine task show t8":                                                 {Kind: "task", ID: "t8", Version: 9},
@@ -117,6 +119,13 @@ Incomplete: the index is catching up or cannot read a file, so evidence may be m
 			t.Errorf("the text lacks %q", h.Read)
 		}
 	}
+}
+
+func TestAHitsNameIsShownInItsOrder(t *testing.T) {
+	t.Parallel()
+	h := control.SearchHit{Kind: "document", ID: "a\u202efdp.md", Version: 1, Status: "current"}
+	out := searchText(searchPage{Hits: []searchHit{{SearchHit: h, Read: readCommand("n1", h)}}})
+	holds(t, "text", out, "document afdp.md — current", "-- '"+h.ID+"'\n")
 }
 
 func TestSearchTellsNoMatchFromAnIncompleteIndexAndAFailure(t *testing.T) {

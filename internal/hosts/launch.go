@@ -113,10 +113,11 @@ func (c *Config) LaunchLine(h Host, l Launch) (string, error) {
 	return r.Replace(harness.Launch), nil
 }
 
-var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./:=@%+,-]+$`)
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./:@%+,-][A-Za-z0-9_./:=@%+,-]*$`)
 
 // ShellWord returns s as one shell word: as is when it holds only characters
-// the shell takes literally, else in single quotes.
+// the shell takes literally, else in single quotes. zsh expands a word that
+// starts with =.
 func ShellWord(s string) string {
 	if plainWord.MatchString(s) {
 		return s
