@@ -22,6 +22,9 @@ func (k KeptSession) current(in Item) string {
 func (at Attempt) sessionKey() string { return cmp.Or(at.Planning, at.Item) }
 
 func (t *Tx) currentAttempt(item Item, at Attempt) bool {
+	if as, ok := t.Assignment(at.Item); ok {
+		return as.Attempt == at.ID && as.underWay()
+	}
 	if at.Planning == "" {
 		return item.Attempt == at.ID
 	}

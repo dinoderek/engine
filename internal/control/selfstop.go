@@ -15,7 +15,7 @@ func stopsItself(tx *Tx, a Actor, r Request) bool {
 		return false
 	}
 	owner := executionOwner(tx, a)
-	return owner.Kind != KindInitiative && (r.ID == owner.ID || r.Op == "stop" && owner.Kind == "task" && r.ID == owner.Plan)
+	return (owner.Kind == "task" || owner.Kind == "plan") && (r.ID == owner.ID || r.Op == "stop" && owner.Kind == "task" && r.ID == owner.Plan)
 }
 
 // stopOwn is a session's stop of its own task (task-stop), or of its task's

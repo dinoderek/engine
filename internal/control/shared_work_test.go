@@ -351,7 +351,7 @@ func TestASharedChangeIsLoggedWithItsGroup(t *testing.T) {
 	t.Parallel()
 	w, l := auditedWorld(t)
 	live, _ := working(t, w.s, w.strange)
-	strange, single := accessTarget{"item", live.ID, w.cross.ID, w.other.ID, relationInitiative}, accessTarget{"item", w.single.ID, w.alone.ID, "", relationUngrouped}
+	strange, single := accessTarget{"item", live.ID, w.cross.ID, w.other.ID, relationInitiative, ""}, accessTarget{"item", w.single.ID, w.alone.ID, "", relationUngrouped, ""}
 	for kind, a := range w.sessions() {
 		for _, c := range []struct {
 			target accessTarget

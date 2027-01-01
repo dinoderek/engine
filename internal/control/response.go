@@ -91,4 +91,10 @@ type Response struct {
 	// ends, and Assists an assists read's.
 	Assist  *AssistView `json:"assist,omitempty"`
 	Assists *AssistList `json:"assists,omitempty"`
+	// Assignment is the one an operation on it read or changed, and Assignments
+	// a list's rows, without their long texts.
+	Assignment  *Assignment  `json:"assignment,omitempty"`
+	Assignments []Assignment `json:"assignments,omitempty"`
+	// replayed is set when a write changed nothing, as it was done before.
+	replayed bool
 }

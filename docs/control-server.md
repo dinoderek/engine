@@ -32,7 +32,7 @@ Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and
 
 Sessions' edits, waits and states, and the operator's of a body, require the current `--version`. Ordinary edits preserve approval, state, waits and sessions. Plan moves: `changing-work.md`. Placement fields and dependencies apply at next dispatch. `set` names changed fields. Approve, run and stop persist coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` waits on those, refusing unknown or dropped IDs and cycles. A run or stop drops the wait. `get`, `list`, `ps` and `plan-view` derive plan status (`execution-protocol.md`), task refusal status, and `progress`, `landed`, `delivery_wait` (`plan-delivery.md`). Lists beyond one plan and `overview` omit plan and task bodies. `get`, `list` and `summary` show why a ready task waits, and a keyed one's host and refusals.
 
-`engine lint <plan-id>` checks a plan's tasks. Delivery modes and acceptance: `plan-delivery.md`.
+`engine lint <plan-id>` checks a plan's tasks.
 
 **Stopping.** `engine task stop <task>` atomically holds it, ends its attempt `stopped`, leaves its queues, withdraws its open questions and sets `todo`. The coordinator then pushes the branch (`coordinator.md`). `engine task resume <task>` lifts the hold for redispatch once pushed (`session-start.md`). Any session, saying `--why`, stops a task or plan (`engine plan stop <plan>`), its own task with its own plan. It resumes any but those the operator stopped, or may have asked another session to. A merge or integration under way refuses.
 
@@ -58,9 +58,7 @@ Sessions' edits, waits and states, and the operator's of a body, require the cur
 
 **Other records.** For `engine review` load `review-records.md` (metrics, exports: `review-metrics.md`), for steps, results, upgrades, outages and slot use `reports.md`, for the `timeline` op `task-timeline.md`, for operator-only `engine archive` `run-archive.md`, for `engine initiative` `initiatives.md`, for the operator-only `assist-*` and `assists` ops `assist-sessions.md`, for operator-only `engine repo behind` `merge-behind.md`, for `engine task merge-approve` `merge-queue.md`.
 
-**Dropping, reopening, deleting, restoring.** Before you change or run one, load `changing-work.md`.
-
-**Completing outside engine.** Operator-only `engine task complete-external <task-id> --version <n> --pr <url>` marks an inactive todo or failed task done, its PR unverified. Other statuses: `changing-work.md`, "Override".
+**Completing outside engine.** Operator-only `engine task complete-external <task-id> --version <n> --pr <url>` marks an inactive todo or failed task done, its PR unverified.
 
 ## API and storage
 
@@ -76,7 +74,7 @@ The operator credential is an owner-only regular file. Each session has a creden
 
 `accessOps` classifies every operation. Every session reads ordinary work of its repository (`reach`), initiatives and drop previews too. Another repository's is refused, left out or a bare ID. Every session also changes and directs that work (`sharedWork`), and writes on it as itself. The operator hears of it on approved plans (`tellDirected`), less a planner's card writing, and keeps pins, API keys, agreed overrides, repository settings (`sessionEdits`) and all they stopped, dropped, moved or were asked (`directing.go`). A session's own item decides the rest. The operator inbox, private notices and privileged operations stay closed.
 
-The server log (on a `services` host, its journal) gets a `session-access` JSON line (`accessLine`) for each live session's request that reaches another group's work or is refused access. A write is `committed` only after its commit; its retry is `replayed`, with the same `request`. A moved item appears before (`item`) and after (`now`). To find changes across groups:
+The server log (on a `services` host, its journal) gets a `session-access` JSON line (`accessLine`) for each live session's request that reaches another group's work, is refused access or changes an assignment (`focused-sessions.md`). A write is `committed` only after its commit; its retry is `replayed`, with the same `request`. A moved item appears before (`item`) and after (`now`). To find changes across groups:
 
 ```sh
 sed -n 's/^.*session-access //p' ~/.local/share/engine/server/serve.log |

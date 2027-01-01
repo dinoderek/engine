@@ -3,7 +3,8 @@ package control
 import "slices"
 
 // access is how an operation is granted to a session: an initiative's own, a
-// kept planning conversation, a dispatched planner or a task's executor.
+// kept planning conversation, a dispatched planner, a task's executor or an
+// assignment's own.
 type access string
 
 const (
@@ -27,20 +28,22 @@ const (
 var accessOps = map[access][]string{
 	accessRead: {"get", "list", "attempts", "updates", "plan-view", "merge-queue", "unattended-show", OpChangePreview,
 		"reviews", "review-metrics", "review-export", "timeline", "timeline-floor", "timeline-export",
-		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList},
+		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList, OpAssignmentGet, OpAssignmentList},
 	accessWork: {"create", "edit", "priority", "conversion-preview", "delivery", "say", "reply",
 		"run", "stop", "task-stop", "task-resume", "task-move", "task-wait", "drop", "reopen", "cancel", "task-cancel",
-		OpFinding, OpFindingClose, OpFilePut, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules},
+		OpFinding, OpFindingClose, OpFilePut, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules,
+		OpAssignmentSpawn, OpAssignmentStop, OpAssignmentRetry},
 	accessNarrow: {"approve", "delete", OpPlanningOpen, OpPlanningClose, OpHostQuiet, OpHostQuietEnd, OpHostQuietShow},
 	accessSelf: {KindStep, "state", "ask", "answered", "pane-input", "checkpoint", "follow-up", OpTaskFinish, "cleaned",
 		"merge-request", "merge-extend", "integrate-request", "final-wait", "final-turn", "final-extend", "final-release",
-		"review-submit", "review-dispose", "gate-submit", OpObservationSubmit, OpRoundSaved, OpRoundReady},
+		"review-submit", "review-dispose", "gate-submit", OpObservationSubmit, OpRoundSaved, OpRoundReady,
+		OpAssignmentCheckpoint, OpAssignmentWait, OpAssignmentResume, OpAssignmentFinish, OpAssignmentFail},
 	accessPrivileged: slices.Concat([]string{"inbox", "resolve", "decide", "decisions", "decisions-seen", "overturn", "unattended",
 		"merge-approve", KindOverride, "complete-external", OpPlanFinish, "restore", "do", "claim", "attempt-reconcile",
 		"summary", "overview", "plan-detail", "session-view", OpDeleted, OpInitiatives, OpStatus, OpProgress, OpFleetQueue,
 		"gates", "repo-short", "repo-behind", "repo-follow-ups", "balance-show", "balance-change", OpReportSettings, OpReportSettingsChange,
 		OpInitiativeSettings, OpInitiativeSettingsChange, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound,
-		OpClose, OpInitiativeReopen, OpAssistStart, OpAssistClose, OpAssists,
+		OpClose, OpInitiativeReopen, OpAssistStart, OpAssistClose, OpAssists, OpAssignmentClaim,
 		"archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpObservationRead,
 		"host-status", "host-log", "host-pause", "host-resume", "host-move", "recovery-status", "upgrade", "outage-report"},
 		TransitionOps, IncidentOps),

@@ -10,7 +10,8 @@ import (
 )
 
 // accessMark opens each line of the server's log that says what a session did
-// to another group's work, or was refused. JSON follows (accessLine).
+// to another group's work or to an assignment, or was refused. JSON follows
+// (accessLine).
 const accessMark = "session-access"
 
 // accessNamed and accessFound bound a line's work, and so a request's: the
@@ -49,10 +50,14 @@ type accessLine struct {
 	Plan       string    `json:"plan,omitempty"`
 	Initiative string    `json:"initiative,omitempty"`
 	Repo       string    `json:"repo"`
-	Op         string    `json:"op"`
-	Access     access    `json:"access,omitempty"`
-	Result     string    `json:"result"`
-	Status     int       `json:"status,omitempty"`
+	// Assignment is the session's own, which Role is then of, and Parent the
+	// assignment whose session asked for it.
+	Assignment string `json:"assignment,omitempty"`
+	Parent     string `json:"parent,omitempty"`
+	Op         string `json:"op"`
+	Access     access `json:"access,omitempty"`
+	Result     string `json:"result"`
+	Status     int    `json:"status,omitempty"`
 	// Request is the same for a write and each replay of it.
 	Request string         `json:"request,omitempty"`
 	Targets []accessTarget `json:"targets,omitempty"`
@@ -72,6 +77,8 @@ type accessTarget struct {
 	Plan       string `json:"plan,omitempty"`
 	Initiative string `json:"initiative,omitempty"`
 	Relation   string `json:"relation"`
+	// Parent is the assignment whose session asked for this one.
+	Parent string `json:"parent,omitempty"`
 }
 
 // trail gathers the line of one session's request. A nil one does nothing: it
@@ -106,17 +113,15 @@ func (s Service) trailOf(a Actor, r Request) *trail {
 // plan's, though its attempt is the initiative's.
 func (t *trail) itself(tx *Tx) {
 	at := tx.attempt(t.a.Attempt)
-	owner := tx.item(at.Item)
+	owner := tx.subject(at.Item)
 	t.line.Item, t.line.Repo = owner.ID, owner.Repo
 	group := tx.placed([]Item{owner})[owner.ID]
-	t.line.Role, t.line.Plan, t.line.Initiative = "executor", group.plan, group.initiative
-	switch {
-	case at.Planning != "":
-		t.line.Role, t.line.Item, t.line.Plan = "planning", at.Planning, at.Planning
-	case owner.Kind == KindInitiative:
-		t.line.Role = KindInitiative
-	case owner.Kind == "plan":
-		t.line.Role = "planner"
+	t.line.Role, t.line.Plan, t.line.Initiative = roleOf(at, owner), group.plan, group.initiative
+	if at.Planning != "" {
+		t.line.Item, t.line.Plan = at.Planning, at.Planning
+	}
+	if as, ok := tx.Assignment(owner.ID); ok {
+		t.line.Role, t.line.Assignment, t.line.Parent = as.Role, as.ID, as.Parent
 	}
 }
 
@@ -152,6 +157,10 @@ func itemsNamed(tx *Tx, r Request) []namedItem {
 	add("depends", r.Item.Depends...)
 	add("after", r.Item.After...)
 	add("waiter", r.Waiters...)
+	if q := r.Assignment; q != nil {
+		add("to", q.Repo, q.initiative())
+		add("for", q.Work...)
+	}
 	return out
 }
 
@@ -180,18 +189,21 @@ func (t *trail) names(tx *Tx, r Request) {
 		named[i].id = refersTo(tx, n.id)
 		ids[i] = named[i].id
 	}
-	items := tx.ItemsByID(ids)
+	items, assigned := tx.ItemsByID(ids), tx.AssignmentsByID(ids)
+	for id, as := range assigned {
+		items[id] = as.item()
+	}
 	groups := tx.placed(values(items))
 	for _, n := range named {
 		// An ID no item has is a text, and the repository itself no one's group.
 		if item, ok := items[n.id]; ok && (item.Kind != "repo" || item.ID != t.line.Repo) {
-			t.target(n.as, item, groups[item.ID])
+			t.target(n.as, item, groups[item.ID], assigned[item.ID].Parent)
 		}
 	}
 }
 
-func (t *trail) target(as string, item Item, g group) {
-	t.line.Targets = append(t.line.Targets, accessTarget{As: as, ID: item.ID, Plan: g.plan, Initiative: g.initiative, Relation: t.relation(g)})
+func (t *trail) target(as string, item Item, g group, parent string) {
+	t.line.Targets = append(t.line.Targets, accessTarget{As: as, ID: item.ID, Plan: g.plan, Initiative: g.initiative, Relation: t.relation(g), Parent: parent})
 }
 
 func (t *trail) replays() {
@@ -212,6 +224,9 @@ func (t *trail) did(tx *Tx, r Request, out Response) {
 		if out.Item != nil {
 			t.wrote(tx, "now", out.Item.ID)
 		}
+		if out.Assignment != nil {
+			t.wrote(tx, "now", out.Assignment.ID)
+		}
 	default:
 		t.found(tx, out)
 		t.line.Whole = r.Op == "timeline-floor" || r.Op == "review-metrics" && (r.Filter == nil || r.Filter.Plan == "" && r.Filter.Task == "")
@@ -220,12 +235,13 @@ func (t *trail) did(tx *Tx, r Request, out Response) {
 
 // wrote adds the item id as it now stands, unless the request named it there.
 func (t *trail) wrote(tx *Tx, as, id string) {
-	item := tx.item(id)
+	assigned, _ := tx.Assignment(id)
+	item := tx.subject(id)
 	g := tx.placed([]Item{item})[item.ID]
 	if item.ID != "" && !slices.ContainsFunc(t.line.Targets, func(was accessTarget) bool {
 		return was.As == "item" && was.ID == item.ID && was.Plan == g.plan && was.Initiative == g.initiative
 	}) {
-		t.target(as, item, g)
+		t.target(as, item, g, assigned.Parent)
 	}
 }
 
@@ -252,10 +268,22 @@ func (t *trail) found(tx *Tx, out Response) {
 			items[item.ID] = item
 		}
 	}
+	assignments := out.Assignments
+	if out.Assignment != nil {
+		assignments = append(slices.Clone(assignments), *out.Assignment)
+	}
+	for _, as := range assignments {
+		if add(as.ID) {
+			items[as.ID] = as.item()
+		}
+	}
 	for _, id := range answeredWith(out) {
 		if add(id) {
 			ids = append(ids, id)
 		}
+	}
+	for id, as := range tx.AssignmentsByID(ids) {
+		items[id] = as.item()
 	}
 	for id, item := range tx.ItemsByID(ids) {
 		if item.Kind != "repo" {
@@ -303,7 +331,7 @@ func (t *Tx) placed(items []Item) map[string]group {
 	var ids []string
 	for _, item := range items {
 		switch item.Kind {
-		case "plan":
+		case "plan", KindAssignment:
 			plans[item.ID] = item
 		case "task":
 			ids = append(ids, item.Plan)
@@ -320,18 +348,20 @@ func (t *Tx) placed(items []Item) map[string]group {
 	}
 	initiatives := t.ItemsByID(ids)
 	for _, item := range items {
-		g := group{repo: item.Repo}
+		g, linked := group{repo: item.Repo}, item.Plan
 		switch item.Kind {
 		case "repo":
 			g.repo = item.ID
 		case KindInitiative:
 			g.initiative = item.ID
 		case "plan":
-			g.plan = item.ID
+			g.plan, linked = item.ID, item.ID
+		case KindAssignment:
+			linked = item.ID
 		case "task":
 			g.plan = item.Plan
 		}
-		if link := plans[g.plan].Initiative; link != nil {
+		if link := plans[linked].Initiative; link != nil {
 			if in, ok := initiatives[link.ID]; ok && in.Deleted == nil {
 				g.initiative = in.ID
 			}
@@ -358,9 +388,9 @@ func (t *trail) relation(g group) string {
 }
 
 // crosses reports whether the line is worth its place: it is about another
-// group's work, or a refusal of access.
+// group's work, a refusal of access, or a delegation, in whichever group.
 func (l accessLine) crosses() bool {
-	if l.Status == 403 || l.Whole || l.More > 0 {
+	if slices.Contains(delegationOps, l.Op) || l.Status == 403 || l.Whole || l.More > 0 {
 		return true
 	}
 	for relation := range l.Found {
