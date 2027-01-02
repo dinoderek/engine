@@ -305,5 +305,5 @@ func (c *curated) recovered(text string) {
 	holds(t, "the dispute", dispute, "is faster: notes/size.md version 1", "is slower on a cold cache")
 	holds(t, "the original", part("original"), "reads take 9 s.", "superseded by notes/cache.md version 3")
 	check(t, !strings.Contains(text, "A far eviction."), "another repository's brief was read")
-	check(t, part("far") != "", "another repository's initiative was not refused")
+	holds(t, "the search of another repository's initiative", part("far"), "is outside this execution's scope")
 }
