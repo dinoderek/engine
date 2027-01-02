@@ -259,6 +259,28 @@ func TestEveryChangeOfItsFilesIsLogged(t *testing.T) {
 	}
 }
 
+// No search covers an assignment's files, though they share a table with an
+// initiative's.
+func TestNoSearchFindsAnAssignmentsFiles(t *testing.T) {
+	t.Parallel()
+	w, _, as, own := assigned(t)
+	placed := spawned(t, w.s, op, "Measure it", func(q *AssignmentRequest) { q.Initiative = &w.other.ID })
+	for _, id := range []string{as.ID, placed.ID, w.other.ID} {
+		call(t, w.s, op, putFileRequest(id, id+".md", []byte("evidence")))
+	}
+	drainKnowledge(t, w.s.Store)
+	for _, by := range []Actor{op, own} {
+		search := Request{Op: OpSearch, ID: w.other.ID, Search: &SearchRequest{Query: "evidence"}}
+		if got := *call(t, w.s, by, search).Search; !got.Complete || !slices.Equal(hitNames(got), []string{"document " + w.other.ID + ".md"}) {
+			t.Errorf("%s found %+v", by.Name, got)
+		}
+		for _, id := range []string{as.ID, placed.ID} {
+			search.ID = id
+			reject(t, w.s, by, search, 404)
+		}
+	}
+}
+
 // A line of an assignment's session says which it is and what asked for it, and
 // so does one about an assignment.
 func TestTheLogFollowsAnAssignmentsAncestry(t *testing.T) {
