@@ -22,7 +22,7 @@ open anything, then read only the hits that matter.
    who disagrees, and why. Call a proposal a proposal: only the operator's quoted
    words make a decision.
 2. **Save it** over the version you read. If refused, merge what changed, then
-   save.
+   save. A refused brief does not show what changed: read it again first.
 3. **Only then close the finding,** naming the version you saved:
    `engine initiative finding <name> --close <finding> --why <text> --file
    <document> --version <n>`, or `--brief <n>`.

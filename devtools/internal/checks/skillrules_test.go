@@ -152,7 +152,7 @@ var skillRules = []skillRule{
 	{roundsRef, "Then [curate](curation.md) what this kind of round covers."},
 	{curationRef, "The initiative's own session curates: in its [rounds](rounds.md), or when the operator asks."},
 	{curationRef, "only the operator's quoted words make a decision."},
-	{curationRef, "If refused, merge what changed, then save."},
+	{curationRef, "If refused, merge what changed, then save. A refused brief does not show what changed: read it again first."},
 	{curationRef, "**Only then close the finding,**"},
 	{curationRef, "Never `file rm` it: that hides the evidence."},
 	{curationRef, "**What the evidence does not settle stays open.**"},
