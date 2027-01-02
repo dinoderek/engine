@@ -322,6 +322,14 @@ func TestASupersededFileIsLabelledWhileItsReplacementIsThere(t *testing.T) {
 	step("undoing an outdated mark", func() { call(t, c.s, op, c.undoing("a.md", 2)) })
 	c.same("the old version after the undo", c.label("a.md", 1), nil)
 
+	// Who undoes a mark of a hidden replacement is not told its name.
+	m = c.mark("a.md", 2, "c.md", 1)
+	c.hide("c.md")
+	if m = call(t, c.s, op, c.undoing("a.md", m.ID)).Supersessions[0]; m.Name != "a.md" || m.With != "" || m.WithVersion != 0 || m.State != MarkUndone {
+		t.Errorf("undone while its replacement is hidden: %+v", m)
+	}
+	c.unhide("c.md")
+
 	log := c.updates()
 	for _, line := range []string{"superseded: supersession 1 marked: It says more\n", "supersession-undone: supersession 1 undone: It does not\n", "superseded: supersession 2 marked: It says more\n"} {
 		if strings.Count(log, op.Name+" "+line) != 1 {
