@@ -19,7 +19,8 @@ first, then close. Without either, the finding says that none was named. One
 without `resolution` was closed before closes were recorded: never fill it in.
 
 `finding --show` names the version given and the one there is now. It never
-moves to a newer text. While the document is hidden it names neither.
+moves to a newer text. A brief goes by the version it was saved at, which may be
+earlier than the one given. While the document is hidden it names neither.
 
 ## Superseding a document
 
