@@ -25,7 +25,7 @@ type knowledgePage struct {
 	Hits []knowledgeHit
 	// Complete says that the index covers every source as it is now.
 	Complete bool
-	// Omits says that there are superseded files, and q left them out.
+	// Omits says that q is for files too, and left superseded ones out.
 	Omits bool
 	// State names what was ranked: the same one ranks the same way.
 	State string
@@ -54,7 +54,7 @@ func (t *Tx) knowledgeMatches(in Item, q knowledgeSearch) (knowledgePage, error)
 	}
 	rev, marks := t.knowledgeRevision(in.ID), t.marks(in.ID)
 	superseded := marks.superseded()
-	page.Omits = len(superseded) > 0 && !q.Superseded
+	page.Omits = len(superseded) > 0 && !q.Superseded && (q.Kind == "" || q.Kind == SourceDocument)
 	err := t.store.knowledge.run(t.ctx, false, func(index *Tx) error {
 		p := index.knowledgeProgress(in.ID)
 		page.Complete = p.complete(rev)

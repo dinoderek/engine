@@ -62,7 +62,8 @@ type SearchResult struct {
 	// Complete is false while the index lacks evidence or its latest text, so
 	// that a hit may be missing.
 	Complete bool `json:"complete"`
-	// Omits says that the initiative has superseded files, which were left out.
+	// Omits says that the initiative has superseded files, which a search for
+	// files left out.
 	Omits bool        `json:"omits_superseded,omitempty"`
 	Hits  []SearchHit `json:"hits"`
 	// Next reads the next page; "" says there is none.

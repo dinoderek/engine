@@ -275,6 +275,11 @@ func TestASupersededFileIsLabelledWhileItsReplacementIsThere(t *testing.T) {
 	if out := c.search(SearchRequest{Query: "evidence"}); !out.Omits || c.search(SearchRequest{Query: "evidence", Superseded: true}).Omits {
 		t.Errorf("what was left out is not told: %+v", out)
 	}
+	for kind, omits := range map[string]bool{"document": true, "finding": false} {
+		if out := c.search(SearchRequest{Query: "evidence", Kind: kind}); out.Omits != omits {
+			t.Errorf("a search of kind %s: %+v", kind, out)
+		}
+	}
 	c.same("the stored files", c.stored(), before)
 	for _, superseded := range []bool{false, true} {
 		next := c.search(SearchRequest{Query: "evidence", Limit: 1, Superseded: superseded}).Next
