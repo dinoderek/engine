@@ -276,6 +276,10 @@ func TestASupersededFileIsLabelledWhileItsReplacementIsThere(t *testing.T) {
 		t.Errorf("what was left out is not told: %+v", out)
 	}
 	c.same("the stored files", c.stored(), before)
+	for _, superseded := range []bool{false, true} {
+		next := c.search(SearchRequest{Query: "evidence", Limit: 1, Superseded: superseded}).Next
+		reject(t, c.s, op, Request{Op: OpSearch, ID: c.in.ID, Search: &SearchRequest{Query: "evidence", After: next, Superseded: !superseded}}, 400)
+	}
 
 	step("the replacement's edit", func() { c.put("b.md", "evidence, edited", "", 1) })
 	c.same("the index after the edit", c.indexed()["a.md"], "b.md@1/2")
