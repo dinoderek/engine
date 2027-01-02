@@ -6,8 +6,8 @@ approval, it fills in the cards that a plan lacks ([Server](server.md)).
 
 ## Hand over
 
-In the initiative's session, open a planning session only when the operator
-asks. Put the outcome, evidence, limits and open questions in the idea.
+Any work session in the repository may open or close a planning session.
+Open one when the operator asks. Put the outcome, evidence, limits and open questions in the idea.
 Name the documents it needs. Run `engine plan session open <idea>` with a
 request key. Engine sends the operator the link. Leave the draft to that
 session. To end it early and keep the draft, use

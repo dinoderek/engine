@@ -75,7 +75,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 func TestAnInitiativesSessionsRightsAreOperations(t *testing.T) {
 	t.Parallel()
 	served := servedOps(t)
-	if len(sessionRights) != 12 {
+	if len(sessionRights) != 6 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {

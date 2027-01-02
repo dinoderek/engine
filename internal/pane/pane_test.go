@@ -438,9 +438,8 @@ func TestAKeptSessionsPostSaysWhenTheTextWasEntered(t *testing.T) {
 	}
 }
 
-// An ordinary run posts nothing of when the text was entered: a server that
-// does not know the field refuses the whole post.
-func TestAnOrdinaryRunsPostHoldsNoTimeOfEntry(t *testing.T) {
+// An ordinary work session can also record a verified plan approval.
+func TestOrdinaryRunsReportEntryTimeForApproval(t *testing.T) {
 	var srv server
 	r := newRun(t, srv.start(t))
 	c := &clock{now: start}
@@ -448,7 +447,7 @@ func TestAnOrdinaryRunsPostHoldsNoTimeOfEntry(t *testing.T) {
 	must(t, h.Submitted(r.event("go ahead")))
 	r.write(t, map[string]any{"typed": "go ahead", "entered": start})
 	must(t, h.Post.Post(context.Background(), r.dir, 1))
-	if got := srv.requests[0].Pane; !got.Transcript || !got.Entered.IsZero() {
+	if got := srv.requests[0].Pane; !got.Transcript || !got.Entered.Equal(start) {
 		t.Errorf("posted %+v", got)
 	}
 }

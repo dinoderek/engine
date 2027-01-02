@@ -48,7 +48,7 @@ func (q quietRig) claims(t *testing.T) bool {
 		call(t, q.Service, op, Request{Op: "task-resume", ID: id})
 	}
 	_, err := q.Execute(op, Request{Op: "claim", ID: id, Body: "devbox", State: "claude", Key: Secret()})
-	if err != nil && !strings.Contains(err.Error(), "host devbox is held quiet for demo-goal-"+q.in.ID+" until ") {
+	if err != nil && !strings.Contains(err.Error(), "host devbox is held quiet until ") {
 		t.Fatalf("the claim failed for another reason: %v", err)
 	}
 	return err == nil
@@ -66,7 +66,7 @@ func TestASessionStartsReadsExtendsAndEndsItsOwnQuietHold(t *testing.T) {
 	q := quietOn(t)
 	t0 := *q.clock
 	got := q.quiet(t, q.a, quietFor("devbox", time.Hour))
-	want := QuietHold{Initiative: q.in.ID, By: "demo-goal-" + q.in.ID, Why: "Time the gate", Since: t0, Until: t0.Add(time.Hour)}
+	want := QuietHold{KnownHost: true, Initiative: q.in.ID, By: "demo-goal-" + q.in.ID, Why: "Time the gate", Since: t0, Until: t0.Add(time.Hour)}
 	if got.Name != "devbox" || got.Quiet == nil || *got.Quiet != want || got.Paused {
 		t.Fatalf("the new hold: %+v, %+v", got, got.Quiet)
 	}
@@ -131,8 +131,7 @@ func TestAQuietHoldIsRefusedWhereItIsNotTheSessions(t *testing.T) {
 	}
 }
 
-// A task's session, and the coordinator, have no right to a hold.
-func TestATasksSessionHasNoRightToAQuietHold(t *testing.T) {
+func TestATasksQuietHoldEndsWithItsAttempt(t *testing.T) {
 	t.Parallel()
 	q := quietOn(t)
 	call(t, q.Service, op, Request{Op: "task-stop", ID: q.tasks[0].ID})
@@ -141,9 +140,23 @@ func TestATasksSessionHasNoRightToAQuietHold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range []Actor{worker, coordinatorActor} {
-		for _, r := range []Request{quietFor("devbox", time.Hour), {Op: OpHostQuietShow, ID: "devbox"}, {Op: OpHostQuietEnd, ID: "devbox"}} {
-			reject(t, q.Service, a, r, 403)
+	if err := q.SetAttempt(worker.Attempt, "running", "@3"); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []Request{quietFor("devbox", time.Hour), {Op: OpHostQuietShow, ID: "devbox"}, {Op: OpHostQuietEnd, ID: "devbox"}} {
+		reject(t, q.Service, coordinatorActor, r, 403)
+	}
+	for _, host := range []string{"devbox", "spare"} {
+		got := q.quiet(t, worker, quietFor(host, time.Hour))
+		if got.Quiet.Attempt != worker.Attempt || host == "spare" && slices.ContainsFunc(got.Running, func(r HostSession) bool { return r.Name == got.Quiet.By }) {
+			t.Fatal(got)
+		}
+		reject(t, q.Service, q.a, Request{Op: OpHostQuietEnd, ID: host}, 403)
+	}
+	call(t, q.Service, op, Request{Op: "task-stop", ID: q.tasks[0].ID})
+	for _, host := range []string{"devbox", "spare"} {
+		if held := hostRec(t, q.Service, host).Quiet; held != nil {
+			t.Fatalf("%s still held: %+v", host, held)
 		}
 	}
 }
@@ -419,7 +432,7 @@ func TestNothingMovesToAQuietHost(t *testing.T) {
 	q := quietOn(t)
 	q.quiet(t, q.a, quietFor("devbox", time.Hour))
 	storeWrite(t, q.Service, func(tx *Tx) {
-		if why := landing(tx, q.Hosts(), "devbox", Attempt{APIKeyName: "k"}, *q.clock); !strings.Contains(why, "held quiet for demo-goal-") {
+		if why := landing(tx, q.Hosts(), "devbox", Attempt{APIKeyName: "k"}, *q.clock); why != "its host is held quiet until 10:00 UTC" {
 			t.Errorf("landing: %q", why)
 		}
 		if why := landing(tx, q.Hosts(), "devbox", Attempt{APIKeyName: "k"}, q.clock.Add(time.Hour)); why != "" {
@@ -445,5 +458,18 @@ func TestAQuietHoldListsOtherInitiativesSessionsApart(t *testing.T) {
 	}
 	if got := q.quiet(t, op, Request{Op: OpHostQuietShow, ID: "devbox"}); len(got.Kept) != 2 {
 		t.Errorf("the operator sees %+v", got.Kept)
+	}
+}
+
+func TestMovingToAQuietHostDoesNotNameAnotherRepository(t *testing.T) {
+	t.Parallel()
+	s, _, task, worker := selfMovable(t)
+	repo, _ := repoPlan2(t, s)
+	other, _ := openSession(t, s, newInitiative(t, s, repo))
+	hold := call(t, s, other, quietFor("mac", time.Hour)).Host.Quiet
+	r := moveSelf(task.ID, "mac")
+	r.Key = Secret()
+	if _, err := s.Execute(worker, r); err == nil || !strings.Contains(err.Error(), hold.WaitText()) || strings.Contains(err.Error(), hold.By) {
+		t.Errorf("move to a quiet host: %v", err)
 	}
 }

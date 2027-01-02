@@ -27,8 +27,13 @@ func sharedScope(tx *Tx, a Actor, r Request) error {
 			return problem(403, "%s is outside this execution's scope", id)
 		}
 	}
+	if slices.Contains(foreignIDs, r.Op) {
+		return nil // A host name is not an item ID.
+	}
 	item := tx.item(r.ID)
 	switch {
+	case r.Op == "approve" && (item.Kind == "plan" || r.Quote != ""):
+		return quotedPlan(item, r)
 	case item.Kind == "repo":
 		return problem(403, "only the operator changes a repository, its defaults and its gates")
 	case item.Deleted != nil || Root(tx, item).Deleted != nil:

@@ -2,7 +2,7 @@ package controlcmd
 
 // Usage is the server commands' usage text.
 const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also accepts a short name.\n" +
-	"engine plan session open <idea> | close [<plan>]\n" +
+	"engine plan session open <idea> | close [<plan>]   (any work session in the repository. Open a linked draft or omit the plan to close your own conversation.)\n" +
 	"engine serve\n" +
 	"engine serve --foreground [--db <path>] [--token-file <path>] [--listen 127.0.0.1:7331] [--advertise <origin>]\n" +
 	"engine serve --backup <path> [--db <path>] [--token-file <path>]\n" +
@@ -31,7 +31,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine task create --repo <repo> --word <word> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
 	"  Any session creates and edits plans and tasks of its repository. A pin, a key and, once approved, an override are the operator's. A running task adding to its own plan also takes [--waiters <ids>|none].\n" +
 	"  --waiters names the plan's tasks that wait for the added one: by default each that waits for the task adding it.\n" +
-	"engine plan approve <plan> --quote <the operator's words>   (an initiative's session, for a plan of its initiative: approves and starts it)\n" +
+	"engine plan approve <plan> --quote <the operator's words>   (any work session in the repository. Starts the plan with verified words typed here after the last plan or card edit.)\n" +
 	"engine plan show|list|edit|approve|state <id> [--version <n>] [--state <state>]\n" +
 	"engine drop|reopen|delete|restore <plan-or-task-id>... [--why <text>] [--version <n>]   (all or none; a version goes with one; delete and restore take an initiative too)\n" +
 	"  Dropping a plan ends its work and planning conversation. Reopening restores the work. Delete hides the item after dropping it. Restore undoes deletion.\n" +
@@ -76,7 +76,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine host status --all [--json]\n" +
 	"engine host log <host> [--before <sequence>]   (what the coordinator noted about the host, newest first)\n" +
 	"engine host pause|resume <host> [--json]\n" +
-	quietUsage + "   (starts no new session there, for at most 3 hours; alone, shows the hold and what still runs)\n" +
+	quietUsage + "   (any work session can hold a host for up to 3 hours and release its own hold. Alone, shows the hold and what still runs.)\n" +
 	"engine host move <host> [--harness <harness>] [--yes] [--json]\n" +
 	"engine recovery status [--json]\n" +
 	"engine review submit|dispose|list|metrics …   (engine review for its usage)\n" +

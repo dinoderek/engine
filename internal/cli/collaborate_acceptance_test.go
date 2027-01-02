@@ -325,3 +325,15 @@ func TestAChangeAcrossGroupsIsTracedFromTheLogToTheThread(t *testing.T) {
 		t.Errorf("the log names another repository: %s", raw)
 	}
 }
+
+func TestEverySessionCanOpenAndClosePlanningAcrossInitiatives(t *testing.T) {
+	t.Parallel()
+	c := newCollab(t)
+	draft := c.plan(c.repo, "related", c.rival, "--idea")
+	remote := c.plan(c.far, "remote", c.farGoal, "--idea")
+	c.each(func(s *collabSession) {
+		s.must("plan", "session", "open", draft)
+		s.must("plan", "session", "close", draft)
+		s.denied("plan", "session", "open", remote)
+	})
+}

@@ -30,8 +30,10 @@ a prerequisite, such as a stopped plan, a clean branch or a current preview.
 | Transfer a task or change a plan's initiative | Any work session | A transfer across initiatives preserves a recovery hold. Keep operator placements. You cannot relink your own executing plan or relink a plan with an open planning conversation. |
 | Delegate, read, stop or retry assignments | Any work session | The server must have delegation enabled. Placement gives no access to private conversation history. |
 | Submit state, evidence, checkpoints or merge requests | The responsible execution | A retry of a failed task is shared work. A session cannot retry a failure imposed by the operator. |
-| Approve and start a plan | Operator, or an initiative or planning session recording the operator's approval | Session approval requires the operator's verified words typed there after the last edit, for a plan of that initiative. |
-| Open or close planning conversations, hold a host quiet | Operator or initiative and planning sessions | Planning stays within the initiative. Sessions may directly release only their own holds. Closing a planning conversation automatically releases its holds, including when another session drops the plan. Only the main session prepares rounds. |
+| Record a verified plan approval | Any work session | Only the operator decides. Show them the plan and ask to start it. Use `engine plan approve <plan> --quote "<their words>"` only for that plan. The words must be verified, typed in your session after the last plan or card edit. If entry time is unknown, have the operator approve directly. |
+| Open or close planning conversations | Any work session | Open one for an unapproved draft linked to an open initiative. Close by plan ID, or omit it to close your own. This grants no access to the conversation. |
+| Hold a host quiet | Any work session | For measurements, use `engine host quiet <host> --for <duration> --why <text>` for up to three hours. This affects all repositories on the host. Quiet status shows the reason only to the holder and operator. Keep it suitable for the work thread, where the operator gets a notice. Use `--end` on your own hold. Kept holds last across resumes until closure, including a planning conversation closed by a drop. Other holds end with the attempt. The operator can end any hold. |
+| Prepare initiative rounds | Main initiative session | Only for its own initiative. |
 | Delete or restore work | Operator | A dispatched planner may delete its own unrun cards. |
 | Change pins, API keys, host configuration, unattended settings, overrides or merge approvals | Operator | A session may ask for a decision. A plan approval never approves a merge. |
 
@@ -59,7 +61,8 @@ another credential.
   protected decision. Ask the operator only for authority you lack.
 
 Use `engine updates <id>` to see who changed an item. The server records
-cross-group access, access denials, delegation, task resumes and drops in
+cross-group access, access denials, delegation, planning opens and closes,
+quoted approvals, quiet hold changes, task resumes and drops in
 `session-access` logs. Look for the attempt, operation, targets and result.
 A replay is the receipt of an earlier write. Only a committed request changed
 records. The log excludes request text and credentials.
@@ -77,12 +80,12 @@ operations. The last two rows identify additional checks and the retry exception
 
 | Class or exception | Operations or effective class |
 | --- | --- |
-| narrow | approve, delete, host-quiet, host-quiet-end, host-quiet-show, plan-session-close, plan-session-open |
+| narrow | approve, delete, host-quiet, host-quiet-end, host-quiet-show |
 | privileged | archive-get, archive-list, assignment-claim, assist-close, assist-start, assists, attempt-reconcile, balance-change, balance-show, claim, complete-external, decide, decisions, decisions-seen, deleted, do, fleet-queue, gate-adoption, gate-observations-get, gate-report, gate-runs, gates, host-log, host-move, host-pause, host-resume, host-status, inbox, incident-action, incident-apply, incident-close, incident-escalate, incident-open, incident-progress, incident-round-end, incident-round-start, incident-verify, initiative-close, initiative-list, initiative-reopen, initiative-round, initiative-session-attach, initiative-session-close, initiative-session-open, initiative-session-restart, initiative-settings, initiative-settings-change, merge-approve, outage-report, override, overturn, overview, plan-detail, plan-finish, progress, recovery-hold, recovery-move, recovery-pause, recovery-restart, recovery-status, recovery-unpause, repo-behind, repo-follow-ups, repo-short, report-settings, report-settings-change, resolve, restore, session-view, status, summary, unattended, upgrade |
 | read | assignment-get, assignment-list, assignment-show, attempts, change-preview, get, initiative, initiative-brief, initiative-file-get, initiative-file-list, initiative-file-superseded, initiative-finding-get, initiative-load, initiative-measure-list, initiative-outcomes, initiative-page, initiative-search, list, merge-queue, plan-view, review-export, review-metrics, reviews, timeline, timeline-export, timeline-floor, unattended-show, updates |
 | self | answered, ask, assignment-checkpoint, assignment-fail, assignment-finish, assignment-resume, assignment-wait, checkpoint, cleaned, final-extend, final-release, final-turn, final-wait, follow-up, gate-observations-submit, gate-submit, initiative-ready, initiative-saved, integrate-request, merge-extend, merge-request, pane-input, review-dispose, review-submit, state, step, task-finish |
-| work | assignment-retry, assignment-spawn, assignment-stop, cancel, conversion-preview, create, delivery, drop, edit, initiative-file-put, initiative-file-restore, initiative-file-rm, initiative-file-supersede, initiative-file-unsupersede, initiative-finding, initiative-finding-close, initiative-measure-add, initiative-measure-target, initiative-page-edit, initiative-rules, priority, reopen, reply, run, say, stop, task-cancel, task-move, task-resume, task-stop, task-wait |
-| Kept session checks | approve, host-quiet, host-quiet-end, host-quiet-show, initiative-ready, initiative-saved, pane-input, plan-session-close, plan-session-open, reply, say, step |
+| work | assignment-retry, assignment-spawn, assignment-stop, cancel, conversion-preview, create, delivery, drop, edit, initiative-file-put, initiative-file-restore, initiative-file-rm, initiative-file-supersede, initiative-file-unsupersede, initiative-finding, initiative-finding-close, initiative-measure-add, initiative-measure-target, initiative-page-edit, initiative-rules, plan-session-close, plan-session-open, priority, reopen, reply, run, say, stop, task-cancel, task-move, task-resume, task-stop, task-wait |
+| Kept session checks | initiative-ready, initiative-saved, pane-input, reply, say, step |
 | Retry a failed task | work |
 
 <!-- LINT.ThenChange(../../../../../internal/control/access.go:session_access) -->

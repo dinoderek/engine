@@ -144,7 +144,9 @@ func TestWordsOfAnUncertainTimeApproveNothing(t *testing.T) {
 	}{
 		{"queued during the turn", now, typed, "before that change"},
 		{"a clock two minutes ahead", now.Add(2 * time.Minute), now.Add(2 * time.Minute), "runs ahead of the server's"},
-		{"no time of entry", now, time.Time{}, "could not tell when they were typed"},
+		{"entry after submission", now, now.Add(time.Second), "could not tell when they were typed"},
+		{"no submission time", time.Time{}, now, "could not tell when they were typed"},
+		{"no time of entry", now, time.Time{}, "could not tell when they were typed. The operator can approve directly"},
 	} {
 		call(t, c.s, c.a, entered(c.key, c.a.Attempt, goAhead, x.submitted, x.entered))
 		r := quoting(p.ID, goAhead)
@@ -219,15 +221,15 @@ func TestWordsThatAreNotTheOperatorsHereApproveNothing(t *testing.T) {
 	c.pass(time.Second)
 	c.say(goAhead, *c.now)
 
-	// They approve no plan but the initiative's, no idea, and no merge.
+	// A plan may be elsewhere in this repository. An idea and a merge still wait.
 	other := newInitiative(t, c.s, c.repo.ID)
 	foreign, idea := newPlanIn(t, c.s, op, other, false), newPlanIn(t, c.s, op, c.in, true)
 	loose := *call(t, c.s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: c.repo.ID, Title: "Loose", Body: "Alone"}}).Item
 	task := newTask(t, c.s, c.repo.ID, p.ID)
 	c.pass(time.Second)
 	c.say(goAhead, *c.now)
-	reject(t, c.s, c.a, quoting(foreign.ID, goAhead), 403)
-	reject(t, c.s, c.a, quoting(loose.ID, goAhead), 403)
+	call(t, c.s, c.a, quoting(foreign.ID, goAhead))
+	call(t, c.s, c.a, quoting(loose.ID, goAhead))
 	reject(t, c.s, c.a, quoting(idea.ID, goAhead), 409)
 	reject(t, c.s, c.a, quoting(task.ID, goAhead), 403)
 	reject(t, c.s, c.a, quoting(c.in.ID, goAhead), 403)
@@ -242,7 +244,7 @@ func TestWordsThatAreNotTheOperatorsHereApproveNothing(t *testing.T) {
 	worker := newTask(t, c.s, c.repo.ID, approve(t, c.s, newPlanIn(t, c.s, op, c.in, false)).ID)
 	runPlan(t, c.s, worker.Plan)
 	builder, _ := dispatch(t, c.s, worker)
-	reject(t, c.s, builder, quoting(p.ID, goAhead), 403)
+	reject(t, c.s, builder, quoting(p.ID, goAhead), 409)
 	if got := itemOf(t, c.s, p.ID); got.State != "prepare" {
 		t.Fatalf("it was approved: %+v", got)
 	}
@@ -305,5 +307,21 @@ func TestWordsFromBeforeAClearApproveNothing(t *testing.T) {
 	c.say(goAhead, *c.now)
 	if got := call(t, c.s, c.a, quoting(p.ID, goAhead)).Item; got.State != "approved" {
 		t.Errorf("typed after: %+v", got)
+	}
+}
+
+func TestQuotedApprovalSurvivesRestoringThePlansInitiative(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	other := newInitiative(t, c.s, c.repo.ID)
+	idea := newIdea(t, c.s, other, "Measure")
+	call(t, c.s, op, Request{Op: "delete", ID: other.ID, Body: "Set aside"})
+	c.pass(time.Minute)
+	c.say(goAhead, *c.now)
+	call(t, c.s, c.a, quoting(idea.ID, goAhead))
+	call(t, c.s, op, Request{Op: "restore", ID: other.ID})
+	view := show(t, c.s, op, other.ID)
+	if len(view.Plans) != 1 || view.Plans[0].Idea || view.Plans[0].State != "approved" || !itemOf(t, c.s, idea.ID).Coordinating {
+		t.Fatalf("restored: %+v", view.Plans)
 	}
 }

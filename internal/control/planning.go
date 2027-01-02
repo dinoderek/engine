@@ -44,18 +44,17 @@ func (k KeptSession) valid(tx *Tx, in Item) bool {
 }
 
 func (s Service) planning(tx *Tx, a Actor, r Request) (Response, error) {
-	if err := directs(tx, a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
-	own := initiativeSession(tx, a)
 	id := r.ID
-	if id == "" && own.ID != "" && r.Op == OpPlanningClose {
+	if id == "" && a.Role == "worker" && r.Op == OpPlanningClose {
 		id = tx.attempt(a.Attempt).Planning
 	}
 	p := tx.item(id)
 	link := linkOf(tx, p)
-	if p.Kind != "plan" || link == nil || own.ID != "" && own.ID != link.ID {
-		return Response{}, problem(403, "name a plan of your initiative")
+	if p.Kind != "plan" || link == nil {
+		return Response{}, problem(403, "name a plan linked to an initiative")
 	}
 	in := tx.item(link.ID)
 	k, _ := tx.KeptSession(id)

@@ -77,14 +77,16 @@ The server classifies requests in `internal/control/access.go`. Scope, record vi
 execution checks apply within each class. The operator hears of edits to approved plans
 (`tellDirected`), except a planner writing its own cards.
 
-The server log (on a `services` host, its journal) gets a `session-access` JSON line (`accessLine`) for each live session's request that reaches another group's work, is refused access, drops work, resumes a task or changes an assignment (`focused-sessions.md`). A write is `committed` only after its commit; its retry is `replayed`, with the same `request`. A moved item appears before (`item`) and after (`now`). To find changes across groups:
+The server log (on a `services` host, its journal) gets a `session-access` JSON line (`accessLine`) for each live session's request that reaches another group's work, is refused access, opens or closes planning, records approval, changes a quiet hold, drops work, resumes a task or changes an assignment (`focused-sessions.md`). A write is `committed` only after its commit; its retry is `replayed`, with the same `request`. A moved item appears before (`item`) and after (`now`). To find changes across groups:
 
 ```sh
 sed -n 's/^.*session-access //p' ~/.local/share/engine/server/serve.log |
   jq -c 'select(.result=="committed" and any(.targets[]?; .relation!="same"))'
 ```
 
-`engine updates <id>` shows the change, whose `author` is the line's `attempt`.
+In `engine updates <id>`, match `attempt` to `author`. Quoted approvals
+use `author=operator` and `quote.attempt`. For planning and quiet holds use the
+log directly. A thread may have no session-authored update.
 
 ## Host status
 

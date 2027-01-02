@@ -33,8 +33,8 @@ var accessOps = map[access][]string{
 	accessWork: {"create", "edit", "priority", "conversion-preview", "delivery", "say", "reply",
 		"run", "stop", "task-stop", "task-resume", "task-move", "task-wait", "drop", "reopen", "cancel", "task-cancel",
 		OpFinding, OpFindingClose, OpFilePut, OpFileRemove, OpFileRestore, OpFileSupersede, OpFileUnsupersede, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules,
-		OpAssignmentSpawn, OpAssignmentStop, OpAssignmentRetry},
-	accessNarrow: {"approve", "delete", OpPlanningOpen, OpPlanningClose, OpHostQuiet, OpHostQuietEnd, OpHostQuietShow},
+		OpPlanningOpen, OpPlanningClose, OpAssignmentSpawn, OpAssignmentStop, OpAssignmentRetry},
+	accessNarrow: {"approve", "delete", OpHostQuiet, OpHostQuietEnd, OpHostQuietShow},
 	accessSelf: {KindStep, "state", "ask", "answered", "pane-input", "checkpoint", "follow-up", OpTaskFinish, "cleaned",
 		"merge-request", "merge-extend", "integrate-request", "final-wait", "final-turn", "final-extend", "final-release",
 		"review-submit", "review-dispose", "gate-submit", OpObservationSubmit, OpRoundSaved, OpRoundReady,
@@ -54,11 +54,7 @@ var accessOps = map[access][]string{
 // what every session has (accessRead, sharedWork), each with the check of what it
 // may run it on; apply refuses it every other one.
 var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
-	OpPlanningOpen: unchecked, OpPlanningClose: unchecked,
 	"say": tells, "reply": unchecked, KindStep: itself, "pane-input": inPane, OpRoundSaved: itself, OpRoundReady: itself,
-	// The operation itself holds a session to its own hold.
-	OpHostQuiet: unchecked, OpHostQuietEnd: unchecked, OpHostQuietShow: unchecked,
-	"approve": approvesOwn,
 }
 
 // accessByOp is accessOps by operation.
@@ -95,10 +91,16 @@ func accessFor(r Request) access {
 	return accessByOp[r.Op]
 }
 
-// sharedWork applies the repository check to ordinary writes. Messages have
-// their own recipient and thread checks instead.
+// sharedWork applies repository checks to operations open to all sessions.
+// Messages have their own recipient and thread checks.
 func sharedWork(r Request) bool {
-	return accessFor(r) == accessWork && r.Op != "say" && r.Op != "reply"
+	switch r.Op {
+	case "approve", OpHostQuiet, OpHostQuietEnd, OpHostQuietShow:
+		return true // All sessions may apply, subject to proof or hold ownership.
+	case "say", "reply":
+		return false
+	}
+	return accessFor(r) == accessWork
 }
 
 // LINT.ThenChange(../../plugins/engine/skills/engine/references/permissions.md:session_access)

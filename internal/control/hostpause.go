@@ -101,7 +101,7 @@ func (s Service) setPaused(tx *Tx, host string, paused, subscriptionOnly bool) H
 func (s Service) dispatchTarget(tx *Tx, item Item, host, harness, key string) error {
 	rec, now := tx.Host(host), s.now()
 	if quiet := rec.QuietAt(now); quiet != nil {
-		return problem(409, "host %s is %s", host, quiet.Text())
+		return problem(409, "host %s is %s", host, quiet.WaitText())
 	}
 	if rec.LaunchPaused(key, now) {
 		return problem(409, "host %s is paused", host)

@@ -31,7 +31,7 @@ When asked to hand an idea to a planning session, follow [Planning](planning.md)
   <text>`. `engine run <plan>` undoes a session's stop.
 
 Other work of the repository: [the skill](../SKILL.md#work-beyond-your-assignment).
-You approve a plan of yours only on the operator's words ([Rounds](rounds.md)).
+You approve a plan only on the operator's words ([Rounds](rounds.md)).
 
 ## What you never do
 

@@ -11,7 +11,8 @@ hands-off, and write its task cards. You run at the `deep` tier. For a single se
 | `server planner <plan>` | Nobody: the coordinator started you | The cards of a plan approved without them (`cards.md`), a passing `engine lint`, and the plan `planned`. |
 
 After Prepare the operator approves (`engine plan approve <plan> --version
-<n>`) and runs `engine run <plan>`. The coordinator sets a plan whose cards
+<n>`) and runs `engine run <plan>`. Any work session may also record the operator's
+[verified approval](permissions.md) to start the plan. The coordinator sets a plan whose cards
 pass lint `planned` and dispatches each ready task; a plan approved without
 cards gets a planner first. A plan that must start after others takes
 `engine run <plan> --after <id>,…`: the server starts it once they are

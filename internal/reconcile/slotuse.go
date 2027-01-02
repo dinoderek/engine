@@ -136,7 +136,7 @@ func (h HostLoad) heldText() string {
 	case h.Record.Upgrade != nil:
 		return "held until engine upgrade's setup of it passes"
 	case h.Record.Quiet != nil:
-		return h.Record.Quiet.Text()
+		return h.Record.Quiet.WaitText()
 	}
 	return ""
 }

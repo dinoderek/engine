@@ -58,8 +58,7 @@ other than its own in or out (`control-server.md`, "Session access"). It reads t
 documents, private notices and typed conversation, save an approval's quote.
 
 The initiative's main and planning sessions (`initiative-sessions.md`) also have
-the rights in `sessionRights`, such as approval on the operator's words and a
-quiet hold per session. They can redirect operator moves within their initiative.
+the rights in `sessionRights`. They can redirect operator moves within their initiative.
 Only the main session handles rounds. For actions shared across initiatives,
 see `permissions.md`.
 

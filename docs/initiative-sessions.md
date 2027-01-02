@@ -8,7 +8,7 @@ it is attended, and the merge guard still applies.
 
 ## Planning sessions
 
-The operator or an initiative session runs `engine plan session open <idea>`
+The operator or any work session in the repository runs `engine plan session open <idea>`
 for an idea or unapproved draft. Each plan can have one open. Engine posts
 the app link on the initiative when the host reports it and when it changes.
 `engine initiative show` lists these windows under Planning.
@@ -24,8 +24,8 @@ just spoken to that session. Task and planner credentials see
 neither the kept windows nor their operator notices.
 
 After approval the session can still save findings, documents and the brief.
-`engine plan session close` ends the calling planning session. From outside,
-name the plan. Closing keeps the draft. Ending, deleting or unlinking the
+`engine plan session close` ends the calling planning session. Any work session in
+the repository can close it by naming the plan. Closing keeps the draft. Ending, deleting or unlinking the
 plan or closing or deleting the initiative ends the session with the same
 worktree checks. An approval alone leaves it open to finish saving.
 
@@ -76,8 +76,8 @@ types a line that says which of them wrote and how to read it, never the text.
 
 ## Approval in the session
 
-`engine plan approve <plan> --quote "<words>"` from the session approves and
-starts a plan of its initiative. The words must be in one message that was typed
+`engine plan approve <plan> --quote "<words>"` from any work session approves and
+starts a plan in its repository. The words must be in one message that was typed
 in this very session, that the server verified (`pane-input.md`), and that is
 later than the last change of the plan and of each card: the server received it
 later, and the operator entered it later by the host's clock, with no allowance
@@ -97,22 +97,23 @@ they can check it. It never approves a merge.
 
 ## Holding a host quiet
 
-`engine host quiet` (`internal/control/quiethold.go`) lets the operator or an
-initiative's session keep new sessions off a host while it measures. A plan's
-task sessions have no right to it.
+`engine host quiet` (`internal/control/quiethold.go`) lets the operator or any
+work session keep new sessions off a host during measurements.
 
 - **One holder a host,** and a session ends only its own hold. The operator ends
   any, also with `engine host resume`.
 - **It ends by itself,** at most `QuietLimit` after it began. A repeat by its
   holder moves the end within that, and tells no one; a session's new hold tells
   the operator once.
-- **It ends early when the session is closed for good:** by the operator, or with
-  its initiative. A resume, or a new conversation in place of a lost one, keeps
-  it. Whatever closes a session for good must call `closeKept`.
-- **Its holder's own session may resume there,** to go on and to end it.
-- **The reply lists the sessions still running there** by name, state and start,
-  and nothing else of them. Other initiatives' are apart, in `kept`: they never
-  end, so a holder waits until none of them works.
+- **Kept sessions** hold across resumes and conversation loss. They may resume
+  there. Permanent closure must call `closeKept` to release their holds.
+- **Other work sessions** hold by attempt ID. Ending the attempt releases
+  every hold it owns in the same transaction (`PutAttempt`).
+- **The reply lists the other sessions still running there** by name, state and start,
+  masking names from other repositories. The reply shows the reason only to
+  the operator and holder. Other initiatives' sessions appear in `kept`.
+  Wait until none of them is working. Placement and move messages give
+  the expiry without identifying the holder.
 
 ## No run
 

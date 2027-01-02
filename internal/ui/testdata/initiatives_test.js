@@ -106,7 +106,7 @@ const scenarios = {
       assert.deepEqual(body.querySelectorAll("td").map((td) => td.textContent), ["latency (ms)", "20", "12", "10"]);
       const plans = body.querySelector("ol").children.map((li) => li.textContent);
       assert.match(plans[0], /First\s*DoneResult Half the timeLesson CachePull request/);
-      assert.match(plans[1], /Second\s*Executing · runningApproved in its initiative's session on your words: “…go ahead…”/);
+      assert.match(plans[1], /Second\s*Executing · runningApproved in a work session on your words: “…go ahead…”/);
       assert.match(plans[2], /Third\s*Idea$/);
       assert.match(t.$("initiative-session").textContent, /Waiting on mac since .+It waits for a dialogOpen the session$/);
       assert.deepEqual(t.messages(), ["Look at <b>cost</b>", "I will"]);

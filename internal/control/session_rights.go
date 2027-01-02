@@ -33,16 +33,6 @@ func initiativeSession(tx *Tx, a Actor) Item {
 	return Item{}
 }
 
-// directs refuses anyone but the operator and the session of an initiative,
-// which ownSession let run this very request: a host's hold and a planning
-// conversation are theirs alone.
-func directs(tx *Tx, a Actor) error {
-	if initiativeSession(tx, a).ID != "" {
-		return nil
-	}
-	return operator(a)
-}
-
 // ownSession refuses the session of the initiative own everything but its
 // rights, before the operation runs.
 func ownSession(tx *Tx, a Actor, own Item, r Request) error {
@@ -83,31 +73,6 @@ func inPane(tx *Tx, own Item, r Request) error {
 	return itself(tx, own, r)
 }
 
-// planOf is the plan of id, a plan or one of its tasks, when it belongs to
-// the initiative own and is not deleted.
-func planOf(tx *Tx, own Item, id string) (Item, error) {
-	item, _ := tx.Item(id)
-	plan := Root(tx, item)
-	link := linkOf(tx, plan)
-	if link == nil || link.ID != own.ID || plan.Deleted != nil || item.Deleted != nil {
-		return Item{}, problem(403, "%s is no plan or card of %s", id, own.ID)
-	}
-	return plan, nil
-}
-
-// unapproved refuses id unless it is an idea, a plan not yet approved or a
-// card of one, of the initiative own.
-func unapproved(tx *Tx, own Item, id string) error {
-	plan, err := planOf(tx, own, id)
-	if err != nil {
-		return err
-	}
-	if plan.State != "prepare" || plan.ApprovedVersion != 0 || plan.Dropped != nil {
-		return problem(403, "%s is %s: only a plan not approved yet takes this", plan.ID, stands(plan))
-	}
-	return nil
-}
-
 // recordsOutcome reports whether edit r sets a plan's result, its lesson or both, and
 // carries nothing else.
 func recordsOutcome(r Request) bool {
@@ -118,15 +83,6 @@ func recordsOutcome(r Request) bool {
 	link.Result, link.Lesson = "", ""
 	return link == (InitiativeLink{}) && reflect.DeepEqual(r.Item, Item{Kind: r.Item.Kind, Initiative: r.Item.Initiative}) &&
 		!slices.ContainsFunc(r.Set, func(f string) bool { return f != fieldResult && f != fieldLesson })
-}
-
-// approvesOwn allows a plan of its that is not approved, whose approval rests
-// on the operator's words (approveQuoted).
-func approvesOwn(tx *Tx, own Item, r Request) error {
-	if tx.item(r.ID).Kind != "plan" || !reflect.DeepEqual(r.Item, Item{Kind: r.Item.Kind}) {
-		return problem(403, "the session of %s approves a plan, and nothing else with it", own.ID)
-	}
-	return unapproved(tx, own, r.ID)
 }
 
 // sessionIntent is a session's stop of an approved plan, whose reason the

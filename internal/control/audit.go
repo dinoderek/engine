@@ -51,6 +51,7 @@ type accessLine struct {
 	Plan       string    `json:"plan,omitempty"`
 	Initiative string    `json:"initiative,omitempty"`
 	Repo       string    `json:"repo"`
+	Host       string    `json:"host,omitempty"`
 	// Assignment is the session's own, which Role is then of, and Parent the
 	// assignment whose session asked for it.
 	Assignment string `json:"assignment,omitempty"`
@@ -179,6 +180,14 @@ func (t *trail) names(tx *Tx, r Request) {
 		return
 	}
 	t.itself(tx)
+	if r.Op == OpHostQuiet || r.Op == OpHostQuietEnd {
+		for _, h := range t.s.fleet().Hosts {
+			if h.Name == r.ID {
+				t.line.Host = h.Name // Never copy unverified request text.
+				break
+			}
+		}
+	}
 	named := itemsNamed(tx, r)
 	t.line.More = max(0, len(named)-accessNamed)
 	named = named[:len(named)-t.line.More]
@@ -216,6 +225,9 @@ func (t *trail) did(tx *Tx, r Request, out Response) {
 	switch {
 	case t == nil:
 	case t.write:
+		if r.Op == OpHostQuietEnd && out.Host != nil && out.Host.QuietEnded != nil && out.Host.QuietEnded.KnownHost {
+			t.line.Host = out.Host.Name // A held host may have left the fleet.
+		}
 		if out.Repair != nil {
 			t.wrote(tx, "repair", out.Repair.Task)
 		}
@@ -408,11 +420,11 @@ func (t *trail) relation(g group) string {
 	return relationPlan
 }
 
-// report includes drops and resumes even inside a group. A drop can close an
-// open planning conversation and a resume can lift a recovery hold.
+// Record planning, drops and resumes even inside a group. A drop can close a
+// planning conversation and a resume can lift a recovery hold.
 func (l accessLine) report() bool {
 	switch l.Op {
-	case "task-resume", "drop", "cancel", "task-cancel":
+	case "approve", OpHostQuiet, OpHostQuietEnd, OpPlanningOpen, OpPlanningClose, "task-resume", "drop", "cancel", "task-cancel":
 		return true
 	}
 	if slices.Contains(delegationOps, l.Op) || l.Status == 403 || l.Whole || l.More > 0 {

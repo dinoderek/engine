@@ -317,9 +317,12 @@ func (t *Tx) Attempt(id string) (Attempt, bool) {
 	return fetch[Attempt](t, "SELECT data FROM attempts WHERE id=?", id)
 }
 
-// PutAttempt stores at under its ID.
+// PutAttempt stores at and releases any holds tied to an ended attempt.
 func (t *Tx) PutAttempt(at Attempt) {
 	t.mustWrite()
+	if at.State == "ended" {
+		t.exec("UPDATE hosts SET data=json_remove(data,'$.quiet_hold') WHERE json_extract(data,'$.quiet_hold.attempt')=?", at.ID)
+	}
 	t.exec("INSERT OR REPLACE INTO attempts(id,item,state,host,data) VALUES(?,?,?,?,?)", at.ID, at.Item, at.State, at.Host, t.encode(at))
 }
 
@@ -334,8 +337,7 @@ func (t *Tx) AttemptsFor(item string) []Attempt {
 
 // SessionAttempts are the attempts a session list may show, by ID: each
 // item's current attempt when it is not ended, and an unfinished task's when
-// it ended (the caller keeps the vanished ones). It never reads the ended
-// attempts of finished work, the bulk of a long-lived server's.
+// it ended (the caller keeps the vanished ones). It skips ended attempts of finished work.
 func (t *Tx) SessionAttempts() []Attempt {
 	out := fetchAll[Attempt](t, activeAttempts+" AND "+live("a.item"))
 	out = append(out, fetchAll[Attempt](t, "SELECT a.data FROM items i CROSS JOIN attempts a ON a.id=i.attempt AND a.item=i.id"+
