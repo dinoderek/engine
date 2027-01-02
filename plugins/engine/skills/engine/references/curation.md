@@ -25,7 +25,8 @@ open anything, then read only the hits that matter.
    save. A refused brief does not show what changed: read it again first.
 3. **Only then close the finding,** naming the version you saved:
    `engine initiative finding <name> --close <finding> --why <text> --file
-   <document> --version <n>`, or `--brief <n>`.
+   <document> --version <n>`, or `--brief <n>`. For one that a plan took in,
+   `--why` names the plan.
 4. **Mark a document that another replaces,** once you have read both:
    `engine initiative file supersede <name> <document> --version <n> --by
    <document> --by-version <n> --why <text>`. Never `file rm` it: that hides the
