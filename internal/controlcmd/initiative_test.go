@@ -36,6 +36,7 @@ func TestInitiativeCommandsBecomeRequests(t *testing.T) {
 		"finding n1 It is slow --request-key k":                {Request: control.Request{Op: control.OpFinding, ID: "n1", Body: "It is slow"}},
 		"finding n1 - --request-key k":                         {Request: control.Request{Op: control.OpFinding, ID: "n1", Body: "Piped"}},
 		"finding n1 --close 4 --request-key k":                 {Request: control.Request{Op: control.OpFindingClose, ID: "n1", After: 4}},
+		"finding n1 --show 4":                                  {Request: control.Request{Op: control.OpFindingGet, ID: "n1", After: 4}, text: true},
 	} {
 		if !want.text && !strings.Contains(line, "--json") {
 			want.Key = "k"
@@ -46,7 +47,7 @@ func TestInitiativeCommandsBecomeRequests(t *testing.T) {
 		}
 	}
 	for _, line := range []string{"", "close n1", "create --repo demo --title Goal", "show", "show n1 n2", "show n1 --request-key k", "load", "load n1 n2", "outcomes", "load n1 --version 2", "edit n1", "brief n1 --file " + brief,
-		"brief n1 --version 0", "brief n1 --version 1 --file " + brief + ".none", "finding n1", "finding n1 --close x", "finding n1 --close 4 text", "list n1", "show n1 --title T"} {
+		"brief n1 --version 0", "brief n1 --version 1 --file " + brief + ".none", "finding n1", "finding n1 --close x", "finding n1 --close 4 text", "finding n1 --show 4 text", "finding n1 --show 4 --close 4", "finding n1 --show 0", "finding n1 --show 4 --request-key k", "list n1", "show n1 --title T"} {
 		if got, err := parseInitiative(strings.Fields(line), strings.NewReader("")); err == nil {
 			t.Errorf("%q parsed as %+v", line, got)
 		}

@@ -80,6 +80,8 @@ type Response struct {
 	// Observations is a gate-observations-submit's reply, and Observed a get's.
 	Observations *ObservationsKept `json:"observations,omitempty"`
 	Observed     *ObservedRun      `json:"observed,omitempty"`
+	// Search is an initiative-search's page.
+	Search *SearchResult `json:"search,omitempty"`
 	// Initiative is an initiative read's.
 	Initiative         *InitiativeView     `json:"initiative,omitempty"`
 	InitiativeSettings *InitiativeSettings `json:"initiative_settings,omitempty"`

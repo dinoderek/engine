@@ -67,7 +67,7 @@
 | a plan's final PR, finalisation turn, delivery or cleanup | `docs/plan-finalisation.md` |
 | integration requests, evidence, queue or its coordinator pass, a plan task's start, refresh revalidation or integrated tasks' dependants | `docs/plan-integration.md` |
 | `engine ui` or the session view | `docs/dashboard.md`; its look: `docs/dashboard-style.md` |
-| initiatives, their ideas or findings | `docs/initiatives.md`; files, index: `docs/initiative-documents.md`; page, closing: `docs/initiative-page.md` |
+| initiatives, ideas, findings | `docs/initiatives.md`; files, startup: `docs/initiative-documents.md`; search, index: `docs/initiative-search.md`; page, closing: `docs/initiative-page.md` |
 | dropping, reopening, deleting, restoring, overriding work | `docs/changing-work.md` |
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
 | host config, placement, parking, attempts or session access | `docs/hosts-and-sessions.md` |

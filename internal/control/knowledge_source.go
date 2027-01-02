@@ -51,6 +51,27 @@ func (t *Tx) knowledgeSource(in Item, kind, name string) knowledgeSource {
 	return src
 }
 
+// standing orders sources before any match does: a higher one comes last.
+func (s knowledgeSource) standing() int {
+	if s.Kind == "finding" && s.Status == "closed" {
+		return 1
+	}
+	return 0
+}
+
+// number orders equal matches of one kind, the newest first. A brief and a
+// document have none.
+func (s knowledgeSource) number() int {
+	switch s.Kind {
+	case "finding":
+		n, _ := strconv.Atoi(s.Name)
+		return n
+	case "plan", "task":
+		return Number(s.Name)
+	}
+	return 0
+}
+
 func (t *Tx) knowledgeWork(in Item, kind, name string) knowledgeSource {
 	it := t.item(name)
 	if it.Kind != kind || it.Deleted != nil || it.Repo != in.Repo {
@@ -83,7 +104,9 @@ type knowledgeProgress struct {
 	File, Plan                 string
 	Finding, Row, Task, Pruned int64
 	Missing                    bool
-	Retry                      int64
+	// Content changes with every change to what a search can find.
+	Content string
+	Retry   int64
 }
 
 func (t *Tx) nextSources(in Item, p *knowledgeProgress) []knowledgeSource {

@@ -335,6 +335,7 @@ type Request struct {
 	RecordAfter   *RecordCursor          `json:"record_after,omitempty"`
 	File          *InitiativeFileRequest `json:"file,omitempty"`
 	Measure       *Measurement           `json:"measure,omitempty"`
+	Search        *SearchRequest         `json:"search,omitempty"`
 	SeenDecisions []int                  `json:"seen_decisions,omitempty"`
 	Setting       *Setting               `json:"setting,omitempty"`
 	Undo          string                 `json:"undo,omitempty"`

@@ -136,6 +136,8 @@ func TestShellWord(t *testing.T) {
 		"claude-opus-5-5":    "claude-opus-5-5",
 		"/a/b.c":             "/a/b.c",
 		"a b":                "'a b'",
+		"=ls":                "'=ls'",
+		"a=b":                "a=b",
 		"it's":               `'it'\''s'`,
 		"$(x)":               "'$(x)'",
 		"":                   "''",
