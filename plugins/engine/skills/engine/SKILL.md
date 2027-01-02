@@ -43,7 +43,7 @@ A kickoff's "server plan-source reference" is `references/server.md`.
 Your mode is your job, not a limit on access. Every session may read, edit
 and coordinate the ordinary work of its repository, in any plan or
 initiative or none, with the usual commands. Crossing a group adds no approval, reason or
-flag. Do your assignment first. Before changing other work:
+flag. Do your assignment first. Check [permissions](references/permissions.md) before acting.
 
 1. Read its latest card and thread (`engine updates <id>`).
 2. Save over the version you read. On a conflict, keep the other change too.

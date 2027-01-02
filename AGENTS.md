@@ -61,7 +61,8 @@
 | a failure's response, recovery commands, a reboot or upgrade runbook | `docs/recovery.md` |
 | session liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
 | Telegram commands, callbacks, bot setup or the watcher | `docs/telegram.md`; its sends: `docs/notifications.md` |
-| server records, API or credentials | `docs/control-server.md` |
+| permissions | `docs/permissions.md` |
+| server records, API, credentials | `docs/control-server.md` |
 | assignments, `engine session`: records, routing, access or audit | `docs/focused-sessions.md` |
 | delivery modes, gate contracts, acceptance rule, integration branch or its host ops | `docs/plan-delivery.md` |
 | a plan's final PR, finalisation turn, delivery or cleanup | `docs/plan-finalisation.md` |
@@ -70,9 +71,9 @@
 | initiatives, ideas, findings | `docs/initiatives.md`; files, startup: `docs/initiative-documents.md`; search, index: `docs/initiative-search.md`; evidence, supersession: `docs/initiative-curation.md`; page, closing: `docs/initiative-page.md` |
 | dropping, reopening, deleting, restoring, overriding work | `docs/changing-work.md` |
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
-| host config, placement, parking, attempts or session access | `docs/hosts-and-sessions.md` |
+| host config, placement, parking, attempts | `docs/hosts-and-sessions.md` |
 | kept sessions, `session-*` ops, quiet holds | `docs/initiative-sessions.md`; rounds: `docs/initiative-rounds.md`; troubleshooting: `docs/assist-sessions.md` |
-| a session's worktree, window, launch or preflight | `docs/session-start.md` |
+| session worktree, window, launch or preflight | `docs/session-start.md` |
 | unattended decisions or overturns | `docs/unattended.md` |
 | updates, questions, pane answers or the inbox | `docs/operator-inbox.md` |
 | an operator message's parts, limits or rendering | `docs/operator-messages.md` |
@@ -84,7 +85,7 @@
 | what sessions record | `docs/telemetry.md` |
 | report records or views: steps, results, stuck, the Now and Progress pages, report settings | `docs/reports.md`; `engine queue`: `docs/queue-report.md` |
 | (or sets up) GitHub access, notifications, harness sign-in or a host | `docs/operator-setup.md` |
-| what a target repo must provide, this file's shape or the doc rules | `docs/project-context.md` |
+| target repo requirements, this file or doc rules | `docs/project-context.md` |
 | a Go, tool or Action version (or handles a Dependabot PR) | `docs/versions.md` |
 | (or decides) something unsettled | drafts in `design/` |
 

@@ -12,8 +12,7 @@ import (
 // once, grouped by actual sessions rather than coordination intent.
 type WorkSummary struct {
 	Unseen int `json:"unseen_decisions,omitempty"`
-	// Approved are the plans that sessions of initiatives approved of late on
-	// the operator's words.
+	// Approved lists recent plan approvals recorded by work sessions.
 	Approved []SessionApproval `json:"approved,omitempty"`
 	// Waiting are the rounds that wait for the operator.
 	Waiting   []WaitingRound `json:"waiting,omitempty"`

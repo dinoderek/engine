@@ -119,6 +119,22 @@ func TestSelectEverything(t *testing.T) {
 	}
 }
 
+func TestPermissionReferenceSelectsControlEvenWithUnrelatedCode(t *testing.T) {
+	t.Parallel()
+	g := Graph{Packages: []Package{
+		{ImportPath: "m/internal/control", Dir: "internal/control"},
+		{ImportPath: "m/ui", Dir: "ui"},
+		{ImportPath: "m/other", Dir: "other"},
+	}}
+	const ref = "plugins/engine/skills/engine/references/permissions.md"
+	for _, files := range [][]string{{ref}, {"docs/permissions.md"}, {ref, "ui/index.go"}} {
+		s := Select(parsed(t), files, g, nil)
+		if !slices.Contains(s.Packages, "./internal/control") || !strings.Contains(command(s, "unit"), "./internal/control") {
+			t.Errorf("%v skipped permission checks: %+v", files, s)
+		}
+	}
+}
+
 func TestSelectMarkdownOnly(t *testing.T) {
 	t.Parallel()
 	s := Select(parsed(t), []string{"README.md", "docs/guide.md", "a/notes.md"}, graph, nil)

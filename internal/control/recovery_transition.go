@@ -181,7 +181,7 @@ func landing(tx *Tx, fleet HostStatus, host string, at Attempt, now time.Time) s
 	case !fleet.read(host):
 		return "its host was not read"
 	case tx.Host(host).QuietAt(now) != nil:
-		return "its host is " + tx.Host(host).Quiet.Text()
+		return "its host is " + tx.Host(host).Quiet.WaitText()
 	case tx.Host(host).LaunchPaused(at.APIKeyName, now):
 		return "its host is paused"
 	case fleet.Hosts[i].Unready != "":

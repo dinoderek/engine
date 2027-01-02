@@ -29,8 +29,8 @@ func TestPlacementSkipsAQuietHost(t *testing.T) {
 	}
 	one := fleet(2)
 	one.Local, one.Hosts[0].Record = "devbox", quietHost
-	const why = "held quiet for demo-goal-n9 until 10:00 UTC"
-	if got := one.Place([]Want{{ID: "t1"}}); got[0].Host != "" || got[0].Notify || !strings.Contains(got[0].Wait, "devbox is "+why) {
+	const why = "held quiet until 10:00 UTC"
+	if got := one.Place([]Want{{ID: "t1", Repo: "r2"}}); got[0].Host != "" || got[0].Notify || !strings.Contains(got[0].Wait, "devbox is "+why) || strings.Contains(got[0].Wait, quietHost.Quiet.By) {
 		t.Errorf("placement on the quiet host alone: %+v", got)
 	}
 	if one.LocalFree() != 0 {

@@ -51,6 +51,7 @@ type accessLine struct {
 	Plan       string    `json:"plan,omitempty"`
 	Initiative string    `json:"initiative,omitempty"`
 	Repo       string    `json:"repo"`
+	Host       string    `json:"host,omitempty"`
 	// Assignment is the session's own, which Role is then of, and Parent the
 	// assignment whose session asked for it.
 	Assignment string `json:"assignment,omitempty"`
@@ -97,12 +98,9 @@ func (s Service) trailOf(a Actor, r Request) *trail {
 		return nil
 	}
 	t := &trail{s: s, a: a, write: !slices.Contains(readOps, r.Op) && r.Op != OpObservationRead}
-	t.line = accessLine{Attempt: a.Attempt, Op: "unknown", Access: accessByOp[r.Op]}
+	t.line = accessLine{Attempt: a.Attempt, Op: "unknown", Access: accessFor(r)}
 	if t.line.Access != "" {
 		t.line.Op = r.Op // any other is a text of the request's
-	}
-	if retries(r) {
-		t.line.Access = accessWork
 	}
 	if t.write && r.Key != "" {
 		t.line.Request = receiptID(a, r)[:12]
@@ -182,6 +180,14 @@ func (t *trail) names(tx *Tx, r Request) {
 		return
 	}
 	t.itself(tx)
+	if r.Op == OpHostQuiet || r.Op == OpHostQuietEnd {
+		for _, h := range t.s.fleet().Hosts {
+			if h.Name == r.ID {
+				t.line.Host = h.Name // Never copy unverified request text.
+				break
+			}
+		}
+	}
 	named := itemsNamed(tx, r)
 	t.line.More = max(0, len(named)-accessNamed)
 	named = named[:len(named)-t.line.More]
@@ -219,6 +225,9 @@ func (t *trail) did(tx *Tx, r Request, out Response) {
 	switch {
 	case t == nil:
 	case t.write:
+		if r.Op == OpHostQuietEnd && out.Host != nil && out.Host.QuietEnded != nil && out.Host.QuietEnded.KnownHost {
+			t.line.Host = out.Host.Name // A held host may have left the fleet.
+		}
 		if out.Repair != nil {
 			t.wrote(tx, "repair", out.Repair.Task)
 		}
@@ -411,10 +420,13 @@ func (t *trail) relation(g group) string {
 	return relationPlan
 }
 
-// crosses reports whether the line is worth its place: it is about another
-// group's work, a refusal of access, or a delegation or a change of its files,
-// in whichever group.
-func (l accessLine) crosses() bool {
+// Record planning, drops and resumes even inside a group. A drop can close a
+// planning conversation and a resume can lift a recovery hold.
+func (l accessLine) report() bool {
+	switch l.Op {
+	case "approve", OpHostQuiet, OpHostQuietEnd, OpPlanningOpen, OpPlanningClose, "task-resume", "drop", "cancel", "task-cancel":
+		return true
+	}
 	if slices.Contains(delegationOps, l.Op) || l.Status == 403 || l.Whole || l.More > 0 {
 		return true
 	}
@@ -452,7 +464,7 @@ func (t *trail) log(err error) {
 		t.line.Targets = slices.DeleteFunc(t.line.Targets, func(t accessTarget) bool { return t.As == "now" || t.As == "repair" })
 		t.line.Found, t.line.Whole = nil, false
 	}
-	if !t.line.crosses() {
+	if !t.line.report() {
 		return
 	}
 	if t.line.Item == "" { // refused outside a transaction

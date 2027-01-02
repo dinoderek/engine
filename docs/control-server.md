@@ -72,16 +72,21 @@ The operator credential is an owner-only regular file. Each session has a creden
 
 ## Session access
 
-`accessOps` classifies every operation. Every session reads ordinary work of its repository (`reach`), initiatives and drop previews too. Another repository's is refused, left out or a bare ID. Every session also changes and directs that work (`sharedWork`), and writes on it as itself. The operator hears of it on approved plans (`tellDirected`), less a planner's card writing, and keeps pins, API keys, agreed overrides, repository settings (`sessionEdits`) and all they stopped, dropped, moved or were asked (`directing.go`). A session's own item decides the rest. The operator inbox, private notices and privileged operations stay closed.
+For session permissions and examples see `permissions.md`. The plugin ships that reference.
+The server classifies requests in `internal/control/access.go`. Scope, record visibility and
+execution checks apply within each class. The operator hears of edits to approved plans
+(`tellDirected`), except a planner writing its own cards.
 
-The server log (on a `services` host, its journal) gets a `session-access` JSON line (`accessLine`) for each live session's request that reaches another group's work, is refused access or changes an assignment (`focused-sessions.md`). A write is `committed` only after its commit; its retry is `replayed`, with the same `request`. A moved item appears before (`item`) and after (`now`). To find changes across groups:
+The server log (on a `services` host, its journal) gets a `session-access` JSON line (`accessLine`) for each live session's request that reaches another group's work, is refused access, opens or closes planning, records approval, changes a quiet hold, drops work, resumes a task or changes an assignment (`focused-sessions.md`). A write is `committed` only after its commit; its retry is `replayed`, with the same `request`. A moved item appears before (`item`) and after (`now`). To find changes across groups:
 
 ```sh
 sed -n 's/^.*session-access //p' ~/.local/share/engine/server/serve.log |
   jq -c 'select(.result=="committed" and any(.targets[]?; .relation!="same"))'
 ```
 
-`engine updates <id>` shows the change, whose `author` is the line's `attempt`.
+In `engine updates <id>`, match `attempt` to `author`. Quoted approvals
+use `author=operator` and `quote.attempt`. For planning and quiet holds use the
+log directly. A thread may have no session-authored update.
 
 ## Host status
 

@@ -48,7 +48,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 		if slices.Contains([]string{OpHostQuiet, OpHostQuietEnd, OpHostQuietShow}, name) {
 			return true // its ID names a host
 		}
-		if sharedRead(name) || slices.Contains(sharedWork, name) {
+		if sharedRead(name) || sharedWork(Request{Op: name}) {
 			return true // tried by role in access_test.go and shared_work_test.go
 		}
 		return sessionRights[name] != nil && (id != other.ID && id != plan.ID || name == "say")
@@ -75,7 +75,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 func TestAnInitiativesSessionsRightsAreOperations(t *testing.T) {
 	t.Parallel()
 	served := servedOps(t)
-	if len(sessionRights) != 12 {
+	if len(sessionRights) != 6 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {

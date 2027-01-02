@@ -36,8 +36,8 @@ The operator's prompt is queued in `pane-<n>.json` for a background
 write a prompt to its transcript only after its hooks run. It waits up to a
 minute for the adapter's `Prompts` to hold the text exactly, then posts it
 verbatim with the `pane-input` op, on the run's credential, saying whether
-it was found and when it was submitted; in a kept session, also when it was
-entered, which may be a turn earlier. The queue file keeps what it
+it was found, when it was submitted and, where known, when it was
+entered. Entry can be a turn earlier. The queue file keeps what it
 vouches, so every retry is the same request under the same key.
 
 An unanswering or failing server is retried for 15 minutes. An unposted prompt stays queued for the
@@ -56,7 +56,7 @@ transcript is still recorded, and still picks a choice, but the server
 raises one coordinator note and lets nothing quote it. A
 session that runs the hook or reads its run directory can avoid the note, so
 pane text, however well vouched, approves at most a plan of the session's
-initiative (`initiative-sessions.md`), never a merge (`operator-inbox.md`).
+repository (`initiative-sessions.md`), never a merge (`operator-inbox.md`).
 `collect` never lists `pane-key`.
 
 ## When each side last spoke

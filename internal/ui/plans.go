@@ -138,8 +138,7 @@ type PlanDetail struct {
 	// Delivery is a plan in plan delivery's progress, as the server derives
 	// it for the CLI too; absent in task delivery.
 	Delivery *control.DeliveryProgress `json:"delivery,omitempty"`
-	// Approval is the operator's words that approved it in its initiative's
-	// session.
+	// Approval records the operator's words approving the plan in a work session.
 	Approval *control.SessionApproval `json:"approval,omitempty"`
 	Controls
 }

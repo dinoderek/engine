@@ -88,8 +88,7 @@ type Response struct {
 	InitiativeSettings *InitiativeSettings `json:"initiative_settings,omitempty"`
 	// Initiatives is an initiative-list's.
 	Initiatives []InitiativeRow `json:"initiatives,omitempty"`
-	// Approval is, in a plan-detail, the plan's approval in its initiative's
-	// session.
+	// Approval is, in a plan-detail, the plan's approval in a work session.
 	Approval *SessionApproval `json:"approval,omitempty"`
 	// Assist is the helper that an assist-start opens or an assist-close
 	// ends, and Assists an assists read's.

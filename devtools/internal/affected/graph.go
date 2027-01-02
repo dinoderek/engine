@@ -99,6 +99,11 @@ func relative(root, dir string) (string, error) {
 // embeds. A Markdown file outside testdata belongs to it only when it embeds
 // the file.
 func (g Graph) owner(file string) (string, bool) {
+	// The plugin ships the permission index. Its consistency test lives
+	// alongside the authorization rules, outside the plugin directory.
+	if file == "docs/permissions.md" || file == "plugins/engine/skills/engine/references/permissions.md" {
+		file = "internal/control/access.go"
+	}
 	byDir := map[string]Package{}
 	for _, p := range g.Packages {
 		byDir[p.Dir] = p

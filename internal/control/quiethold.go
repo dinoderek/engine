@@ -20,9 +20,12 @@ const QuietLimit = 3 * time.Hour
 // QuietHold keeps a host quiet for a time, so that its holder can measure on
 // it: placement starts nothing new there, and a dispatch is refused, until
 // Until. It is apart from the operator's and recovery's pause and an
-// upgrade's hold, which it never sets or lifts. Initiative is whose session
-// holds the host, empty for the operator, and By names the holder.
+// upgrade's hold, which it never sets or lifts. Kept sessions hold across
+// resumes. Other work sessions hold only for their current attempt.
 type QuietHold struct {
+	// KnownHost records fleet confirmation for auditing after host removal.
+	KnownHost  bool      `json:"known_host,omitempty"`
+	Attempt    string    `json:"attempt,omitempty"`
 	Planning   string    `json:"planning,omitempty"`
 	Initiative string    `json:"initiative,omitempty"`
 	By         string    `json:"by"`
@@ -31,11 +34,16 @@ type QuietHold struct {
 	Until      time.Time `json:"until"`
 }
 
-func (q QuietHold) key() string { return cmp.Or(q.Planning, q.Initiative) }
+func (q QuietHold) key() string { return cmp.Or(q.Attempt, q.Planning, q.Initiative) }
 
 // Text says who holds the host, and until when, as in "devbox is " + Text.
 func (q QuietHold) Text() string {
 	return fmt.Sprintf("held quiet for %s until %s", q.By, q.Until.UTC().Format("15:04 UTC"))
+}
+
+// WaitText describes a placement delay that any repository can see.
+func (q QuietHold) WaitText() string {
+	return "held quiet until " + q.Until.UTC().Format("15:04 UTC")
 }
 
 // QuietAt is the host's quiet hold in force at now, or nil. The end is
@@ -56,48 +64,81 @@ type HostSession struct {
 }
 
 // quietHost runs an operation on the quiet hold of the host r names, for the
-// operator or an initiative's session. Its reply lists the sessions that still
+// operator or a work session. Its reply lists the sessions that still
 // run there, which carry on.
 func (s Service) quietHost(tx *Tx, a Actor, r Request) (Response, error) {
-	if err := directs(tx, a); err != nil {
+	if err := manages(a); err != nil {
 		return Response{}, err
 	}
 	if r.ID == "" {
 		return Response{}, problem(400, "%s names a host", r.Op)
 	}
-	own, now := initiativeSession(tx, a), s.now()
-	key := own.ID
-	if own.ID != "" {
-		key = tx.attempt(a.Attempt).sessionKey()
-	}
+	now := s.now()
+	holder := quietHolder(tx, a)
+	key, reads := holder.key(), reachOf(tx, a)
 	held := tx.Host(r.ID).QuietAt(now)
 	if held == nil || r.Op == OpHostQuiet {
-		if err := knownHost(s.fleet(), r.ID); err != nil {
+		fleet := s.fleet()
+		if err := knownHost(fleet, r.ID); err != nil {
 			return Response{}, err
 		}
+		holder.KnownHost = !fleet.At.IsZero()
 	}
 	change := HostChange{Name: r.ID}
 	switch {
 	case r.Op == OpHostQuiet:
-		if err := s.holdQuiet(tx, own, key, r, held); err != nil {
+		if held != nil && held.key() != key {
+			return Response{}, problem(409, "host %s is already %s", r.ID, held.visibleTo(tx, reads, key).Text())
+		}
+		if err := s.holdQuiet(tx, holder, r, held); err != nil {
 			return Response{}, err
 		}
 	case r.Op == OpHostQuietEnd && held != nil:
-		if own.ID != "" && held.key() != key {
-			return Response{}, problem(403, "host %s is %s: a session ends only its own hold", r.ID, held.Text())
+		if key != "" && held.key() != key {
+			return Response{}, problem(403, "host %s is %s: a session ends only its own hold", r.ID, held.visibleTo(tx, reads, key).Text())
 		}
 		setQuiet(tx, r.ID, nil)
 		change.QuietEnded = held
 	}
 	rec := tx.Host(r.ID)
-	change.Paused, change.PausedAt, change.Upgrade, change.Quiet = rec.Paused, rec.PausedAt, rec.Upgrade, rec.QuietAt(now)
-	change.Running, change.Kept = s.runningOn(tx, r.ID), s.keptOn(tx, r.ID, key)
+	change.Paused, change.PausedAt, change.Upgrade, change.Quiet = rec.Paused, rec.PausedAt, rec.Upgrade, rec.QuietAt(now).visibleTo(tx, reads, key)
+	change.Running, change.Kept = s.runningOn(tx, r.ID, key, reads), s.keptOn(tx, r.ID, key, reads)
 	return Response{Host: &change}, nil
+}
+
+// visibleTo shows the reason only to the holder and operator. A shared
+// host exposes occupancy, not another repository's work or attempts.
+func (q *QuietHold) visibleTo(tx *Tx, reads reach, key string) *QuietHold {
+	if q == nil || reads.all || q.key() == key {
+		return q
+	}
+	owner := q.Initiative
+	if q.Attempt != "" {
+		owner = tx.attempt(q.Attempt).Item
+	}
+	if q.key() != "" && !reads.item(tx.subject(owner)) {
+		return &QuietHold{By: "another repository", Since: q.Since, Until: q.Until}
+	}
+	shown := *q
+	shown.Why = ""
+	return &shown
+}
+
+// Only the operator has an empty key. A dispatched planner and a kept
+// planning session may name the same plan, but never share a hold.
+func quietHolder(tx *Tx, a Actor) QuietHold {
+	if a.Role != "worker" {
+		return QuietHold{By: "the operator"}
+	}
+	if own := initiativeSession(tx, a); own.ID != "" {
+		return QuietHold{Initiative: own.ID, Planning: tx.attempt(a.Attempt).Planning, By: sessionName(tx, a)}
+	}
+	return QuietHold{Attempt: a.Attempt, By: sessionName(tx, a)}
 }
 
 // holdQuiet starts the hold r asks for, or, when held is already its holder's,
 // moves its end. The operator is told of a session's new hold, once.
-func (s Service) holdQuiet(tx *Tx, own Item, key string, r Request, held *QuietHold) error {
+func (s Service) holdQuiet(tx *Tx, hold QuietHold, r Request, held *QuietHold) error {
 	why, err := stopWhy(r)
 	if err != nil {
 		return err
@@ -109,26 +150,23 @@ func (s Service) holdQuiet(tx *Tx, own Item, key string, r Request, held *QuietH
 		return problem(400, "a host is held quiet for more than 0 and at most %d hours", int(QuietLimit/time.Hour))
 	}
 	now := s.now()
-	hold := QuietHold{Initiative: own.ID, By: "the operator", Why: why, Since: now, Until: now.Add(time.Duration(r.QuietSeconds) * time.Second)}
-	if own.ID != "" {
-		hold.By = WorkName(tx.item(own.Repo), tx.item(key))
-		if key != own.ID {
-			hold.Planning = key
-		}
-	}
+	key := hold.key()
+	hold.Why, hold.Since, hold.Until = why, now, now.Add(time.Duration(r.QuietSeconds)*time.Second)
 	if held != nil {
-		if held.key() != key {
-			return problem(409, "host %s is already %s", r.ID, held.Text())
-		}
 		if last := held.Since.Add(QuietLimit); hold.Until.After(last) {
 			return problem(400, "host %s has been held quiet since %s: its hold ends by %s at the latest", r.ID,
 				held.Since.UTC().Format("15:04 UTC"), last.UTC().Format("15:04 UTC"))
 		}
 		hold.Since = held.Since
+		hold.KnownHost = hold.KnownHost || held.KnownHost
 	}
 	setQuiet(tx, r.ID, &hold)
-	if held == nil && own.ID != "" {
-		tx.AppendMessage(coordinatorActor, Request{ID: own.ID, Recipient: "operator"}, "say", NoticeOf(NoticeSession,
+	if held == nil && key != "" {
+		owner := hold.Initiative
+		if hold.Attempt != "" {
+			owner = tx.attempt(hold.Attempt).Item
+		}
+		tx.AppendMessage(coordinatorActor, Request{ID: owner, Recipient: "operator"}, "say", NoticeOf(NoticeSession,
 			fmt.Sprintf("The session of %s holds host %s quiet until %s.", hold.By, r.ID, hold.Until.UTC().Format("15:04 UTC")),
 			Paragraphs("Why: "+why, "No new session starts there until then. Those running carry on."),
 			"engine host quiet "+r.ID+" --end"), now)
@@ -154,18 +192,18 @@ func endQuietOf(tx *Tx, initiative string) {
 
 // runningOn lists the sessions of plans and tasks on host, by name, state and
 // start only.
-func (s Service) runningOn(tx *Tx, host string) []HostSession {
+func (s Service) runningOn(tx *Tx, host, key string, reads reach) []HostSession {
 	out := []HostSession{}
 	for _, at := range tx.AttemptsOnHost(host) {
 		item := tx.item(at.Item)
-		if at.State == "ended" || item.Attempt != at.ID {
+		if at.ID == key || at.State == "ended" || item.Attempt != at.ID {
 			continue
 		}
 		state := ""
 		if s.Observe != nil {
 			state = s.Observe(at.ID).State
 		}
-		out = append(out, hostSession(tx, item, at, state))
+		out = append(out, reads.hostSession(tx, item, at, state))
 	}
 	return out
 }
@@ -173,7 +211,7 @@ func (s Service) runningOn(tx *Tx, host string) []HostSession {
 // keptOn lists the initiatives' sessions on host but own's, and the helpers,
 // apart from the others since they stay open for good: a holder waits until none works, not
 // until none is there.
-func (s Service) keptOn(tx *Tx, host, key string) []HostSession {
+func (s Service) keptOn(tx *Tx, host, key string, reads reach) []HostSession {
 	out := []HostSession{}
 	for _, k := range tx.KeptSessions() {
 		item := tx.item(k.Initiative)
@@ -185,7 +223,7 @@ func (s Service) keptOn(tx *Tx, host, key string) []HostSession {
 		if s.Sight != nil {
 			state = s.Sight(at.ID).State
 		}
-		out = append(out, hostSession(tx, tx.item(k.Key()), at, state))
+		out = append(out, reads.hostSession(tx, tx.item(k.Key()), at, state))
 	}
 	for _, a := range tx.OpenAssists() {
 		if a.Host == host {
@@ -201,11 +239,15 @@ func (s Service) keptOn(tx *Tx, host, key string) []HostSession {
 
 // hostSession is at's session of item, with the state its host last showed,
 // else the attempt's.
-func hostSession(tx *Tx, item Item, at Attempt, seen string) HostSession {
+func (r reach) hostSession(tx *Tx, item Item, at Attempt, seen string) HostSession {
 	if seen == "" || seen == "unknown" {
 		seen = at.State
 	}
-	return HostSession{Name: WorkName(tx.item(item.Repo), item), State: seen, Since: at.Started}
+	name := "another repository"
+	if r.item(item) {
+		name = WorkName(tx.item(item.Repo), item)
+	}
+	return HostSession{Name: name, State: seen, Since: at.Started}
 }
 
 // quietField refuses a hold's length on any operation but its start.

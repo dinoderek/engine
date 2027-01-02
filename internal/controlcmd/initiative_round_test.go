@@ -76,6 +76,11 @@ func TestTheSummaryTellsApprovalsInASession(t *testing.T) {
 	if err := printSummary(&buf, &s, false); err != nil || !strings.Contains(buf.String(), "demo-cache-p7 approved on your words in the session of n5, 07 Nov 09:00 UTC: “…go ahead” (message 41)") {
 		t.Errorf("%v: %s", err, buf.String())
 	}
+	buf.Reset()
+	s.Approved[0].Initiative, s.Approved[0].Source = "", "t9"
+	if err := printSummary(&buf, &s, false); err != nil || !strings.Contains(buf.String(), "session of t9,") {
+		t.Errorf("%v: %s", err, buf.String())
+	}
 }
 
 // The server checks a document's address by the harness of the session, and

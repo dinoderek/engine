@@ -242,37 +242,38 @@ func TestASessionsWaitsStayTheirs(t *testing.T) {
 	call(t, w.s, w.planner, Request{Op: "run", ID: w.sibling.ID})
 }
 
-// No change of plan or initiative gives another initiative's sessions the
-// right to undo recovery's hold or the operator's move.
+// A recovery hold follows the task without granting any rights.
+func TestTransferPreservesRecoveryHolds(t *testing.T) {
+	t.Parallel()
+	w := fleetWorld(t)
+	storeWrite(t, w.s, func(tx *Tx) {
+		changeItem(tx, w.strange.ID, func(it *Item) { it.Held, it.HeldBy = true, HeldByRecovery })
+	})
+	call(t, w.s, w.executor, w.links(t, w.cross.ID, w.in.ID))
+	call(t, w.s, w.executor, w.moves(t, w.strange.ID, w.alone.ID))
+	if task := itemOf(t, w.s, w.strange.ID); !task.Held || task.HeldBy != HeldByRecovery {
+		t.Errorf("transfer lost recovery hold: %+v", task)
+	}
+}
+
 func TestNoTransferGivesAnInitiativesRights(t *testing.T) {
 	t.Parallel()
-	for what, hold := range map[string]func(*accessWorld){
-		"recovery's hold": func(w *accessWorld) {
-			storeWrite(t, w.s, func(tx *Tx) {
-				changeItem(tx, w.strange.ID, func(it *Item) { it.Held, it.HeldBy = true, HeldByRecovery })
-			})
-		},
-		"the operator's move": func(w *accessWorld) {
-			working(t, w.s, w.strange)
-			call(t, w.s, op, Request{Op: "task-move", ID: w.strange.ID, Move: &MoveRequest{Host: "devbox"}})
-			working(t, w.s, itemOf(t, w.s, w.strange.ID)) // it started there
-		},
-	} {
-		w := fleetWorld(t)
-		hold(w)
-		for kind, a := range w.sessions() {
-			for _, r := range []Request{w.links(t, w.cross.ID, w.in.ID), w.moves(t, w.strange.ID, w.sibling.ID)} {
-				if got := refusedWith(t, w.s, a, r); got != 403 {
-					t.Errorf("%s, by the %s session: HTTP %d", what, kind, got)
-				}
+	w := fleetWorld(t)
+	working(t, w.s, w.strange)
+	call(t, w.s, op, Request{Op: "task-move", ID: w.strange.ID, Move: &MoveRequest{Host: "devbox"}})
+	working(t, w.s, itemOf(t, w.s, w.strange.ID)) // it started there
+	for kind, a := range w.sessions() {
+		for _, r := range []Request{w.links(t, w.cross.ID, w.in.ID), w.moves(t, w.strange.ID, w.sibling.ID)} {
+			if got := refusedWith(t, w.s, a, r); got != 403 {
+				t.Errorf("%s by the %s session: HTTP %d", r.Op, kind, got)
 			}
 		}
-		// Nor does a drop, after which it could come back there.
-		call(t, w.s, w.main, Request{Op: "drop", ID: w.strange.ID, Body: "x"})
-		reject(t, w.s, w.main, w.links(t, w.cross.ID, w.in.ID), 403)
-		call(t, w.s, w.main, Request{Op: "reopen", ID: w.strange.ID})
-		call(t, w.s, w.executor, w.moves(t, w.strange.ID, w.alone.ID)) // to no initiative
 	}
+	// Nor does a drop, after which it could come back there.
+	call(t, w.s, w.main, Request{Op: "drop", ID: w.strange.ID, Body: "x"})
+	reject(t, w.s, w.main, w.links(t, w.cross.ID, w.in.ID), 403)
+	call(t, w.s, w.main, Request{Op: "reopen", ID: w.strange.ID})
+	call(t, w.s, w.executor, w.moves(t, w.strange.ID, w.alone.ID)) // to no initiative
 }
 
 // The hold that a session set at the operator's word, on the plan it prepares

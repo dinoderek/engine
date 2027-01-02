@@ -55,9 +55,8 @@ type pending struct {
 	Prompt     string    `json:"prompt"`
 	Transcript string    `json:"transcript"`
 	At         time.Time `json:"at"`
-	// Entered asks when the text was entered, in a kept session, whose
-	// operator may approve a plan with it. Repeats is when the same text was
-	// submitted before.
+	// Entered marks prompts queued with repeat tracking for approval.
+	// Older queued prompts without it cannot prove their entry time.
 	Entered bool               `json:"entered,omitempty"`
 	Repeats time.Time          `json:"repeats,omitzero"`
 	Vouch   *control.PaneInput `json:"vouch,omitempty"`
@@ -81,13 +80,7 @@ func (h Hook) Submitted(ev harness.Event) error {
 	if err != nil || !p.Operator() {
 		return err
 	}
-	q := pending{Prompt: ev.Prompt, Transcript: ev.Transcript, At: p.At}
-	if _, q.Entered, err = session.ReadConversation(h.Dir); err != nil {
-		return err
-	}
-	if q.Entered {
-		q.Repeats = p.Repeats
-	}
+	q := pending{Prompt: ev.Prompt, Transcript: ev.Transcript, At: p.At, Entered: true, Repeats: p.Repeats}
 	data, err := json.Marshal(q)
 	if err != nil {
 		return err

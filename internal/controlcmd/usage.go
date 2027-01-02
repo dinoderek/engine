@@ -2,7 +2,7 @@ package controlcmd
 
 // Usage is the server commands' usage text.
 const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also accepts a short name.\n" +
-	"engine plan session open <idea> | close [<plan>]\n" +
+	"engine plan session open <idea> | close [<plan>]   (any work session in the repository. Open a linked draft or omit the plan to close your own conversation.)\n" +
 	"engine serve\n" +
 	"engine serve --foreground [--db <path>] [--token-file <path>] [--listen 127.0.0.1:7331] [--advertise <origin>]\n" +
 	"engine serve --backup <path> [--db <path>] [--token-file <path>]\n" +
@@ -25,15 +25,16 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine plan create|edit … [--initiative <initiative>] [--idea[=false]] [--order <n>] [--result <text>] [--lesson <text>]   (the plan's place in an initiative; an empty --initiative= leaves it, and a session does not change that of its own plan)\n" +
 	"engine plan finish <idea> --pr <url> --result <text> --lesson <text>   (operator only: an idea done outside engine)\n" +
 	"engine plan preview <id>   (what switching its delivery takes: its blockers, and the version and snapshot to switch with)\n" +
-	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
+	"engine plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]   (any session of the repository, after preview)\n" +
+	"engine repo delivery <id> --version <n> --delivery task|plan   (operator only, sets the default)\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +
 	"engine task create --repo <repo> --word <word> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
 	"  Any session creates and edits plans and tasks of its repository. A pin, a key and, once approved, an override are the operator's. A running task adding to its own plan also takes [--waiters <ids>|none].\n" +
 	"  --waiters names the plan's tasks that wait for the added one: by default each that waits for the task adding it.\n" +
-	"engine plan approve <plan> --quote <the operator's words>   (an initiative's session, for a plan of its initiative: approves and starts it)\n" +
+	"engine plan approve <plan> --quote <the operator's words>   (any work session in the repository. Starts the plan with verified words typed here after the last plan or card edit.)\n" +
 	"engine plan show|list|edit|approve|state <id> [--version <n>] [--state <state>]\n" +
 	"engine drop|reopen|delete|restore <plan-or-task-id>... [--why <text>] [--version <n>]   (all or none; a version goes with one; delete and restore take an initiative too)\n" +
-	"  drop ends the work and keeps its branch; reopen brings it back; delete hides it from every list, dropping it first; restore undoes a delete.\n" +
+	"  Dropping a plan ends its work and planning conversation. Reopening restores the work. Delete hides the item after dropping it. Restore undoes deletion.\n" +
 	"  A session drops and reopens too, saying why it drops approved work, but not its own task or plan, nor reopens what the operator dropped.\n" +
 	"  engine plan cancel <plan-id> and engine task cancel <task-id> drop one.\n" +
 	"engine plan stop <plan-id> [--why <text>]   (a session must say why; its own task's plan stops with that task)\n" +
@@ -53,7 +54,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine task cleaned <task-id> [--left <text>]\n" +
 	"engine task finish <task-id> --result <line>   (its own session: done with nothing to land, which its host confirms: no commit, no uncommitted change, no pull request)\n" +
 	"engine task stop <task-id> [--why <text>]   (any session of the repository may, and must say why)\n" +
-	"engine task resume <task-id>   (a session resumes only what the operator did not stop)\n" +
+	"engine task resume <task-id>   (any repository session may lift a recovery hold. Operator stops stay protected)\n" +
 	"engine task wait <task-id> --after <task-id> --version <n>   (ends the task's session until the other task is delivered: commit and push your own first)\n" +
 	"engine task move <task-id> [--host <host>] [--harness <harness>] [--why <text>] [--yes]   (a session moves its own task with --host and --why, another with --why; --yes, and another's --harness, are the operator's)\n" +
 	"engine unattended <id> [on|off|inherit [--wait <duration>] [--decider recommendation|agent]]\n" +
@@ -75,7 +76,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine host status --all [--json]\n" +
 	"engine host log <host> [--before <sequence>]   (what the coordinator noted about the host, newest first)\n" +
 	"engine host pause|resume <host> [--json]\n" +
-	quietUsage + "   (starts no new session there, for at most 3 hours; alone, shows the hold and what still runs)\n" +
+	quietUsage + "   (any work session can hold a host for up to 3 hours and release its own hold. Alone, shows the hold and what still runs.)\n" +
 	"engine host move <host> [--harness <harness>] [--yes] [--json]\n" +
 	"engine recovery status [--json]\n" +
 	"engine review submit|dispose|list|metrics …   (engine review for its usage)\n" +

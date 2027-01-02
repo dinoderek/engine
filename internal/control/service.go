@@ -234,17 +234,6 @@ func stillChecked(tx *Tx, id, checked string) error {
 		Message: "execution moved from " + checked + " to " + at.State + " while its host was checked; reconcile again"}
 }
 
-func authorizeExecution(tx *Tx, a Actor) error {
-	if a.Role != "worker" {
-		return nil
-	}
-	at, ok := tx.Attempt(a.Attempt)
-	if item, _ := tx.Item(at.Item); !ok || at.State == "ended" || !tx.currentAttempt(item, at) {
-		return problem(403, "execution credential is no longer active")
-	}
-	return nil
-}
-
 // requestFields refuses what r names that a may not, and a field on an operation
 // that takes none.
 func requestFields(tx *Tx, a Actor, r Request) error {

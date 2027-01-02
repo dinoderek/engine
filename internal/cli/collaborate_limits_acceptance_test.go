@@ -67,11 +67,7 @@ func TestNoSessionConsentsForTheOperatorOrChangesWhatWorkShares(t *testing.T) {
 	c.each(func(s *collabSession) {
 		s.denied("plan", "approve", unapproved, "--version", "1")
 		quote := []string{"plan", "approve", unapproved, "--quote", "go ahead"}
-		if s.kind == "initiative" || s.kind == "planning" { // whose word it could be, had the operator typed it there
-			s.refused("no verified message typed in this session", quote...)
-		} else {
-			s.denied(quote...)
-		}
+		s.refused("no verified message typed in this session", quote...)
 		s.refused("approv", "run", unapproved)
 		for _, args := range [][]string{
 			{"repo", "edit", c.repo, "--version", repo, "--requires", "docker"},

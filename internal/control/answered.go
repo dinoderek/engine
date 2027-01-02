@@ -14,7 +14,7 @@ const ReasonNoQuote = "quote-not-found"
 var operatorActor = Actor{Name: "operator", Role: "operator"}
 
 // PaneQuote is where a resolution the asking session recorded (the answered
-// op), or an approval by an initiative's session (approveQuoted), took the
+// op), or an approval by a work session (approveQuoted), took the
 // operator's decision from: their words, the pane message that holds them,
 // and the attempt that recorded it.
 type PaneQuote struct {
@@ -30,7 +30,7 @@ const typedWords = "\n\nThe operator's words, in pane message "
 // approve: the operator's own credential needs none.
 func quoteField(a Actor, r Request) error {
 	if r.Quote != "" && r.Op != "answered" && (r.Op != "approve" || a.Role != "worker") {
-		return problem(400, "only answered, and an approval by an initiative's session, take a quote")
+		return problem(400, "only answered, and an approval by a work session, take a quote")
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package control
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 )
@@ -27,7 +28,7 @@ const unchanging = "'say','ask','reply','resolved','decision','overturned','unat
 // approvalSchema indexes the approvals, which a summary reads newest first.
 const approvalSchema = "CREATE INDEX IF NOT EXISTS updates_approvals ON updates(id) WHERE kind='approve';\n"
 
-// SessionApproval is a plan's approval by the session of its initiative on
+// SessionApproval is a plan's approval by a work session on
 // the operator's words, for them to check.
 type SessionApproval struct {
 	PaneQuote
@@ -36,6 +37,7 @@ type SessionApproval struct {
 	Name       string    `json:"name,omitempty"`
 	Title      string    `json:"title,omitempty"`
 	Initiative string    `json:"initiative"`
+	Source     string    `json:"source,omitempty"` // task, dispatched plan or assignment, instead of an initiative
 	At         time.Time `json:"at"`
 	// Shown is the quote with an ellipsis where the message goes on.
 	Shown string `json:"shown"`
@@ -49,22 +51,28 @@ func (t *Tx) planChanged(plan string) Update {
 	return u
 }
 
-// approveQuoted approves plan and starts it, for the session of its
-// initiative own, on the operator's words in r.Quote. They must be in a
-// verified message typed in this very session after the plan and each of its
-// cards last changed, and after the conversation began: one that was cleared
-// since took what the words were about with it. The words arrive on the session's credential, so they
-// approve a plan of the initiative and nothing else: never a merge.
-func (s Service) approveQuoted(tx *Tx, a Actor, own, plan Item, r Request) (Response, error) {
-	if plan.State != "prepare" {
-		return Response{}, problem(409, "only a prepared plan can be approved")
+// quotedPlan restricts a session to approval alone, on a live draft.
+func quotedPlan(plan Item, r Request) error {
+	if plan.Kind != "plan" || !reflect.DeepEqual(r.Item, Item{Kind: r.Item.Kind}) {
+		return problem(403, "a session approves a plan, and nothing else with it")
 	}
+	if plan.State != "prepare" || plan.ApprovedVersion != 0 || plan.Dropped != nil || plan.Deleted != nil {
+		return problem(403, "%s is %s: only a plan not approved yet takes this", plan.ID, stands(plan))
+	}
+	return nil
+}
+
+// approveQuoted approves plan and starts it on the operator's words in r.Quote.
+// They must be in a verified message typed in this session after the plan and its
+// cards last changed, and after the conversation began: one that was cleared
+// since took what the words were about with it. A quote never approves a merge.
+func (s Service) approveQuoted(tx *Tx, a Actor, own, plan Item, r Request) (Response, error) {
 	quote := strings.TrimSpace(r.Quote)
 	if quote == "" {
 		return Response{}, problem(403, "only the operator approves %s: ask them here, then give their own words with --quote", plan.ID)
 	}
 	changed, since := tx.planChanged(plan.ID), fmt.Sprintf("%s or a card of it last changed", plan.ID)
-	if k, _ := tx.KeptSession(tx.attempt(a.Attempt).sessionKey()); k.Cleared > changed.ID {
+	if k, _ := tx.KeptSession(tx.attempt(a.Attempt).sessionKey()); own.Kind == KindInitiative && k.Cleared > changed.ID {
 		changed, since = tx.update(k.Cleared), "this conversation began"
 	}
 	message, unsure := approving(tx, a, own, changed, quote)
@@ -73,7 +81,7 @@ func (s Service) approveQuoted(tx *Tx, a Actor, own, plan Item, r Request) (Resp
 			"no verified message typed in this session after %s, at %s, holds that quote. Show the operator the plan as it is now and ask whether to start it, "+
 				"then quote their answer word for word, from one message. One typed in the last minute may still be on its way: try again shortly%s", since, changed.At.Format(time.RFC3339), unsure)}
 	}
-	plan.State, plan.ApprovedVersion = "approved", plan.Version
+	markApproved(&plan)
 	if err := s.coordinate(tx, &plan, "run", nil); err != nil {
 		return Response{}, err
 	}
@@ -98,8 +106,8 @@ func approving(tx *Tx, a Actor, own Item, changed Update, quote string) (message
 			continue
 		}
 		switch {
-		case u.Pane.Entered.IsZero():
-			unsure = fmt.Sprintf(". Message %d has the words, but its host could not tell when they were typed", u.ID)
+		case u.Pane.Entered.IsZero() || u.Pane.At.IsZero() || u.Pane.Entered.After(u.Pane.At):
+			unsure = fmt.Sprintf(". Message %d has the words, but its host could not tell when they were typed. The operator can approve directly with engine plan approve in their own terminal", u.ID)
 		case u.Pane.At.After(u.At):
 			unsure = fmt.Sprintf(". Message %d has the words, but the clock of its host runs ahead of the server's, so it does not tell when they were typed: "+
 				"the operator can set the clock right, or approve the plan with engine plan approve in their own terminal", u.ID)
@@ -127,12 +135,19 @@ func (t *Tx) sessionApprovals(now time.Time) []SessionApproval {
 
 // approvalIn is u, the approval of plan in a session, as a report shows it.
 func (t *Tx) approvalIn(u Update, plan Item) SessionApproval {
+	owner := t.attempt(u.Quote.Attempt).Item
+	var initiative, source string
+	if initiativeRef.MatchString(owner) {
+		initiative = owner
+	} else {
+		source = owner
+	}
 	return SessionApproval{PaneQuote: *u.Quote, Update: u.ID, Plan: plan.ID, Name: WorkName(t.item(plan.Repo), plan), Title: Summary(plan.Title),
-		Initiative: t.attempt(u.Quote.Attempt).Item, At: u.At, Shown: cutEnds(t.update(u.Quote.Message).Body, u.Quote.Text)}
+		Initiative: initiative, Source: source, At: u.At, Shown: cutEnds(t.update(u.Quote.Message).Body, u.Quote.Text)}
 }
 
-// sessionApproval is the approval plan stands on, nil unless a session of its
-// initiative gave it on the operator's words.
+// sessionApproval is the approval plan stands on, nil unless a session
+// gave it on the operator's words.
 func (t *Tx) sessionApproval(plan Item) *SessionApproval {
 	if plan.ApprovedVersion == 0 {
 		return nil

@@ -62,7 +62,8 @@ func TestDeliveryFlagsBelongToTheirCommands(t *testing.T) {
 			t.Errorf("%v: %d %s", args, code, e.Err)
 		}
 	}
-	for _, line := range []string{"[--delivery task|plan]", "engine repo|plan delivery <id> --version <n> --delivery task|plan", "--check <name>]..."} {
+	for _, line := range []string{"[--delivery task|plan]", "engine plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]   (any session of the repository, after preview)",
+		"engine repo delivery <id> --version <n> --delivery task|plan   (operator only, sets the default)", "--check <name>]..."} {
 		if !strings.Contains(Usage, line) {
 			t.Errorf("usage lacks %q", line)
 		}

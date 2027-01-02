@@ -57,7 +57,7 @@ type InitiativePlan struct {
 	Result  string `json:"result,omitempty"`
 	Lesson  string `json:"lesson,omitempty"`
 	Dropped string `json:"dropped,omitempty"`
-	// Approval is its approval in the initiative's session, if that is how it
+	// Approval is its approval in a work session, if that is how it
 	// was approved.
 	Approval *SessionApproval `json:"approval,omitempty"`
 }

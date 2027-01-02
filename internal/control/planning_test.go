@@ -76,7 +76,9 @@ func TestPlanningScopeAndLifetime(t *testing.T) {
 	c := newRoundCase(t)
 	other := newInitiative(t, c.s, c.repo.ID)
 	foreign := newIdea(t, c.s, other, "Elsewhere")
-	reject(t, c.s, c.a, Request{Op: OpPlanningOpen, ID: foreign.ID}, 403)
+	across := startPlanning(t, c.s, c.a, other, foreign)
+	call(t, c.s, c.a, Request{Op: OpPlanningClose, ID: foreign.ID})
+	reject(t, c.s, across, Request{Op: OpLoad, ID: other.ID}, 403)
 	unlinked := call(t, c.s, op, Request{Op: "create", Item: Item{Kind: "plan", Title: "Loose", Repo: c.repo.ID}}).Item
 	reject(t, c.s, op, Request{Op: OpPlanningOpen, ID: unlinked.ID}, 403)
 	p := newIdea(t, c.s, c.in, "First")

@@ -35,10 +35,9 @@ window.engine.dom = (function () {
       el("time", { datetime: m.at }, new Date(m.at).toLocaleString()));
   }
 
-  // approval quotes the operator's words that approved a plan in the session
-  // of its initiative.
+  // approval quotes the operator's words that approved a plan in a work session.
   function approval(a) {
-    return el("p", { class: "approval" }, "Approved in its initiative's session on your words: “" + a.shown + "” ",
+    return el("p", { class: "approval" }, "Approved in a work session on your words: “" + a.shown + "” ",
       el("time", { class: "muted", datetime: a.at }, new Date(a.at).toLocaleString()));
   }
 

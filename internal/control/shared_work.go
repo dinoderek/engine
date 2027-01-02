@@ -5,14 +5,6 @@ import (
 	"slices"
 )
 
-// sharedWork are the operations of accessWork that every session has alike, on
-// any plan, task, initiative or assignment of its repository (sharedScope). A
-// message is checked by itself, as it alone takes a recipient.
-var sharedWork = []string{"create", "edit", "priority", "conversion-preview", "delivery", OpFinding, OpFindingClose,
-	"run", "stop", "task-stop", "task-resume", "task-move", "task-wait", "drop", "reopen", "cancel", "task-cancel",
-	OpFilePut, OpFileRemove, OpFileRestore, OpFileSupersede, OpFileUnsupersede, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules,
-	OpAssignmentSpawn, OpAssignmentStop, OpAssignmentRetry}
-
 // manages refuses anyone but the operator and a session, whose request
 // sharedScope let through.
 func manages(a Actor) error {
@@ -22,7 +14,7 @@ func manages(a Actor) error {
 	return operator(a)
 }
 
-// sharedScope refuses a session's request r, one of sharedWork, that names
+// sharedScope refuses a session's request r, an ordinary write, that names
 // anything outside its repository, the repository itself, whose settings all
 // its work shares, or what is deleted, or that writes to someone.
 func sharedScope(tx *Tx, a Actor, r Request) error {
@@ -35,8 +27,13 @@ func sharedScope(tx *Tx, a Actor, r Request) error {
 			return problem(403, "%s is outside this execution's scope", id)
 		}
 	}
+	if slices.Contains(foreignIDs, r.Op) {
+		return nil // A host name is not an item ID.
+	}
 	item := tx.item(r.ID)
 	switch {
+	case r.Op == "approve" && (item.Kind == "plan" || r.Quote != ""):
+		return quotedPlan(item, r)
 	case item.Kind == "repo":
 		return problem(403, "only the operator changes a repository, its defaults and its gates")
 	case item.Deleted != nil || Root(tx, item).Deleted != nil:

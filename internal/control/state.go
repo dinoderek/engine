@@ -29,8 +29,8 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 	why := ""
 	switch r.Op {
 	case "approve":
-		if own := initiativeSession(tx, a); own.ID != "" {
-			return s.approveQuoted(tx, a, own, item, r)
+		if a.Role == "worker" {
+			return s.approveQuoted(tx, a, executionOwner(tx, a), item, r)
 		}
 		if err := approvePlan(a, &item); err != nil {
 			return Response{}, err
@@ -96,9 +96,15 @@ func approvePlan(a Actor, plan *Item) error {
 	if plan.State != "prepare" {
 		return problem(409, "only a prepared plan can be approved")
 	}
+	markApproved(plan)
+	return nil
+}
+
+// Both forms of operator approval promote an idea whose initiative is
+// temporarily deleted. Restoring it must not hide a running plan.
+func markApproved(plan *Item) {
 	plan.State, plan.ApprovedVersion, plan.SessionStop = "approved", plan.Version, nil
 	plan.Initiative = plan.Initiative.plan()
-	return nil
 }
 
 // intent is the operator's run or stop of a plan (coordinate), or a session's

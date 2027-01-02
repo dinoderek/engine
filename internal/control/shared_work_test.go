@@ -31,9 +31,12 @@ func (w *accessWorld) clients(t *testing.T) map[string]func(Request) (Response, 
 
 func TestSharedWorkIsClassifiedAsWork(t *testing.T) {
 	t.Parallel()
-	for _, name := range sharedWork {
-		if accessByOp[name] != accessWork {
-			t.Errorf("%s is %s", name, accessByOp[name])
+	for _, name := range accessOps[accessWork] {
+		if name == "say" || name == "reply" {
+			continue
+		}
+		if !sharedWork(Request{Op: name}) {
+			t.Errorf("%s bypasses repository scope", name)
 		}
 		if sessionRights[name] != nil {
 			t.Errorf("%s is shared and has a check of its own", name)
