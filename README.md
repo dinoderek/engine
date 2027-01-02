@@ -26,6 +26,6 @@ Engine runs on macOS and Linux. A Go server stores plans, tasks and execution at
 
 [What changed in 2026](docs/what-changed-2026.md)
 
-[Operator setup](docs/operator-setup.md) · [Execution protocol](docs/execution-protocol.md) · [Architecture](docs/architecture.md) · [Dashboard](docs/dashboard.md) · [Repository requirements](docs/project-context.md)
+[Permissions](plugins/engine/skills/engine/references/permissions.md) · [Operator setup](docs/operator-setup.md) · [Execution protocol](docs/execution-protocol.md) · [Architecture](docs/architecture.md) · [Dashboard](docs/dashboard.md) · [Repository requirements](docs/project-context.md)
 
 [Contributing](AGENTS.md) · Run `./dev doctor` then `./dev test`.

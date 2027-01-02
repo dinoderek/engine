@@ -96,7 +96,7 @@ func TestInitiativeUsageAndAServerWithoutInitiatives(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, reply) }))
 	t.Cleanup(server.Close)
 	e := Env{Out: &out, Err: &errOut, Client: &control.Client{URL: server.URL, Token: "x"}}
-	if code := Main([]string{"init", "--help"}, e); code != 0 || out.String() != initiativeUsage {
+	if code := Main([]string{"init", "--help"}, e); code != 0 || out.String() != initiativeUsage || !strings.Contains(out.String(), "engine plan preview and engine plan delivery") {
 		t.Errorf("--help: exit %d, %q", code, out.String())
 	}
 	if code := Main([]string{"initiative", "shut", "n1"}, e); code != 2 || !strings.Contains(errOut.String(), initiativeUsage) {

@@ -97,12 +97,9 @@ func (s Service) trailOf(a Actor, r Request) *trail {
 		return nil
 	}
 	t := &trail{s: s, a: a, write: !slices.Contains(readOps, r.Op) && r.Op != OpObservationRead}
-	t.line = accessLine{Attempt: a.Attempt, Op: "unknown", Access: accessByOp[r.Op]}
+	t.line = accessLine{Attempt: a.Attempt, Op: "unknown", Access: accessFor(r)}
 	if t.line.Access != "" {
 		t.line.Op = r.Op // any other is a text of the request's
-	}
-	if retries(r) {
-		t.line.Access = accessWork
 	}
 	if t.write && r.Key != "" {
 		t.line.Request = receiptID(a, r)[:12]
@@ -411,10 +408,13 @@ func (t *trail) relation(g group) string {
 	return relationPlan
 }
 
-// crosses reports whether the line is worth its place: it is about another
-// group's work, a refusal of access, or a delegation or a change of its files,
-// in whichever group.
-func (l accessLine) crosses() bool {
+// report includes drops and resumes even inside a group. A drop can close an
+// open planning conversation and a resume can lift a recovery hold.
+func (l accessLine) report() bool {
+	switch l.Op {
+	case "task-resume", "drop", "cancel", "task-cancel":
+		return true
+	}
 	if slices.Contains(delegationOps, l.Op) || l.Status == 403 || l.Whole || l.More > 0 {
 		return true
 	}
@@ -452,7 +452,7 @@ func (t *trail) log(err error) {
 		t.line.Targets = slices.DeleteFunc(t.line.Targets, func(t accessTarget) bool { return t.As == "now" || t.As == "repair" })
 		t.line.Found, t.line.Whole = nil, false
 	}
-	if !t.line.crosses() {
+	if !t.line.report() {
 		return
 	}
 	if t.line.Item == "" { // refused outside a transaction

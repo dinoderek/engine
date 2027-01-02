@@ -80,17 +80,14 @@ func directsTask(tx *Tx, a Actor, r Request) error {
 	return resettable(tx, task)
 }
 
-// resumable refuses to lift a hold of the operator's, or, but for the session
-// of the task's initiative, of recovery's. A hold that any session set is any
-// session's to lift.
+// resumable protects human stops. Any session of the repository may
+// lift recovery's hold or a stop made on a session's own judgement.
 func resumable(tx *Tx, a Actor, task Item) error {
 	switch {
 	case task.Held && task.HeldBy == "":
 		return problem(403, "the operator stopped %s, or had its session stop it: only they resume it", task.ID)
 	case task.Held && task.HeldBy == HeldByAsked && tx.attempt(task.Attempt).Director != tx.director(a.Name):
 		return problem(403, "the operator had just spoken to the session that stopped %s: only they, or that session, resume it", task.ID)
-	case task.Held && task.HeldBy == HeldByRecovery && !ofItsOwn(tx, a, Root(tx, task)):
-		return problem(403, "recovery holds %s: only the operator, or the session of its initiative, resumes it", task.ID)
 	}
 	return nil
 }
@@ -174,10 +171,6 @@ func dropsWork(tx *Tx, a Actor, item Item, r Request) error {
 		return problem(400, "say why with --why: the operator is told")
 	case !whole:
 		return resettable(tx, item)
-	case !ofItsOwn(tx, a, plan):
-		if err := unattendedPlan(tx, plan); err != nil {
-			return err
-		}
 	}
 	return resettablePlan(tx, plan)
 }
@@ -326,17 +319,16 @@ func sessionRelinks(tx *Tx, a Actor, r Request, plan Item) error {
 	return nil
 }
 
-// keepsInitiative refuses a session to take task, by a change of its plan or
-// of its plan's initiative, into another initiative, whose sessions could then
-// undo a hold of recovery's or a move of the operator's that none could before
-// (ofItsOwn).
+// keepsInitiative prevents a transfer giving another initiative's sessions
+// the right to redirect an operator move (ofItsOwn). Recovery holds travel
+// with the task and are already resumable across the repository.
 func keepsInitiative(tx *Tx, task, from, to Item) error {
 	in := initiativeOf(tx, to)
 	if in == "" || in == initiativeOf(tx, from) || task.State == "done" {
 		return nil // a dropped one can come back
 	}
-	if task.Held && task.HeldBy == HeldByRecovery || operatorMovedLast(tx, task) {
-		return problem(403, "%s is held by recovery, or was moved by the operator: only they take it into %s", task.ID, in)
+	if operatorMovedLast(tx, task) {
+		return problem(403, "%s was moved by the operator: only they take it into %s", task.ID, in)
 	}
 	return nil
 }

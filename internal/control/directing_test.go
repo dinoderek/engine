@@ -374,20 +374,6 @@ func TestNoSessionRedirectsTheOperatorsMove(t *testing.T) {
 	call(t, w.s, w.executor, Request{Op: "task-resume", ID: w.strange.ID})
 }
 
-// Recovery's hold is not a session's stop: beside the operator, only the
-// session of the task's initiative lifts it.
-func TestRecoverysHoldStaysWithItsInitiative(t *testing.T) {
-	t.Parallel()
-	w := fleetWorld(t)
-	storeWrite(t, w.s, func(tx *Tx) {
-		changeItem(tx, w.near.ID, func(it *Item) { it.Held, it.HeldBy = true, HeldByRecovery })
-	})
-	resume := Request{Op: "task-resume", ID: w.near.ID}
-	reject(t, w.s, w.executor, resume, 403)
-	reject(t, w.s, w.planner, resume, 403)
-	call(t, w.s, w.main, resume)
-}
-
 // A session ends its own execution only by the operations that say so, never
 // by a change of other work that takes its own with it.
 func TestNoSessionEndsItselfByAccident(t *testing.T) {
@@ -405,9 +391,6 @@ func TestNoSessionEndsItselfByAccident(t *testing.T) {
 		}
 		reject(t, w.s, w.planner, Request{Op: "drop", ID: drafted, Body: "x"}, 409)
 		reject(t, w.s, w.planner, stopPlan(drafted), 403)
-		for _, a := range []Actor{w.planner, w.executor} { // the conversation is the operator's
-			reject(t, w.s, a, Request{Op: "drop", ID: w.idea.ID}, 409)
-		}
 	})
 	call(t, w.s, w.executor, stopPlan(w.cross.ID))
 	w.alive(t)

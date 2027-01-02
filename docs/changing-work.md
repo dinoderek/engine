@@ -8,9 +8,8 @@ and IDs, in one transaction: one refusal changes nothing. The reply's
 waiting. A one-shot's task and its managed plan always change together.
 Delete and restore also take an initiative (`initiatives.md`).
 
-Any session drops and reopens (`control-server.md`, "Session access"), but not
-its own work, nor what the operator dropped. Only the operator deletes and
-restores, but a planner may delete its unrun cards.
+Sessions drop and reopen work under `permissions.md`. Only the operator deletes or
+restores, except a planner deleting its unrun cards.
 
 People read "dropped"; the store and API say `cancelled`.
 
@@ -18,7 +17,7 @@ People read "dropped"; the store and API say `cancelled`.
 
 A drop works on any item not `done`: it stops the session, a planner's too,
 leaves the queues and the finalisation turn, and withdraws open questions.
-A planner's worktree stays.
+Dropping a plan closes its planning conversation. A planner's worktree stays.
 
 A plan takes unfinished tasks and closes any remaining sessions of done
 tasks. Existing waits remain, as the reply says. New ones on

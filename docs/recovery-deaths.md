@@ -10,8 +10,8 @@ next dispatch, its slot left to others, until a decision releases it:
 `resume` as legacy places it (for a loss, every item lost there, never one
 alone), `restart` on the dead session's host and harness, `move` to
 another host, after an out-of-memory kill the one with the most available
-memory. `wait` backs off; `hold` holds a task as recovery's, settling the
-death for the operator's resume. A death in a host event the host class
+memory. `wait` backs off. A recovery `hold` settles the incident and leaves
+the task waiting for a resume (`permissions.md`). A death in a host event the host class
 handles is left to legacy, under the host's pause, unless it still waits
 once that incident escalates or closes. Advise releases the dispatch once
 a round ends and never pins placement. Released, the incident holds

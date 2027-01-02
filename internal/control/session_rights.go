@@ -22,17 +22,6 @@ type SessionStop struct {
 	Asked bool `json:"asked,omitempty"`
 }
 
-// sessionRights are the operations an initiative's own session may run besides
-// what every session has (accessRead, sharedWork), each with the check of what it
-// may run it on; apply refuses it every other one.
-var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
-	OpPlanningOpen: unchecked, OpPlanningClose: unchecked,
-	"say": tells, "reply": unchecked, KindStep: itself, "pane-input": inPane, OpRoundSaved: itself, OpRoundReady: itself,
-	// The operation itself holds a session to its own hold.
-	OpHostQuiet: unchecked, OpHostQuietEnd: unchecked, OpHostQuietShow: unchecked,
-	"approve": approvesOwn,
-}
-
 // initiativeSession is the initiative whose own session a is, or no item.
 func initiativeSession(tx *Tx, a Actor) Item {
 	if a.Role != "worker" {

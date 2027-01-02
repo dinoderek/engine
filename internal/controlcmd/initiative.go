@@ -30,6 +30,7 @@ const initiativeUsage = "usage: engine initiative load <initiative> [--json]   (
 	roundUsage +
 	pageUsage +
 	"init is short for initiative. Every write takes --request-key <key>.\n" +
+	"Any session of the repository may switch a plan's delivery with engine plan preview and engine plan delivery.\n" +
 	"Link plans with engine plan create|edit --initiative, --idea, --order, --result and --lesson.\n"
 
 // initiativeCommand is one parsed `engine initiative` command: its request,

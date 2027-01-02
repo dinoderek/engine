@@ -104,44 +104,6 @@ func namedItems(tx *Tx, a Actor, r Request) []string {
 	return ids
 }
 
-// initiativeField refuses an operation that names an initiative unless it is
-// one of initiativeOps, so that nothing meant for a plan or a task reaches
-// one, and holds a session to what it may write: sharedWork in its repository
-// (sharedScope), and besides it an initiative's own its rights (ownSession). One
-// a session may not read is refused as one there is not (resolveWork), also
-// where the ID should be a repository's.
-func initiativeField(tx *Tx, a Actor, r Request) error {
-	if err := recordFields(r); err != nil {
-		return err
-	}
-	worker, shared := a.Role == "worker", sharedRead(r.Op)
-	if worker && (slices.Contains(sharedWork, r.Op) || retries(r)) {
-		if err := sharedScope(tx, a, r); err != nil {
-			return err
-		}
-		shared = true
-	}
-	if own := initiativeSession(tx, a); own.ID != "" && !shared {
-		return ownSession(tx, a, own, r)
-	}
-	shared = shared || r.Op == "say" // a reply names no item
-	for _, id := range namedItems(tx, a, r) {
-		if worker && initiativeRef.MatchString(id) && !readable(tx, a, id) {
-			return problem(403, "%s is outside this execution's scope", id)
-		}
-		if !initiativeID(tx, id) {
-			continue
-		}
-		if worker && !shared {
-			return problem(403, "%s is outside this execution's scope", id)
-		}
-		if !slices.Contains(initiativeOps, r.Op) {
-			return problem(400, "%s is an initiative: %s takes none", id, r.Op)
-		}
-	}
-	return nil
-}
-
 // theInitiative is the initiative r names.
 func theInitiative(tx *Tx, a Actor, r Request) (Item, error) {
 	if r.ID != "" && !readable(tx, a, r.ID) {

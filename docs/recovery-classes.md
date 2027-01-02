@@ -26,8 +26,8 @@ transition under the action's key, verified by `View.Replaced`.
   `origin` lacks, or reported no branch head, waits for good, telling the
   operator once. The new session's host refuses a worktree lacking the head
   the release found.
-- **Hold** holds a task whose execution ended as the operator's stop does,
-  marked as recovery's; only a resume by the operator or its initiative's session lifts it.
+- **Hold** marks an ended task as held by recovery until someone runs
+  `engine task resume`. See `permissions.md` for who may release the hold.
 - A `moved` ending neither counts toward `DeathCap` nor resets it.
 - After a death, the death class's resume, restart and move instead
   release the item's waiting dispatch (`recovery-deaths.md`).
