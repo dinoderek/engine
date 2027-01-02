@@ -1,6 +1,6 @@
 # Rounds
 
-> **Owns:** when a round of an initiative is due, how engine starts one, the new conversation it starts in, `session restart`, a round's messages. **Not here:** how the session prepares one (`plugins/engine/skills/engine/references/rounds.md`), keeping the session open (`initiative-sessions.md`), approval in the session (there too).
+> **Owns:** when a round of an initiative is due, how engine starts one, the new conversation it starts in, `session restart`, a round's messages. **Not here:** how the session prepares one (`plugins/engine/skills/engine/references/rounds.md`) or curates (`plugins/engine/skills/engine/references/curation.md`), keeping the session open (`initiative-sessions.md`), approval in the session (there too).
 
 A round is the session preparing what the operator decides next.
 
@@ -81,6 +81,15 @@ lesson, or when the adapter does not accept the document's address: the server
 gets that check injected (`CheckDocument`), since `internal/control` names no
 harness. With `--quiet` a next step invites no one, for when an approved plan
 that is next goes on.
+
+## Curation
+
+In a round the session also brings findings and documents up to date
+(`initiative-curation.md`). That is its judgement: no step waits for it, `ready`
+does not check it, and it sends the operator nothing but the round's own
+invitation. Progress is in the state file the session keeps on the initiative,
+so a window that opens again in the middle carries on from there. A save, close
+or mark it repeats is refused and changes nothing.
 
 ## Its messages
 

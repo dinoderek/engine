@@ -1,6 +1,6 @@
 # Initiative curation
 
-> **Owns:** the record of how a finding was closed, and the marks that name what to read instead of an outdated document. **Not here:** files and the startup index (`initiative-documents.md`), search (`initiative-search.md`), who may write (`initiatives.md`).
+> **Owns:** the record of how a finding was closed, and the marks that name what to read instead of an outdated document. **Not here:** files and the startup index (`initiative-documents.md`), search (`initiative-search.md`), who may write (`initiatives.md`), when and how a session curates (`plugins/engine/skills/engine/references/curation.md`).
 
 ```text
 engine initiative finding n5 --close 12 --why "The cache settles it" --file notes/cache.md --version 3

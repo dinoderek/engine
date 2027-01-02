@@ -128,3 +128,42 @@ func TestTheSkillNamesTheDocumentCommands(t *testing.T) {
 		t.Errorf("%s: %+v, %v", put, c.req, err)
 	}
 }
+
+// Each command that the skill curates with is one the CLI takes.
+func TestTheSkillNamesTheCurationCommands(t *testing.T) {
+	t.Parallel()
+	text := skill(t, "curation.md")
+	ops := map[string]bool{}
+	for _, command := range regexp.MustCompile("`engine initiative [^`]*`").FindAllString(text, -1) {
+		args := strings.Fields(strings.ReplaceAll(strings.Trim(command, "`"), "<n>", "2"))
+		for i, a := range args {
+			if a == "<finding>" || a == "<number>" {
+				args[i] = "3"
+			}
+		}
+		args = args[2:]
+		var r control.Request
+		var err error
+		switch args[0] {
+		case "search":
+			r, _, err = parseSearch(args[1:])
+		case "file":
+			var c recordCommand
+			c, err = parseRecord(recordsOf{}, args)
+			r = c.req
+		default:
+			var c initiativeCommand
+			c, err = parseInitiative(args, nil)
+			r = c.Request
+		}
+		if err != nil {
+			t.Errorf("%s: %v", command, err)
+		}
+		ops[r.Op] = true
+	}
+	for _, op := range []string{control.OpSearch, control.OpFindingClose, control.OpFileSupersede, control.OpFileUnsupersede, control.OpFileSuperseded} {
+		if !ops[op] {
+			t.Errorf("the skill has no command for %s", op)
+		}
+	}
+}
