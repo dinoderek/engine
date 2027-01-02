@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"unicode/utf8"
 
@@ -24,6 +25,9 @@ func loadText(out control.Response) string {
 	b.WriteString("\nDocuments\n")
 	for _, f := range out.Files {
 		fmt.Fprintf(&b, "   %s — %s (version %d, %s)\n", summaryText(f.Name), summaryText(f.About), f.Version, f.At.UTC().Format("02 Jan 2006"))
+		if f.Superseded != nil {
+			fmt.Fprintf(&b, "      %s\n", supersededText(f.Superseded))
+		}
 	}
 	if len(out.Files) == 0 {
 		b.WriteString("   None with an --about line.\n")
@@ -63,22 +67,26 @@ func outcomesText(v control.InitiativeView) string {
 	return b.String()
 }
 
-// get writes the file, and says on standard error which version it is: a save
-// over it takes that.
+// get writes the file, and says on standard error which version it is, which a
+// save over it takes, and what supersedes it.
 func (c recordCommand) get(a archiveReader) error {
-	version := 0
+	var got control.InitiativeFile
 	call := a.call
 	a.call = func(ctx context.Context, client control.Client, r control.Request) (control.Response, error) {
 		out, err := call(ctx, client, r)
 		if err == nil && len(out.Files) == 1 {
-			version = out.Files[0].Version
+			got = out.Files[0]
 		}
 		return out, err
 	}
 	if err := a.download(c.req, c.path); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintf(a.e.Err, "%s is version %d: to save over it, --version %d\n", summaryText(c.req.File.Name), version, version)
+	text := fmt.Sprintf("%s is version %d: to save over it, --version %d\n", summaryText(c.req.File.Name), got.Version, got.Version)
+	if r := got.Superseded; r != nil {
+		text += fmt.Sprintf("This version is %s (supersession %d, by %s: %s)\n", supersededText(r), r.Mark, summaryText(r.By), summaryText(r.Why))
+	}
+	_, err := io.WriteString(a.e.Err, text)
 	return err
 }
 

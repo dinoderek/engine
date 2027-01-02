@@ -22,7 +22,7 @@ const initiativeUsage = "usage: engine initiative load <initiative> [--json]   (
 	"       engine initiative brief <initiative> [--version <n>] [--json]   (the brief it has, or had at a version)\n" +
 	"       engine initiative brief <initiative> --file <path|-> --version <n>   (replaces it; the version it was read at)\n" +
 	"       engine initiative finding <initiative> <text...|->\n" +
-	"       engine initiative finding <initiative> --close <finding>\n" +
+	closeUsage +
 	"       engine initiative finding <initiative> --show <finding> [--json]   (an open or a closed one)\n" +
 	searchUsage +
 	recordUsage +
@@ -119,6 +119,10 @@ func parseInitiative(args []string, in io.Reader) (initiativeCommand, error) {
 	fs.StringVar(&c.Key, "request-key", "", "")
 	c.Item.Kind = control.KindInitiative
 	var file *string
+	closes := func() error { return nil }
+	if verb == "finding" {
+		closes = closing(fs, &c.Request)
+	}
 	for _, name := range initiativeFlags[verb] {
 		switch name {
 		case "repo":
@@ -144,7 +148,7 @@ func parseInitiative(args []string, in io.Reader) (initiativeCommand, error) {
 		}
 	}
 	flags, pos := splitFlags(args[1:])
-	if err := fs.Parse(flags); err != nil {
+	if err := cmp.Or(fs.Parse(flags), closes()); err != nil {
 		return c, err
 	}
 	if verb != "create" && verb != "list" {

@@ -336,6 +336,8 @@ type Request struct {
 	File          *InitiativeFileRequest `json:"file,omitempty"`
 	Measure       *Measurement           `json:"measure,omitempty"`
 	Search        *SearchRequest         `json:"search,omitempty"`
+	Supersede     *SupersedeRequest      `json:"supersede,omitempty"`
+	Resolution    *Resolution            `json:"resolution,omitempty"`
 	SeenDecisions []int                  `json:"seen_decisions,omitempty"`
 	Setting       *Setting               `json:"setting,omitempty"`
 	Undo          string                 `json:"undo,omitempty"`

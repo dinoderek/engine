@@ -25,14 +25,16 @@ findings too. Any session may search any initiative of its repository.
   without `--about`), findings, linked plans' titles, results and lessons, and
   finished tasks' titles and results. A binary file has only its name and
   `--about`. Hidden files, cards, messages and sessions are never indexed.
-- **Order.** Closed findings come last (`standing`). Then words in a title
-  count most, then in an `--about` line, then words close together in the
-  text. Ties break by kind, newest and name. Never rank by a statistic of
+- **Superseded documents** (`initiative-curation.md`) are left out.
+  `--include-superseded` adds them, labelled with what to read instead.
+- **Order.** Closed findings and superseded documents come last (`standing`).
+  Then words in a title count most, then in an `--about` line, then words close
+  together in the text. Ties break by kind, newest and name. Never rank by a statistic of
   the whole index, such as `bm25`: it tells of other initiatives.
 - **Next page.** `--after` takes the cursor of the page before, for the same
-  words, kind and initiative. Any change to the initiative or its index
-  refuses it (`search-changed`): search again without it. No client reads
-  further pages by itself.
+  words, kind, initiative and `--include-superseded`. Any change to the
+  initiative or its index refuses it (`search-changed`): search again without
+  it. No client reads further pages by itself.
 - **Nothing found** is an answer only when `complete` is true. Otherwise the
   index lags or lacks a file. `search-unavailable` means nothing was searched.
 

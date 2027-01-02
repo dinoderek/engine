@@ -28,10 +28,10 @@ const (
 var accessOps = map[access][]string{
 	accessRead: {"get", "list", "attempts", "updates", "plan-view", "merge-queue", "unattended-show", OpChangePreview,
 		"reviews", "review-metrics", "review-export", "timeline", "timeline-floor", "timeline-export",
-		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList, OpSearch, OpFindingGet, OpAssignmentGet, OpAssignmentShow, OpAssignmentList},
+		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpFileSuperseded, OpMeasureList, OpSearch, OpFindingGet, OpAssignmentGet, OpAssignmentShow, OpAssignmentList},
 	accessWork: {"create", "edit", "priority", "conversion-preview", "delivery", "say", "reply",
 		"run", "stop", "task-stop", "task-resume", "task-move", "task-wait", "drop", "reopen", "cancel", "task-cancel",
-		OpFinding, OpFindingClose, OpFilePut, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules,
+		OpFinding, OpFindingClose, OpFilePut, OpFileRemove, OpFileRestore, OpFileSupersede, OpFileUnsupersede, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules,
 		OpAssignmentSpawn, OpAssignmentStop, OpAssignmentRetry},
 	accessNarrow: {"approve", "delete", OpPlanningOpen, OpPlanningClose, OpHostQuiet, OpHostQuietEnd, OpHostQuietShow},
 	accessSelf: {KindStep, "state", "ask", "answered", "pane-input", "checkpoint", "follow-up", OpTaskFinish, "cleaned",

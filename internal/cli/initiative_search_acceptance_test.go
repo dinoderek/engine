@@ -198,3 +198,48 @@ func TestASearchBesideEditsShowsWhatItsVersionHolds(t *testing.T) {
 		t.Errorf("at last: %+v", got)
 	}
 }
+
+// A curator settles a finding and marks a document through the CLI. A later
+// reader finds who did it and why, and the original, also after a restart.
+func TestCurationKeepsTheEvidenceThroughTheCLI(t *testing.T) {
+	t.Parallel()
+	home, db := serverHome(t), filepath.Join(t.TempDir(), "control.db")
+	p := startServer(t, home, db)
+	p.made("", "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "git@example.test:owner/demo.git")
+	id := p.made("", "init", "create", "--repo", "demo", "--word", "speed", "--title", "Speed")
+	p.run("The quokka takes 9 s.", "init", "file", "put", id, "old.md", "--about", "The first run")
+	p.run("The quokka takes 4 s.", "init", "file", "put", id, "new.md", "--about", "The second run")
+	p.run("", "init", "finding", id, "The quokka is slow")
+	p.run("", "init", "finding", id, "--close", "1", "--file", "new.md", "--version", "1", "--why", "It was measured again")
+	p.run("", "init", "file", "supersede", id, "old.md", "--version", "1", "--by", "new.md", "--by-version", "1", "--why", "Its host was busy")
+	labelled := func(when string) {
+		t.Helper()
+		check(t, slices.Equal(p.indexed(id, "quokka").names(), []string{"document new.md", "finding 1"}), "%s: the superseded document is found", when)
+		all := p.search(id, "quokka", "--include-superseded")
+		check(t, slices.Equal(all.names(), []string{"document new.md", "document old.md", "finding 1"}), "%s: found %q of all", when, all.names())
+		old := all.Hits[1]
+		check(t, old.Status == "superseded" && old.Superseded != nil && old.Superseded.Name == "new.md", "%s: the hit is %+v", when, old)
+		check(t, strings.Contains(p.reads(old.Read), "The quokka takes 9 s."), "%s: the original is not read", when)
+		check(t, strings.Contains(p.run("", "init", "load", id), "superseded by new.md version 1\n"), "%s: the index has no label", when)
+		shown := p.run("", "init", "finding", id, "--show", "1")
+		check(t, strings.Contains(shown, "It was measured again") && strings.Contains(shown, "Evidence: new.md version 1\n"), "%s: the finding reads %s", when, shown)
+	}
+	labelled("at first")
+	check(t, strings.Contains(p.refusal("init", "file", "supersede", id, "new.md", "--version", "1", "--by", "old.md", "--by-version", "1", "--why", "x"), "supersede each other"), "a ring was made")
+	p.stop()
+	p = startServer(t, home, db)
+	labelled("after a restart")
+
+	p.run("", "init", "file", "rm", id, "new.md")
+	check(t, slices.Equal(p.indexed(id, "quokka").names(), []string{"document old.md", "finding 1"}), "the document stays superseded by a hidden one")
+	seen := p.run("", "init", "load", id) + p.run("", "init", "finding", id, "--show", "1") + p.run("", "init", "file", "superseded", id) + p.run("", "updates", id)
+	check(t, !strings.Contains(seen, "new.md"), "a hidden document is named: %s", seen)
+	p.run("", "init", "file", "restore", id, "new.md")
+	labelled("after the restore")
+	p.run("", "init", "file", "unsupersede", id, "old.md", "--mark", "1", "--why", "Its host was idle")
+	check(t, len(p.indexed(id, "quokka").Hits) == 3, "the undone mark still counts")
+	history := p.run("", "init", "file", "superseded", id) + p.run("", "updates", id)
+	for _, why := range []string{"Its host was busy", "Its host was idle"} {
+		check(t, strings.Count(history, why) == 2, "the history tells %q other than in both places: %s", why, history)
+	}
+}

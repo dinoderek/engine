@@ -199,8 +199,8 @@ func initiativeReads(t *testing.T, s Service, ops map[string]bool) {
 	if got := call(t, s, op, Request{Op: OpInitiativeSettings}).InitiativeSettings; got == nil || *got != (InitiativeSettings{}) {
 		t.Errorf("the migrated store has initiative settings: %+v", got)
 	}
-	if len(call(t, s, op, Request{Op: OpFileList, ID: in.ID}).Files) != 0 || len(call(t, s, op, Request{Op: OpMeasureList, ID: in.ID}).Measurements) != 0 {
-		t.Error("the migrated initiative has files or measurements")
+	if len(call(t, s, op, Request{Op: OpFileList, ID: in.ID}).Files) != 0 || len(call(t, s, op, Request{Op: OpFileSuperseded, ID: in.ID}).Supersessions) != 0 || len(call(t, s, op, Request{Op: OpMeasureList, ID: in.ID}).Measurements) != 0 {
+		t.Error("the migrated initiative has files, marks or measurements")
 	}
 	call(t, s, op, putFileRequest(in.ID, "test", []byte("data")))
 	drainKnowledge(t, s.Store)
@@ -215,7 +215,7 @@ func initiativeReads(t *testing.T, s Service, ops map[string]bool) {
 	if got := call(t, s, op, Request{Op: OpPage, ID: in.ID}).Initiative.Page; got.Kept() || got.Text != "" || len(got.Hashes) != 0 {
 		t.Errorf("the migrated store has a page: %+v", got)
 	}
-	for _, name := range []string{OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileList, OpFileGet, OpMeasureList, OpSearch, OpFindingGet, OpInitiativeSettings, OpInitiatives} {
+	for _, name := range []string{OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileList, OpFileSuperseded, OpFileGet, OpMeasureList, OpSearch, OpFindingGet, OpInitiativeSettings, OpInitiatives} {
 		ops[name] = true
 	}
 }

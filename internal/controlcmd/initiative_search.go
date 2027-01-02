@@ -9,12 +9,12 @@ import (
 	"unicode"
 
 	"github.com/dinoderek/engine/internal/control"
-	"github.com/dinoderek/engine/internal/hosts"
 )
 
-const searchUsage = "       engine initiative search <initiative> <word...> [--kind brief|document|finding|plan|task] [--limit <n>] [--after <cursor>] [--json]\n" +
+const searchUsage = "       engine initiative search <initiative> <word...> [--kind brief|document|finding|plan|task] [--limit <n>] [--after <cursor>] [--include-superseded] [--json]\n" +
 	"         (its evidence that holds every word, the best first, 10 hits or --limit up to 50, each with the command that reads it;\n" +
-	"          --after takes the cursor a page ends with, for the same words and kind; -- goes before a word that starts with --)\n"
+	"          --after takes the cursor a page ends with, for the same words, kind and --include-superseded, which adds the\n" +
+	"          documents that another supersedes, last; -- goes before a word that starts with --)\n"
 
 const searchExample = "For example: engine initiative search n5 cache eviction --kind document\n"
 
@@ -74,7 +74,8 @@ func parseSearch(args []string) (control.Request, bool, error) {
 	fs.StringVar(&s.Kind, "kind", "", "")
 	fs.StringVar(&s.After, "after", "", "")
 	fs.Func("limit", "", fromOne("limit", &s.Limit))
-	flags, pos := splitFlags(args)
+	fs.BoolVar(&s.Superseded, "include-superseded", false, "")
+	flags, pos := splitFlags(args, "--include-superseded")
 	if err := fs.Parse(flags); err != nil {
 		return r, false, err
 	}
@@ -95,8 +96,7 @@ func readCommand(initiative string, h control.SearchHit) string {
 		}
 		return fmt.Sprintf("engine initiative brief %s --version %d", initiative, h.Version)
 	case "document":
-		// After -- a name that looks like a flag is still a name.
-		return fmt.Sprintf("engine initiative file get %s --version %d -- %s", initiative, h.Version, hosts.ShellWord(h.ID))
+		return readFile(initiative, h.ID, h.Version)
 	case "finding":
 		return fmt.Sprintf("engine initiative finding %s --show %s", initiative, h.ID)
 	}
@@ -127,6 +127,9 @@ func searchText(p searchPage) string {
 			version = fmt.Sprintf(", version %d", h.Version)
 		}
 		fmt.Fprintf(&b, " — %s%s\n", h.Status, version)
+		if h.Superseded != nil {
+			fmt.Fprintf(&b, "   %s\n", supersededText(h.Superseded))
+		}
 		if h.Excerpt != "" {
 			fmt.Fprintf(&b, "   %s\n", summaryText(h.Excerpt))
 		}
@@ -138,6 +141,9 @@ func searchText(p searchPage) string {
 		b.WriteString("\nNothing holds every word.\n")
 	default:
 		b.WriteString("\nNothing found so far.\n")
+	}
+	if len(p.Hits) == 0 && p.Omits {
+		b.WriteString("Superseded documents were left out: --include-superseded searches them too.\n")
 	}
 	if p.Next != "" {
 		fmt.Fprintf(&b, "\nMore: the same search with --after %s\n", p.Next)
@@ -158,6 +164,7 @@ func findingText(v control.InitiativeView) (string, error) {
 	if !f.Closed.IsZero() {
 		state = "closed " + f.Closed.UTC().Format("02 Jan 2006")
 	}
-	return fmt.Sprintf("Finding %d of %s — %s (%s, %s)\n\n%s", f.ID, cmp.Or(v.Item.Name, v.Item.ID), state,
-		summaryText(cmp.Or(f.Item, f.By)), f.At.UTC().Format("02 Jan 2006"), markdownText(f.Text)), nil
+	return fmt.Sprintf("Finding %d of %s — %s (%s, %s)\n\n%s%s", f.ID, cmp.Or(v.Item.Name, v.Item.ID), state,
+		summaryText(cmp.Or(f.Item, f.By)), f.At.UTC().Format("02 Jan 2006"), markdownText(f.Text),
+		resolutionText(v.Item.ID, f.Resolution)), nil
 }

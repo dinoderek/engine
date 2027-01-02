@@ -10,7 +10,8 @@ delete and restore with plans. Its body is the brief: Markdown, at most
 `control.BriefWords` words. Replacing it takes the version it was read at, and
 the brief it had at any version stays readable.
 
-A finding is one thing learnt, open until someone closes it.
+A finding is one thing learnt, open until someone closes it, with the evidence
+if there is some (`initiative-curation.md`).
 
 ## Plans and ideas
 

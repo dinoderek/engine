@@ -10,7 +10,7 @@ import (
 // message is checked by itself, as it alone takes a recipient.
 var sharedWork = []string{"create", "edit", "priority", "conversion-preview", "delivery", OpFinding, OpFindingClose,
 	"run", "stop", "task-stop", "task-resume", "task-move", "task-wait", "drop", "reopen", "cancel", "task-cancel",
-	OpFilePut, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules,
+	OpFilePut, OpFileRemove, OpFileRestore, OpFileSupersede, OpFileUnsupersede, OpMeasureAdd, OpMeasureTarget, OpPageEdit, OpRules,
 	OpAssignmentSpawn, OpAssignmentStop, OpAssignmentRetry}
 
 // manages refuses anyone but the operator and a session, whose request

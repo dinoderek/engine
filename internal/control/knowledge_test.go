@@ -391,7 +391,7 @@ func TestKnowledgeRanksFromTheIndex(t *testing.T) {
 		}
 	})
 	drainKnowledge(t, s.Store)
-	query, args := knowledgeQuery(in.ID, knowledgeSearch{Terms: []string{"further", "evidence"}, Limit: knowledgeBatch})
+	query, args := knowledgeQuery(in.ID, knowledgeSearch{Terms: []string{"further", "evidence"}, Limit: knowledgeBatch}, "[]")
 	e := explaining{t: t, db: s.Store.knowledge.readers}
 	e.explain(t.Context(), query, args...)
 	plan := strings.Join(e.plans, "\n")

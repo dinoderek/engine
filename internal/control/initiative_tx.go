@@ -8,7 +8,7 @@ const linked = "CASE WHEN json_valid(data) THEN json_extract(data, '$.initiative
 
 // initiativeSchema keeps every brief an initiative had, its findings and what
 // is known of its session, and indexes the plans that point to an initiative.
-const initiativeSchema = recordSchema + roundSchema + roundAlertSchema + pageSchema + `CREATE TABLE IF NOT EXISTS initiative_briefs (initiative TEXT NOT NULL, version INTEGER NOT NULL,
+const initiativeSchema = recordSchema + supersessionSchema + roundSchema + roundAlertSchema + pageSchema + `CREATE TABLE IF NOT EXISTS initiative_briefs (initiative TEXT NOT NULL, version INTEGER NOT NULL,
  data TEXT NOT NULL, PRIMARY KEY(initiative, version)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS initiative_findings (id INTEGER PRIMARY KEY, initiative TEXT NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS initiative_findings_of ON initiative_findings(initiative, id);

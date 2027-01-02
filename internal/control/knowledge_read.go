@@ -15,6 +15,8 @@ type knowledgeSearch struct {
 	// Text ends the page before the hit whose text would take what its
 	// excerpts are cut from over this many bytes.
 	Text int64
+	// Superseded includes the superseded files, after every match that is not.
+	Superseded bool
 	// State is the earlier page's, "" for a first page.
 	State string
 }
@@ -23,6 +25,8 @@ type knowledgePage struct {
 	Hits []knowledgeHit
 	// Complete says that the index covers every source as it is now.
 	Complete bool
+	// Omits says that q is for files too, and left superseded ones out.
+	Omits bool
 	// State names what was ranked: the same one ranks the same way.
 	State string
 	// Next is the offset of the next page, 0 after the last. Like Hits it
@@ -32,7 +36,8 @@ type knowledgePage struct {
 
 type knowledgeHit struct {
 	knowledgeSource
-	Excerpt string
+	Excerpt    string
+	Superseded *Replacement
 }
 
 var (
@@ -47,7 +52,9 @@ func (t *Tx) knowledgeMatches(in Item, q knowledgeSearch) (knowledgePage, error)
 	if in.Kind != KindInitiative || in.Deleted != nil || len(q.Terms) == 0 {
 		return page, t.Err()
 	}
-	rev := t.knowledgeRevision(in.ID)
+	rev, marks := t.knowledgeRevision(in.ID), t.marks(in.ID)
+	superseded := marks.superseded()
+	page.Omits = len(superseded) > 0 && !q.Superseded && (q.Kind == "" || q.Kind == SourceDocument)
 	err := t.store.knowledge.run(t.ctx, false, func(index *Tx) error {
 		p := index.knowledgeProgress(in.ID)
 		page.Complete = p.complete(rev)
@@ -56,7 +63,7 @@ func (t *Tx) knowledgeMatches(in Item, q knowledgeSearch) (knowledgePage, error)
 			return errKnowledgeMoved
 		}
 		confirmed, read := 0, int64(0)
-		for _, row := range index.knowledgeRows(in.ID, q) {
+		for _, row := range index.knowledgeRows(in.ID, q, superseded) {
 			src := t.knowledgeSource(in, row.kind, row.name)
 			if src.Kind == "" || fingerprint(src) != row.stamp {
 				page.Complete = false
@@ -70,7 +77,7 @@ func (t *Tx) knowledgeMatches(in Item, q knowledgeSearch) (knowledgePage, error)
 				page.Next = confirmed - 1
 				break
 			}
-			page.Hits = append(page.Hits, knowledgeHit{src, index.knowledgeExcerpt(row.id, src, q.Terms)})
+			page.Hits = append(page.Hits, marks.hit(src, index.knowledgeExcerpt(row.id, src, q.Terms)))
 		}
 		return t.Err()
 	})
@@ -81,6 +88,18 @@ func (t *Tx) knowledgeMatches(in Item, q knowledgeSearch) (knowledgePage, error)
 	return page, errors.Join(errKnowledgeSearch, err)
 }
 
+// hit is a match in src, labelled if it is superseded.
+func (f fileMarks) hit(src knowledgeSource, excerpt string) knowledgeHit {
+	hit := knowledgeHit{knowledgeSource: src, Excerpt: excerpt}
+	if src.Kind != SourceDocument {
+		return hit
+	}
+	if hit.Superseded = f.replacement(src.Name, src.Version).brief(); hit.Superseded != nil {
+		hit.Status = "superseded"
+	}
+	return hit
+}
+
 // knowledgeRow is a candidate: an index entry, which may be outdated.
 type knowledgeRow struct {
 	id                int64
@@ -88,11 +107,12 @@ type knowledgeRow struct {
 }
 
 // knowledgeRows are the candidates of q in rank order, on every page: which of
-// them count is for the caller to confirm. A source ranks by its standing, then by where the terms are, then
-// by kind, newest first and by name. No corpus statistic has a part, as it
+// them count is for the caller to confirm. A source ranks by its standing, where
+// a file of superseded is like a closed finding, then by where the terms are,
+// then by kind, newest first and by name. No corpus statistic has a part, as it
 // would carry what other initiatives hold.
-func (t *Tx) knowledgeRows(id string, q knowledgeSearch) []knowledgeRow {
-	query, args := knowledgeQuery(id, q)
+func (t *Tx) knowledgeRows(id string, q knowledgeSearch, superseded []string) []knowledgeRow {
+	query, args := knowledgeQuery(id, q, t.encode(superseded))
 	var out []knowledgeRow
 	t.rows(func(r *sql.Rows) error {
 		var row knowledgeRow
@@ -113,7 +133,7 @@ const (
 	knowledgeClose = "24" // tokens
 )
 
-func knowledgeQuery(id string, q knowledgeSearch) (string, []any) {
+func knowledgeQuery(id string, q knowledgeSearch, superseded string) (string, []any) {
 	scope := "scope:" + ftsText(id) + " AND "
 	all := scope + ftsAll(q.Terms)
 	var near []string
@@ -129,13 +149,15 @@ func knowledgeQuery(id string, q knowledgeSearch) (string, []any) {
 		add(knowledgeAbout, "about:"+ftsText(term))
 	}
 	add(knowledgeNear, "body:NEAR("+strings.Join(near, " ")+", "+knowledgeClose+")")
+	// The records, not the index, say what is superseded, so a mark counts at once.
+	const marked = "(s.kind='document' AND s.name IN (SELECT value FROM json_each(?)))"
 	query := `SELECT s.id,s.kind,s.name,s.stamp
  FROM words w CROSS JOIN sources s ON s.id=w.rowid
- WHERE w.words MATCH ? AND s.initiative=? AND ? IN ('',s.kind)
- ORDER BY s.standing,0` + score.String() + ` DESC,
+ WHERE w.words MATCH ? AND s.initiative=? AND ? IN ('',s.kind) AND (? OR NOT ` + marked + `)
+ ORDER BY s.standing OR ` + marked + `,0` + score.String() + ` DESC,
  CASE s.kind WHEN 'brief' THEN 0 WHEN 'document' THEN 1 WHEN 'finding' THEN 2 WHEN 'plan' THEN 3 ELSE 4 END,
  s.number DESC,s.name`
-	return query, append([]any{all, id, q.Kind}, weights...)
+	return query, append([]any{all, id, q.Kind, q.Superseded, superseded, superseded}, weights...)
 }
 
 // ftsText is s as FTS5 text. Its punctuation separates words, which then

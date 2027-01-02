@@ -65,13 +65,15 @@ type InitiativeFinding struct {
 	Item       string    `json:"item,omitempty"`
 	At         time.Time `json:"at"`
 	Closed     time.Time `json:"closed,omitzero"`
+	// Resolution is how it was closed.
+	Resolution *Resolution `json:"resolution,omitempty"`
 }
 
 // initiativeOps are the operations that may name an initiative. Every other
 // one refuses it (initiativeField).
 var initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
 	OpInitiative, OpBrief, OpLoad, OpOutcomes, OpSearch, OpFinding, OpFindingGet, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
-	OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpRoundReady,
+	OpFileSupersede, OpFileUnsupersede, OpFileSuperseded, OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpRoundReady,
 	OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen, OpAssignmentSpawn, OpAssignmentList}
 
 // initiativeRef matches an initiative's ID, whether or not there is one.
@@ -194,6 +196,11 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.upkeepOp(tx, a, item, r)
 	case OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore:
 		return s.initiativeFile(tx, a, r)
+	case OpFileSupersede, OpFileUnsupersede:
+		return s.curate(tx, a, r)
+	case OpFileSuperseded:
+		marks, next := tx.supersessions(item.ID, r.recordCursor())
+		return Response{Supersessions: marks, RecordNext: next}, nil
 	case OpMeasureAdd, OpMeasureList, OpMeasureTarget:
 		return s.measurement(tx, a, r)
 	case OpSearch:
@@ -201,7 +208,7 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 	case OpFindingGet:
 		return readFinding(tx, item, r.After)
 	case OpFindingClose:
-		return s.closeFinding(tx, a, item, r.After)
+		return s.closeFinding(tx, a, item, r)
 	case OpRound, OpRoundSaved, OpRoundReady:
 		return s.roundOp(tx, a, item, r)
 	default:
@@ -337,29 +344,8 @@ func (s Service) addFinding(tx *Tx, a Actor, item Item, text string) (Response, 
 	if len(tx.OpenFindingsOf(item.ID)) >= OpenFindings {
 		return Response{}, problem(409, "%s has %d open findings: close some first", item.ID, OpenFindings)
 	}
-	f := InitiativeFinding{Initiative: item.ID, Text: text, By: a.Name, At: s.now()}
-	if a.Role == "worker" {
-		f.Item = executionOwner(tx, a).ID
-	}
-	f = tx.AddInitiativeFinding(f)
+	f := tx.AddInitiativeFinding(InitiativeFinding{Initiative: item.ID, Text: text, By: a.Name, Item: sessionItem(tx, a), At: s.now()})
 	tx.AppendUpdate(a, Request{ID: item.ID}, "finding", fmt.Sprintf("finding %d: %s", f.ID, text), s.now())
-	return Response{Initiative: &InitiativeView{Item: *slim(item), Findings: []InitiativeFinding{f}}}, nil
-}
-
-func (s Service) closeFinding(tx *Tx, a Actor, item Item, id int) (Response, error) {
-	if err := manages(a); err != nil {
-		return Response{}, err
-	}
-	f, ok := tx.InitiativeFinding(id)
-	switch {
-	case !ok || f.Initiative != item.ID:
-		return Response{}, problem(404, "%s has no finding %d", item.ID, id)
-	case !f.Closed.IsZero():
-		return Response{}, problem(409, "finding %d is already closed", id)
-	}
-	f.Closed = s.now()
-	tx.PutInitiativeFinding(f)
-	tx.AppendUpdate(a, Request{ID: item.ID}, "finding-closed", fmt.Sprintf("finding %d closed", id), s.now())
 	return Response{Initiative: &InitiativeView{Item: *slim(item), Findings: []InitiativeFinding{f}}}, nil
 }
 
