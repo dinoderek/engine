@@ -38,6 +38,12 @@ END;
 CREATE TRIGGER IF NOT EXISTS knowledge_document AFTER INSERT ON initiative_files BEGIN
  INSERT OR REPLACE INTO knowledge_revision VALUES(NEW.initiative,hex(randomblob(16)));
 END;
+CREATE TRIGGER IF NOT EXISTS knowledge_superseded AFTER INSERT ON initiative_supersessions BEGIN
+ INSERT OR REPLACE INTO knowledge_revision VALUES(NEW.initiative,hex(randomblob(16)));
+END;
+CREATE TRIGGER IF NOT EXISTS knowledge_unsuperseded AFTER UPDATE ON initiative_supersessions BEGIN
+ INSERT OR REPLACE INTO knowledge_revision VALUES(NEW.initiative,hex(randomblob(16)));
+END;
 CREATE TRIGGER IF NOT EXISTS knowledge_hidden AFTER UPDATE OF hidden ON initiative_files
  WHEN NEW.version=(SELECT max(version) FROM initiative_files WHERE initiative=NEW.initiative AND name=NEW.name)
  BEGIN

@@ -7,6 +7,7 @@ type Response struct {
 	RecordNext     *RecordCursor     `json:"record_next,omitempty"`
 	Files          []InitiativeFile  `json:"files,omitempty"`
 	Measurements   []Measurement     `json:"measurements,omitempty"`
+	Supersessions  []Supersession    `json:"supersessions,omitempty"`
 	DecisionBefore int               `json:"decision_before,omitempty"`
 	Effective      *EffectiveSetting `json:"effective,omitempty"`
 	Decisions      []Decision        `json:"decisions,omitempty"`

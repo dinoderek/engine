@@ -1,6 +1,6 @@
 # Initiative documents
 
-> **Owns:** files, measurements, startup context and outcomes. **Not here:** access (`initiatives.md`), full-text search (`initiative-search.md`), session practices (`plugins/engine/skills/engine/references/documents.md`), archive storage (`run-archive.md`).
+> **Owns:** files, measurements, startup context and outcomes. **Not here:** access (`initiatives.md`), full-text search (`initiative-search.md`), outdated documents (`initiative-curation.md`), session practices (`plugins/engine/skills/engine/references/documents.md`), archive storage (`run-archive.md`).
 
 ## Starting context
 

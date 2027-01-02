@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -44,6 +45,8 @@ type InitiativeFile struct {
 	About   string    `json:"about,omitempty"`
 	By      string    `json:"by"`
 	At      time.Time `json:"at"`
+	// Superseded is, as it is read, what to read instead of this version.
+	Superseded *Replacement `json:"superseded,omitempty"`
 }
 
 // InitiativeFileRequest names a file. A put carries one part of the original
@@ -60,11 +63,11 @@ type InitiativeFileRequest struct {
 }
 
 func recordFields(r Request) error {
-	if r.RecordAfter != nil && r.Op != OpFileList && r.Op != OpMeasureList && r.Op != OpInitiative && r.Op != OpLoad {
+	if r.RecordAfter != nil && r.Op != OpFileList && r.Op != OpFileSuperseded && r.Op != OpMeasureList && r.Op != OpInitiative && r.Op != OpLoad {
 		return problem(400, "unexpected initiative cursor")
 	}
 	switch r.Op {
-	case OpFilePut, OpFileGet, OpFileRemove, OpFileRestore:
+	case OpFilePut, OpFileGet, OpFileRemove, OpFileRestore, OpFileSupersede, OpFileUnsupersede:
 		if r.File == nil || !validFileName(r.File.Name) {
 			return problem(400, "a file name must be a relative path without .. or control characters")
 		}
@@ -73,7 +76,7 @@ func recordFields(r Request) error {
 			return problem(400, "a measurement is required")
 		}
 	}
-	if r.File != nil && r.Op != OpFilePut && r.Op != OpFileGet && r.Op != OpFileRemove && r.Op != OpFileRestore {
+	if r.File != nil && !slices.Contains([]string{OpFilePut, OpFileGet, OpFileRemove, OpFileRestore, OpFileSupersede, OpFileUnsupersede}, r.Op) {
 		return problem(400, "unexpected file")
 	}
 	if r.Measure != nil && r.Op != OpMeasureAdd && r.Op != OpMeasureTarget {
@@ -140,7 +143,7 @@ func (s Service) initiativeFile(tx *Tx, a Actor, r Request) (Response, error) {
 			}
 		}
 		out, err := s.blobChunk(ArchiveFile{Run: r.ID, File: name, Hash: latest.Hash, Size: latest.Size, At: latest.At}, r.After)
-		out.Files = []InitiativeFile{latest}
+		out.Files = tx.marks(r.ID).label([]InitiativeFile{latest})
 		return out, err
 	}
 	tx.hideInitiativeFile(r.ID, name, !hidden)

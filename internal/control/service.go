@@ -266,7 +266,7 @@ func requestFields(tx *Tx, a Actor, r Request) error {
 	if err := cmp.Or(ruleField(r), assistField(r), deliveryFields(a, r)); err != nil {
 		return err
 	}
-	return cmp.Or(behindFields(a, r), overrideField(r), idsField(r), quoteField(a, r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), quietField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r), roundField(r), changeField(r), waitersField(r), assignmentField(r), searchField(r))
+	return cmp.Or(behindFields(a, r), overrideField(r), idsField(r), quoteField(a, r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), quietField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r), roundField(r), changeField(r), waitersField(r), assignmentField(r), searchField(r), curationFields(r))
 }
 
 func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
@@ -377,7 +377,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	case "restore":
 		return s.restore(tx, a, r)
 	case OpInitiative, OpBrief, OpLoad, OpOutcomes, OpFinding, OpFindingClose,
-		OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSearch, OpFindingGet,
+		OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore, OpFileSupersede, OpFileUnsupersede, OpFileSuperseded, OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSearch, OpFindingGet,
 		OpRound, OpRoundSaved, OpRoundReady, OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen:
 		return s.initiative(tx, a, r)
 	case OpPlanningOpen, OpPlanningClose:

@@ -66,6 +66,7 @@ func (c Client) recordPages(ctx context.Context, r Request) (Response, error) {
 		}
 		out.Files = append(out.Files, page.Files...)
 		out.Measurements = append(out.Measurements, page.Measurements...)
+		out.Supersessions = append(out.Supersessions, page.Supersessions...)
 		if r.Op == OpInitiative {
 			if out.Initiative == nil || page.Initiative == nil {
 				return Response{}, fmt.Errorf("missing initiative page")

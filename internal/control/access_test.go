@@ -186,7 +186,7 @@ func TestEverySessionReadsItsRepositoryAndNoOther(t *testing.T) {
 	}
 	perTask := []string{"get", "updates", "attempts", "reviews", "timeline", OpChangePreview}
 	perPlan := []string{"get", "list", "updates", "attempts", "plan-view", "unattended-show", OpChangePreview}
-	perInitiative := []string{"get", "updates", OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList, OpSearch, OpFindingGet}
+	perInitiative := []string{"get", "updates", OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpFileSuperseded, OpMeasureList, OpSearch, OpFindingGet}
 	for kind, a := range w.sessions() {
 		for _, it := range []Item{w.next, w.near, w.strange, w.single} {
 			w.reads(t, kind, it, perTask, true)

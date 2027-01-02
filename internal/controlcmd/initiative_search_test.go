@@ -22,6 +22,7 @@ func TestSearchArgumentsBecomeOneRequest(t *testing.T) {
 		"n1 --kind task cache --limit 20 size": {Query: "cache size", Kind: "task", Limit: 20},
 		"n1 --after 10.a.b cache":              {Query: "cache", After: "10.a.b"},
 		"n1 -- --kind cache":                   {Query: "--kind cache"},
+		"n1 --include-superseded cache size":   {Query: "cache size", Superseded: true},
 	} {
 		got, asJSON, err := parseSearch(strings.Fields(line))
 		if err != nil || asJSON || !reflect.DeepEqual(got, control.Request{Op: control.OpSearch, ID: "n1", Search: &want}) {
@@ -121,6 +122,16 @@ Incomplete: the index is catching up or cannot read a file, so evidence may be m
 	}
 }
 
+func TestASupersededHitNamesWhatToReadInstead(t *testing.T) {
+	t.Parallel()
+	run, _ := searchServer(t, `{"search":{"initiative":{"id":"n1","title":"Goal"},"complete":true,"hits":[
+{"kind":"document","id":"a.md","version":2,"status":"superseded","excerpt":"the cache","superseded":{"mark":4,"name":"b.md","version":1,"latest":3}}]}}`)
+	_, text, _ := run("n1", "cache", "--include-superseded")
+	holds(t, "text", text, "\ndocument a.md — superseded, version 2\n   superseded by b.md version 1 (now version 3)\n   the cache\n   engine initiative file get n1 --version 2 -- a.md\n")
+	_, js, _ := run("n1", "cache", "--include-superseded", "--json")
+	holds(t, "JSON", js, `"superseded": {`, `"latest": 3`)
+}
+
 func TestAHitsNameIsShownInItsOrder(t *testing.T) {
 	t.Parallel()
 	h := control.SearchHit{Kind: "document", ID: "a\u202efdp.md", Version: 1, Status: "current"}
@@ -134,8 +145,9 @@ func TestSearchTellsNoMatchFromAnIncompleteIndexAndAFailure(t *testing.T) {
 		code      int
 		out, said []string
 	}{
-		`{"search":{"initiative":{"id":"n1","title":"Goal"},"complete":true,"hits":[]}}`:  {0, []string{"n1  Goal\n\nNothing holds every word.\n"}, nil},
-		`{"search":{"initiative":{"id":"n1","title":"Goal"},"complete":false,"hits":[]}}`: {0, []string{"Nothing found so far.", "Incomplete:"}, nil},
+		`{"search":{"initiative":{"id":"n1","title":"Goal"},"complete":true,"hits":[]}}`:                         {0, []string{"n1  Goal\n\nNothing holds every word.\n"}, nil},
+		`{"search":{"initiative":{"id":"n1","title":"Goal"},"complete":false,"hits":[]}}`:                        {0, []string{"Nothing found so far.", "Incomplete:"}, nil},
+		`{"search":{"initiative":{"id":"n1","title":"Goal"},"complete":true,"omits_superseded":true,"hits":[]}}`: {0, []string{"Nothing holds every word.\nSuperseded documents were left out: --include-superseded"}, nil},
 		`{}`: {1, nil, []string{"the server sent no result"}},
 	} {
 		run, _ := searchServer(t, reply)

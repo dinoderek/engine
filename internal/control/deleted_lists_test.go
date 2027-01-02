@@ -56,7 +56,7 @@ func listReads(repo, plan string) map[string]Request {
 // windows a host has open, the list of initiatives, which names a plan only
 // while it runs (TestTheListOfInitiativesSaysWhatRunsAndWaits), and that of
 // assignments, which outlive the work they are for.
-var oneItemReads = []string{"host-status", "unattended-show", "conversion-preview", "get", "reviews", "timeline", "timeline-floor", "archive-list", "archive-get", "balance-show", OpReportSettings, OpChangePreview, OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList, OpSearch, OpFindingGet, OpInitiativeSettings, OpInitiatives, OpAssignmentGet, OpAssignmentShow, OpAssignmentList}
+var oneItemReads = []string{"host-status", "unattended-show", "conversion-preview", "get", "reviews", "timeline", "timeline-floor", "archive-list", "archive-get", "balance-show", OpReportSettings, OpChangePreview, OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpFileSuperseded, OpMeasureList, OpSearch, OpFindingGet, OpInitiativeSettings, OpInitiatives, OpAssignmentGet, OpAssignmentShow, OpAssignmentList}
 
 // recorded gives task a record of every kind a list may show.
 func recorded(t *testing.T, s Service, task Item, a Actor, now time.Time) {

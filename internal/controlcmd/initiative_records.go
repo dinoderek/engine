@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ const recordUsage = "       engine initiative file put <initiative> <name> [<pat
 	"       engine initiative file get <initiative> <name> [--version <n>] [--out <path>]\n" +
 	"       engine initiative file list <initiative> [--json]\n" +
 	"       engine initiative file rm|restore <initiative> <name>\n" +
+	supersedeUsage +
 	"       engine initiative measure add <initiative> <name> <value> <unit> [--commit <sha>] [--host <host>] [--conditions <text>] [--command <text>] [--file <name> [--version <n>]]\n" +
 	"       engine initiative measure target <initiative> <name> <value> <unit>\n" +
 	"       engine initiative measure list <initiative> [<name>] [--json]\n"
@@ -78,7 +80,7 @@ func parseRecord(of recordsOf, args []string) (recordCommand, error) {
 		return c, err
 	}
 	switch c.req.Op {
-	case control.OpFileList, control.OpMeasureList:
+	case control.OpFileList, control.OpFileSuperseded, control.OpMeasureList:
 		fs.BoolVar(&c.asJSON, "json", false, "")
 	case control.OpFileGet:
 		fs.StringVar(&c.path, "out", "", "")
@@ -88,6 +90,9 @@ func parseRecord(of recordsOf, args []string) (recordCommand, error) {
 	if err = fs.Parse(flags); err != nil {
 		return c, err
 	}
+	if err = c.curated(); err != nil {
+		return c, err
+	}
 	if c.req.Measure != nil && c.req.Measure.FileVersion > 0 && c.req.Measure.File == "" {
 		return c, fmt.Errorf("--version requires --file")
 	}
@@ -95,8 +100,8 @@ func parseRecord(of recordsOf, args []string) (recordCommand, error) {
 }
 
 func (c *recordCommand) parseFile(fs *flag.FlagSet, verb string, pos []string) error {
-	if verb == "list" && len(pos) == 0 {
-		c.req.Op = control.OpFileList
+	if (verb == "list" || verb == "superseded") && len(pos) == 0 {
+		c.req.Op = map[string]string{"list": control.OpFileList, "superseded": control.OpFileSuperseded}[verb]
 		return nil
 	}
 	if len(pos) != 1 && (verb != "put" || len(pos) != 2) {
@@ -119,6 +124,8 @@ func (c *recordCommand) parseFile(fs *flag.FlagSet, verb string, pos []string) e
 		c.req.Op = control.OpFileRemove
 	case "restore":
 		c.req.Op = control.OpFileRestore
+	case "supersede", "unsupersede":
+		c.parseCuration(fs, verb)
 	default:
 		return fmt.Errorf("unknown file operation %q", verb)
 	}
@@ -166,12 +173,19 @@ func (c recordCommand) run(a archiveReader) error {
 	if err != nil {
 		return err
 	}
-	if c.asJSON || c.req.Op != control.OpFileList && c.req.Op != control.OpMeasureList {
+	if c.asJSON || !slices.Contains([]string{control.OpFileList, control.OpFileSuperseded, control.OpMeasureList}, c.req.Op) {
 		return writeJSON(a.e.Out, out)
 	}
 	var b strings.Builder
+	if c.req.Op == control.OpFileSuperseded {
+		b.WriteString(marksText(out.Supersessions))
+	}
 	for _, f := range out.Files {
-		fmt.Fprintf(&b, "%s  v%d  %d bytes  %s  %s  %s\n", f.Name, f.Version, f.Size, f.Hash, summaryText(f.By), f.At.Format(time.RFC3339Nano))
+		fmt.Fprintf(&b, "%s  v%d  %d bytes  %s  %s  %s", f.Name, f.Version, f.Size, f.Hash, summaryText(f.By), f.At.Format(time.RFC3339Nano))
+		if f.Superseded != nil {
+			b.WriteString("  " + supersededText(f.Superseded))
+		}
+		b.WriteByte('\n')
 	}
 	for _, m := range out.Measurements {
 		fmt.Fprintf(&b, "%s  %s %s  %s  %s", m.Name, m.Value, m.Unit, m.At.Format(time.RFC3339Nano), summaryText(m.By))

@@ -97,6 +97,7 @@ func (t *Tx) initiativeFile(id, name string, version int) (InitiativeFile, bool)
 
 func (t *Tx) initiativeFiles(id string, after RecordCursor) ([]InitiativeFile, *RecordCursor) {
 	rows := fetchAll[InitiativeFile](t, "SELECT data FROM initiative_files WHERE initiative=? AND hidden=0 AND (name,version)>(?,?) ORDER BY name,version LIMIT ?", id, after.Name, after.Sequence, recordBatch)
+	t.marks(id).label(rows)
 	return recordPage(t, rows, maxBody, recordBatch, func(f InitiativeFile) RecordCursor { return RecordCursor{f.Name, f.Version} })
 }
 
@@ -109,6 +110,9 @@ const newest = `initiative=? AND hidden=0 AND version=(SELECT max(version) FROM 
 func (t *Tx) indexedFiles(id string, after RecordCursor) ([]InitiativeFile, *RecordCursor) {
 	rows := fetchAll[InitiativeFile](t, "SELECT data FROM initiative_files f WHERE "+newest+
 		" AND name>? AND json_extract(data,'$.about') IS NOT NULL ORDER BY name LIMIT ?", id, after.Name, recordBatch)
+	for i, f := range t.marks(id).label(rows) {
+		rows[i].Superseded = f.Superseded.brief()
+	}
 	return recordPage(t, rows, maxBody/2, recordBatch, func(f InitiativeFile) RecordCursor { return RecordCursor{f.Name, f.Version} })
 }
 

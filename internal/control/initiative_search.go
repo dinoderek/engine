@@ -50,7 +50,9 @@ type SearchRequest struct {
 	Kind string `json:"kind,omitempty"`
 	// Limit is the most hits of the page; 0 is SearchLimit.
 	Limit int `json:"limit,omitempty"`
-	// After is the Next of the page before, for the same query and kind.
+	// Superseded includes the files that another supersedes, last.
+	Superseded bool `json:"superseded,omitempty"`
+	// After is the Next of the page before, for the same query, kind and choice.
 	After string `json:"after,omitempty"`
 }
 
@@ -59,8 +61,10 @@ type SearchResult struct {
 	Initiative InitiativeRef `json:"initiative"`
 	// Complete is false while the index lacks evidence or its latest text, so
 	// that a hit may be missing.
-	Complete bool        `json:"complete"`
-	Hits     []SearchHit `json:"hits"`
+	Complete bool `json:"complete"`
+	// Omits says that the initiative has superseded files, which were left out.
+	Omits bool        `json:"omits_superseded,omitempty"`
+	Hits  []SearchHit `json:"hits"`
 	// Next reads the next page; "" says there is none.
 	Next string `json:"next,omitempty"`
 }
@@ -75,6 +79,8 @@ type SearchHit struct {
 	Status  string `json:"status"`
 	// Excerpt is one line of plain text, near a match when the text has one.
 	Excerpt string `json:"excerpt,omitempty"`
+	// Superseded names what to read instead of a superseded file.
+	Superseded *Replacement `json:"superseded,omitempty"`
 }
 
 // searchField refuses a search on any other operation, and OpSearch without one.
@@ -121,8 +127,8 @@ func (s Service) searchInitiative(tx *Tx, in Item, r SearchRequest) (Response, e
 	if r.Limit < 0 || r.Limit > MaxSearchLimit {
 		return Response{}, problem(400, "a search returns 1–%d hits", MaxSearchLimit)
 	}
-	q := knowledgeSearch{Terms: terms, Kind: r.Kind, Limit: cmp.Or(r.Limit, SearchLimit), Text: searchTextMax}
-	asked := fingerprint([]any{in.ID, terms, r.Kind})[:cursorDigest]
+	q := knowledgeSearch{Terms: terms, Kind: r.Kind, Limit: cmp.Or(r.Limit, SearchLimit), Text: searchTextMax, Superseded: r.Superseded}
+	asked := fingerprint([]any{in.ID, terms, r.Kind, r.Superseded})[:cursorDigest]
 	if r.After != "" {
 		if q.Offset, q.State, err = readCursor(r.After, asked); err != nil {
 			return Response{}, err
@@ -132,9 +138,9 @@ func (s Service) searchInitiative(tx *Tx, in Item, r SearchRequest) (Response, e
 	if err != nil {
 		return Response{}, s.searchProblem(err)
 	}
-	out := SearchResult{Initiative: *refTo(tx, in), Complete: page.Complete, Hits: []SearchHit{}}
+	out := SearchResult{Initiative: *refTo(tx, in), Complete: page.Complete, Omits: page.Omits, Hits: []SearchHit{}}
 	for _, h := range page.Hits {
-		hit := SearchHit{Kind: h.Kind, ID: h.Name, Title: shorten(plain(h.Title)), Version: h.Version, Status: cmp.Or(h.Status, "current"), Excerpt: h.Excerpt}
+		hit := SearchHit{Kind: h.Kind, ID: h.Name, Title: shorten(plain(h.Title)), Version: h.Version, Status: cmp.Or(h.Status, "current"), Excerpt: h.Excerpt, Superseded: h.Superseded}
 		if h.Kind == "document" {
 			hit.Title = "" // its name
 		}
@@ -155,7 +161,7 @@ func readCursor(cursor, asked string) (int, string, error) {
 		return 0, "", problem(400, "not a cursor of a search: leave it out to start again")
 	}
 	if parts[1] != asked {
-		return 0, "", problem(400, "this cursor is of another search: it continues only the same words and kind in the same initiative")
+		return 0, "", problem(400, "this cursor is of another search: it continues only the same words, kind and --include-superseded in the same initiative")
 	}
 	return offset, parts[2], nil
 }
@@ -185,5 +191,5 @@ func readFinding(tx *Tx, item Item, id int) (Response, error) {
 	if !ok || f.Initiative != item.ID {
 		return Response{}, problem(404, "%s has no finding %d", item.ID, id)
 	}
-	return Response{Initiative: &InitiativeView{Item: unbriefed(tx, item), Findings: []InitiativeFinding{f}}}, nil
+	return Response{Initiative: &InitiativeView{Item: unbriefed(tx, item), Findings: []InitiativeFinding{tx.resolved(item, f)}}}, nil
 }

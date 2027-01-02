@@ -67,7 +67,7 @@
 | a plan's final PR, finalisation turn, delivery or cleanup | `docs/plan-finalisation.md` |
 | integration requests, evidence, queue or its coordinator pass, a plan task's start, refresh revalidation or integrated tasks' dependants | `docs/plan-integration.md` |
 | `engine ui` or the session view | `docs/dashboard.md`; its look: `docs/dashboard-style.md` |
-| initiatives, ideas, findings | `docs/initiatives.md`; files, startup: `docs/initiative-documents.md`; search, index: `docs/initiative-search.md`; page, closing: `docs/initiative-page.md` |
+| initiatives, ideas, findings | `docs/initiatives.md`; files, startup: `docs/initiative-documents.md`; search, index: `docs/initiative-search.md`; evidence, supersession: `docs/initiative-curation.md`; page, closing: `docs/initiative-page.md` |
 | dropping, reopening, deleting, restoring, overriding work | `docs/changing-work.md` |
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
 | host config, placement, parking, attempts or session access | `docs/hosts-and-sessions.md` |
@@ -104,19 +104,18 @@
 
 ## Workflow
 
-Build a task with the `build` skill, by default **hands-off**.
+Build tasks with the `build` skill, by default **hands-off**.
 
 - **Worktree:** `./dev worktree create <type>/<topic>` from the main checkout;
   `./dev worktree release <branch>` at cleanup.
 - **Gate:** `./dev test for --diff`. Stages: static `./dev test format vet
   lint imports file-length versions docs-check harness-names`; fast
   `./dev test unit`; then the gate on the approved diff. Only for complex
-  concurrency, also run `./dev test for --diff --only race` (see
-  `docs/change-gates.md`).
+  concurrency, also run `./dev test for --diff --only race` (`docs/change-gates.md`).
 - **Plan delivery:** focused `./dev test for <paths>` plus changed tests.
   Full `./dev test`; GitHub Actions publishes the required `gates` check.
 - **PR body:** `.github/pull_request_template.md`.
 - **Merge:** squash.
 - **Drift:** root-cause each `gate run` drift flag in the PR body.
-- **CI failure:** read the run's `test-ai-results-*` artifacts.
+- **CI failure:** read its `test-ai-results-*` artifacts.
 - **Attribution:** commits and reviews name the actual harness and model.
