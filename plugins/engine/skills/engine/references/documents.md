@@ -3,25 +3,30 @@
 ## Load one, in any session
 
 `load <name>`: run `engine initiative load <name>`. It prints the brief and the
-index of the initiative's documents, a line for each. Say in a line or two what
+index of the initiative's documents, a line for each. Say in a line what
 you loaded, then carry on with what you were asked.
 
 - **Read nothing more until the work needs it.** The lines say what each document
   is for: `engine initiative file get <name> <document>`.
+- **For a question, search:** `engine initiative search <name> <words>`, with two
+  or three words that the source would use. Run the command of a hit that
+  matters: it reads the version found. While the answer says "Incomplete",
+  evidence may be missing.
 - **You take nothing over.** The initiative keeps its own session, its plans and
-  its rounds. Loading it gives you no job there.
+  its rounds. You get no job there.
 - Any session loads any initiative of its repository.
-- What its plans gave: `engine initiative outcomes <name>`. Its plans, ideas and
-  open findings: `engine initiative show <name>`.
+- What its plans gave: `engine initiative outcomes <name>`. Plans, ideas, open
+  findings: `engine initiative show <name>`.
 
 ## Keep them
 
-This is the job of the initiative's own session. Another that learns something
-lasting adds a finding, or saves as below. A new conversation starts from the
-brief and the index, and knows nothing else.
+The initiative's own session [curates](curation.md). Any other that learns
+something lasting adds a finding (`engine initiative finding <name> <text>`: one
+fact and its source) or saves a document as below. A new conversation knows only
+the brief and the index.
 
 - **The brief** holds what every session needs: the goal, where it stands, what
-  was decided and why, what is open. It has a word limit, so keep it short.
+  was decided and why, what is open. At most 1,000 words.
 - **A document** holds what only some work needs: a design, findings at length,
   numbers and how they were taken. Which ones there are is yours to decide.
 - **Give each a line:** `engine initiative file put <name> <document> <path>

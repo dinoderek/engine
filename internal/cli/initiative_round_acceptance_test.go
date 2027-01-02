@@ -281,9 +281,15 @@ func (k *keptServer) pollItem(id string) control.Item {
 	return *out.Item
 }
 
-// invites is what a loop on the stopped server's database sends a fake
-// Telegram, since the server's own reaches only the real one.
+// invites are the messages that invite the operator to a next step.
 func (k *keptServer) invites() []botCall {
+	k.t.Helper()
+	return slices.DeleteFunc(k.messages(), func(c botCall) bool { return !strings.Contains(fmt.Sprint(c.Body), "Next step") })
+}
+
+// messages is what a loop on the stopped server's database sends a fake
+// Telegram, since the server's own reaches only the real one.
+func (k *keptServer) messages() []botCall {
 	k.t.Helper()
 	bot := newFakeTelegram(k.t)
 	k.restart(func() {
@@ -299,7 +305,7 @@ func (k *keptServer) invites() []botCall {
 		}
 		closeStore(k.t, store, k.db)
 	})
-	return slices.DeleteFunc(bot.sent("sendMessage"), func(c botCall) bool { return !strings.Contains(fmt.Sprint(c.Body), "Next step") })
+	return bot.sent("sendMessage")
 }
 
 func TestProbePublication(t *testing.T) {

@@ -34,7 +34,7 @@ For `do <ask>`, read the affected code and docs. Propose a plan if it needs seve
 | `server executor <task>` | Executing one task | the `build` skill (`../build/SKILL.md`, `../build/references/hard-stops.md`), then `references/server.md` |
 | `initiative <name>` | The initiative's own session | `references/initiative.md` |
 | `planning <plan>` | Drafting one plan with the operator, before approval | `references/planning.md` |
-| `load <name>` | Any session that needs an initiative's context | `references/documents.md` |
+| `load <name>` | Any session that needs or adds to what an initiative knows | `references/documents.md` |
 
 A kickoff's "server plan-source reference" is `references/server.md`.
 
@@ -56,8 +56,8 @@ Any session may retry a failed task (`--state todo`).
 
 ## Rules for planning and execution
 
-1. **Work from the target repo.** Read its `AGENTS.md` (or `CLAUDE.md`) and
-   what it says to always load first. The repo's rules win,
+1. **Work from the target repo.** First read its `AGENTS.md` (or `CLAUDE.md`) and
+   always-load docs. The repo's rules win,
    except for overrides the operator agreed.
 2. **Plans are never cited.** Plan and task IDs never appear in code, tests,
    docs, commit messages, PR titles or bodies.

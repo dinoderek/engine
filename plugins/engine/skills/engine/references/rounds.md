@@ -2,7 +2,7 @@
 
 A round prepares what the operator decides next. Engine starts one when an
 approved plan of your initiative ends, or when the operator asks for a
-re-evaluation. It types each step to you as a line that opens with "Engine:".
+re-evaluation. Each line it types to you opens with "Engine:".
 
 ## Before it
 
@@ -41,10 +41,11 @@ of the goal has stopped moving. The operator starts it: `engine initiative round
    Keep a state file from here on, with `engine initiative file put` and an
    `--about` line: what is done, found and left. A new conversation carries on
    from it. Each later save takes the `--version` the last one printed.
-3. Send subagents to read. Give each one the question, what to read, the limits
-   below and one page to answer in.
+3. Send subagents to read. Give each the question, what to read, the limits
+   below and one page to answer in. Then [curate](curation.md) what this kind of
+   round covers.
 4. Judge each result. Is it a net gain, counting what it cost and what it made
-   worse? Is growth real, or a change in how it was measured?
+   worse? Is growth real, or measured differently?
 5. Check a new idea against the code before you agree with it or suggest it.
 6. Write the document, then `engine initiative ready <name> --kind <kind>
    --summary <text> --doc <url>`. The summary, at most 400 characters, is the
@@ -53,7 +54,8 @@ of the goal has stopped moving. The operator starts it: `engine initiative round
 **Every subagent's limits:** it reads and measures only; it never builds, tests,
 installs, writes in the repository or runs an engine command that changes
 anything; it returns one page with its sources, and says what it could not
-find out. You read those pages, the brief and the document, nothing longer.
+find out. You read those pages, the brief, the document and what you curate,
+nothing longer.
 
 **An approved plan is next?** It starts by itself. Record the result and let it
 run: `ready` with `--quiet` in place of a document invites no one. Only when the

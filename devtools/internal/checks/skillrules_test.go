@@ -25,6 +25,7 @@ const (
 	sessionRef  = "plugins/engine/skills/engine/references/initiative.md"
 	planningRef = "plugins/engine/skills/engine/references/planning.md"
 	roundsRef   = "plugins/engine/skills/engine/references/rounds.md"
+	curationRef = "plugins/engine/skills/engine/references/curation.md"
 	directedRef = "plugins/engine/skills/engine/references/self-directed.md"
 )
 
@@ -139,9 +140,24 @@ var skillRules = []skillRule{
 	{planningRef, "You draft a plan in an attended conversation with the operator, before they approve it. Engine's dispatched planner has another job: alone, after approval, it fills in the cards that a plan lacks"},
 	// An initiative's documents: loaded by any session, which takes nothing
 	// over, and saved by its own, which writes docs in the repository, not code.
-	{engineSkill, "| `load <name>` | Any session that needs an initiative's context | `references/documents.md` |"},
+	{engineSkill, "| `load <name>` | Any session that needs or adds to what an initiative knows | `references/documents.md` |"},
 	{documentRef, "**Read nothing more until the work needs it.**"},
 	{documentRef, "**You take nothing over.** The initiative keeps its own session, its plans and its rounds."},
+	// What an initiative knows: anyone searches it and adds to it, its own
+	// session alone curates, in a round or when asked, and settles nothing that
+	// the evidence or the operator has not.
+	{documentRef, "**For a question, search:** `engine initiative search <name> <words>`"},
+	{documentRef, "The initiative's own session [curates](curation.md). Any other that learns something lasting adds a finding"},
+	{sessionRef, "**Findings and documents:** keep them current in each round or when asked, as [Curation](curation.md) says."},
+	{roundsRef, "Then [curate](curation.md) what this kind of round covers."},
+	{curationRef, "The initiative's own session curates: in its [rounds](rounds.md), or when the operator asks."},
+	{curationRef, "only the operator's quoted words make a decision."},
+	{curationRef, "If refused, merge what changed, then save."},
+	{curationRef, "**Only then close the finding,**"},
+	{curationRef, "Never `file rm` it: that hides the evidence."},
+	{curationRef, "**What the evidence does not settle stays open.**"},
+	{curationRef, "Never close one to tidy up."},
+	{curationRef, "Curation adds no message, approval or round of its own."},
 	{documentRef, "Never just repeat the save with that number."},
 	{documentRef, "for documentation only: code is a plan's task."},
 	{documentRef, "Follow the `build` skill through its review and gate."},
@@ -194,7 +210,7 @@ func TestSkillRulesFailWhenASentenceIsRemoved(t *testing.T) {
 	for i, r := range skillRules {
 		t.Run(fmt.Sprintf("%d %s", i, r.file), func(t *testing.T) {
 			dir := t.TempDir()
-			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, movingRef, cardsRef, planRef, documentRef, sessionRef, roundsRef, planningRef, directedRef} {
+			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, movingRef, cardsRef, planRef, documentRef, sessionRef, roundsRef, curationRef, planningRef, directedRef} {
 				b, err := os.ReadFile(filepath.Join(root, f))
 				if err != nil {
 					t.Fatal(err)

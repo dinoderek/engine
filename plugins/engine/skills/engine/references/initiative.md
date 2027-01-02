@@ -17,9 +17,8 @@ When asked to hand an idea to a planning session, follow [Planning](planning.md)
 
 - **The brief:** `engine initiative brief <name> --file <path> --version <n>`.
   It is what a new session needs to carry on, so keep it true.
-- **Findings:** `engine initiative finding <name> <text>`, closed with
-  `--close <finding>` once the brief or a plan takes them in.
-- **Documents** beside the brief, and documentation pull requests: load
+- **Findings and documents:** keep them current in each round or when asked, as
+  [Curation](curation.md) says. Saving, documentation pull requests:
   [Documents](documents.md).
 - **Measurements:** `engine initiative measure add|target`.
 - **The page** for people without engine, and closing: load [Page](page.md).
